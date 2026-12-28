@@ -47,7 +47,14 @@ namespace PlainSequencer
                 try
                 {
                     if (app.RunAsync(null /*startingModel*/).Result)
+                    {
+                        // Goes to stderr, like the fail hole's diagrams, to keep it apart from the result
+                        var script = scope.Resolve<ISequenceSession>().Script;
+                        if (!(script.fail_hole?.is_disable_stderr ?? false))
+                            Console.Error.WriteLine(log.GetSequenceDiagramNotation(script.name ?? "Success"));
+
                         return (int)ReturnValues.Success;
+                    }
                     else
                         return (int)ReturnValues.Fail;
                 }
