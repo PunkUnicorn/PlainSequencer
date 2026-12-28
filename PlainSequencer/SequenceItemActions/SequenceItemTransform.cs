@@ -51,7 +51,7 @@ namespace PlainSequencer.SequenceItemActions
                     BytesResponse = GetBytes(TextResponse);
                     this.logProgress?.Progress(this, $"Transformed to:\n{scribanProcessedTemplate}", SequenceProgressLogLevel.Diagnostic);
 
-                    if (this.sequenceItem.transform.new_model_is_plain_text)
+                    if (this.sequenceItem.transform.is_new_model_plain_text)
                         ActionResult = scribanProcessedTemplate;
                     else
                         ActionResult = SequenceItemStatic.GetResponseItems(this.logProgress, this, scribanProcessedTemplate);

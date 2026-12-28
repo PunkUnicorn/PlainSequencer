@@ -75,7 +75,7 @@ namespace PlainSequencer
             var model = await runItem.ActionAsync(AddToFailHoleAsync, cancellationToken);
 
             var isOutput = runItem.IsFail
-                ? script.output_after_failure
+                ? script.is_output_after_failure
                 : true;
 
             if (isOutput)
@@ -143,10 +143,10 @@ namespace PlainSequencer
         {
             _ = scribanModel ?? throw new ArgumentNullException(nameof(scribanModel));
 
-            if (!(Script?.fail_hole?.disable_stderr??false))
+            if (!(Script?.fail_hole?.is_disable_stderr ?? false))
                 outputter.ErrorLine(Scriban.ScribanUtil.ScribanParse(Script?.fail_hole?.stderr_template ?? $"{new SequenceScript.FailHole().stderr_template}", scribanModel));
 
-            if (!Script?.fail_hole?.fail_to_sequence ?? false)
+            if (!Script?.fail_hole?.is_fail_to_sequence ?? false)
                 return;
 
             var scriptHole = Script?.fail_hole?.sequence ?? new List<SequenceItem>();
@@ -155,7 +155,7 @@ namespace PlainSequencer
                 var action = itemActionBuilderFactory.Fetch(null, scribanModel, scriptHole.First(), scriptHole.Skip(1).ToArray());
                 var failScriptResult = await action.ActionAsync(async (ab, mod, can) => Console.Error.WriteLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
 
-                if (!Script?.fail_hole?.disable_stderr ?? false)
+                if (!Script?.fail_hole?.is_disable_stderr ?? false)
                     outputter.ErrorLine(((ISequenceItemResult)failScriptResult).TextResponse);
             }
         }

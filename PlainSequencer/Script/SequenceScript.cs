@@ -11,7 +11,7 @@ namespace PlainSequencer.Script
 		/// <summary>
 		/// False to return nothing on a failure, True to get all available results despite failures
 		/// </summary>
-        public bool output_after_failure;
+        public bool is_output_after_failure;
 
         //public KeyVlueList header { get; set; }
         public int? client_timeout_seconds { get; set; }
@@ -19,11 +19,11 @@ namespace PlainSequencer.Script
 
 		public class FailHole
 		{
-			public bool disable_stderr { get; set; }
+			public bool is_disable_stderr { get; set; }
 			public string stderr_template { get; set; } = @"expandable+ {{sequence_item_node.Name}} {{if sequence_item.is_model_array;}}FanOut#{{sequence_item_node.PeerIndex; end}}
 {{sequence_item_run.SequenceDiagramNotation}}
 end";
-			public bool fail_to_sequence { get; set; }
+			public bool is_fail_to_sequence { get; set; }
 			public List<SequenceItem> sequence { get; set; }
         }
 		public FailHole fail_hole { get; set; }
@@ -44,7 +44,7 @@ end";
             model = model from the previous step
             sequence_item = this yaml sequence item
             peerIndex = fan out index to separate many instances of the same sequence item
-            prev_sequence_item = sequence item before us
+            prev_sequence_item = sequence item behind us
             next_sequence_items = array of sequence items in front of us
             unique_no = unique number
 	*/
@@ -109,7 +109,7 @@ end";
 		/// <summary>
 		/// Set to true for the result to be plain text, otherwise it will be deserialised into a data object
 		/// </summary>
-		public bool new_model_is_plain_text { get; set; }
+		public bool is_new_model_plain_text { get; set; }
 		/// <summary>
 		/// A scriban template to allow transformations of the model to a new format
 		/// </summary>

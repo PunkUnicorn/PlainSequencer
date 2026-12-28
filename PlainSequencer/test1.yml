@@ -2,13 +2,13 @@
 args:
   - apiKey
 
-output_after_failure: true
+is_output_after_failure: true
 client_timeout_seconds: 5
 working_directory: '.\runoutput\{{run_id}}'
 
 fail_hole:
-  disable_stderr: false
-  fail_to_sequence: true
+  is_disable_stderr: false
+  is_fail_to_sequence: true
   sequence:
     - name: save fail
       save:
@@ -50,7 +50,7 @@ sequence:
   - name: assemble cat post
     is_model_array: true
     transform: 
-      new_model_is_plain_text: true
+      is_new_model_plain_text: true
       new_model_template: |
         {{if model.breeds != empty -}}
           {{model.breeds.size | string.pluralize 'breed:' 'breeds:' -}}

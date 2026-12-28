@@ -61,22 +61,25 @@ namespace PlainSequencer.SequenceItemActions
             var saveTo = ScribanUtil.ScribanParse(folderSaveName, scribanModel);
 
             var contentSaveName = save?.filename ?? "";
-            if (contentSaveName.Trim().Length > 0)
-            {
-                var contentFn = Path.Combine(saveTo, ScribanUtil.ScribanParse(contentSaveName, scribanModel));
-                //this.logProgress?.Progress(this, $" saving content to '{contentFn }'...", SequenceProgressLogLevel.Diagnostic);
 
-                Directory.CreateDirectory(Path.GetDirectoryName(contentFn));
 
-                if (save.is_content_binary)
-                {
-                    if (httpResponse != null)
-                        using (Stream output = File.OpenWrite(contentFn))
-                        { Task.WaitAll(httpResponse.Content.CopyToAsync(output)); }
-                }
-                else
-                    File.WriteAllText(contentFn, responseContent);
-            }
+            throw new NotImplementedException();
+            //if (contentSaveName.Trim().Length > 0)
+            //{
+            //    var contentFn = Path.Combine(saveTo, ScribanUtil.ScribanParse(contentSaveName, scribanModel));
+            //    //this.logProgress?.Progress(this, $" saving content to '{contentFn }'...", SequenceProgressLogLevel.Diagnostic);
+
+            //    Directory.CreateDirectory(Path.GetDirectoryName(contentFn));
+
+            //    if (save.is_content_binary)
+            //    {
+            //        if (httpResponse != null)
+            //            using (Stream output = File.OpenWrite(contentFn))
+            //            { Task.WaitAll(httpResponse.Content.CopyToAsync(output)); }
+            //    }
+            //    else
+            //        File.WriteAllText(contentFn, responseContent);
+            //}
 
 
             var filename = ScribanUtil.ScribanParse(save.filename, scribanModel);

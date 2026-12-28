@@ -518,7 +518,7 @@ sequence:
 
             var testYamlSequence = new SequenceScript
             {
-                output_after_failure = outputDespiteErrors,
+                is_output_after_failure = outputDespiteErrors,
                 sequence = new List<SequenceItem> {
                     /* First */
                     new SequenceItem
