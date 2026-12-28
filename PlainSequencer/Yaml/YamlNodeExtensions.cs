@@ -1,8 +1,10 @@
 ﻿using Newtonsoft.Json;
+using SharpYaml;
 using SharpYaml.Serialization;
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 
@@ -93,9 +95,12 @@ namespace PlainSequencer.YamlExtensions
         private static dynamic ProcessScalarNode(YamlScalarNode scalerNode)
         {
             dynamic v;
-            if (int.TryParse(scalerNode.Value, out var i))
+            // Only treat it as a number if that loses nothing, so that 00123 or 1,2,3 stay as they were written
+            if (scalerNode.Style != ScalarStyle.Plain)
+                v = scalerNode.Value;
+            else if (long.TryParse(scalerNode.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var i) && i.ToString(CultureInfo.InvariantCulture) == scalerNode.Value)
                 v = i;
-            else if (decimal.TryParse(scalerNode.Value, out var dec))
+            else if (scalerNode.Value.Contains('.') && decimal.TryParse(scalerNode.Value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var dec) && dec.ToString(CultureInfo.InvariantCulture) == scalerNode.Value)
                 v = dec;
             else if (bool.TryParse(scalerNode.Value, out var bo))
                 v = bo;
@@ -127,7 +132,7 @@ namespace PlainSequencer.YamlExtensions
             var sb = new StringBuilder();
 
             for (int x=0; x<wantedLengthOfJunk; x++)
-                sb.Append(r.Next('a', 'Z'));
+                sb.Append((char)r.Next('a', 'z' + 1));
 
             return sb.ToString();
         }

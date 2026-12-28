@@ -44,7 +44,7 @@ namespace PlainSequencer.SequenceItemActions
                     TextResponse = ScribanUtil.ScribanParse(this.sequenceItem.save.content_template, scribanModel);
                     BytesResponse = GetBytes(TextResponse);
 
-                    var scribanProcessedFilename =  await DoSaveAsync(this.sequenceItem.save, TextResponse, scribanModel);
+                    var scribanProcessedFilename =  await DoSaveAsync(this.sequenceItem.save, TextResponse, BytesResponse, scribanModel);
 
                     this.logProgress?.Progress(this, $"Saved {scribanProcessedFilename}", SequenceProgressLogLevel.Diagnostic);
 
@@ -55,41 +55,26 @@ namespace PlainSequencer.SequenceItemActions
 			});
 		}
 
-        internal static async Task<string> DoSaveAsync(Save save, object content, object scribanModel)
+        /// <summary>
+        /// Writes the bytes for a binary save, otherwise the content as text, or as json if it isn't text
+        /// </summary>
+        /// <returns>The filename written to, or null if the save has no filename</returns>
+        internal static async Task<string> DoSaveAsync(Save save, object content, byte[] bytes, object scribanModel)
         {
-            var folderSaveName = save?.working_directory ?? "";
-            var saveTo = ScribanUtil.ScribanParse(folderSaveName, scribanModel);
+            if (string.IsNullOrWhiteSpace(save.filename))
+                return null;
 
-            var contentSaveName = save?.filename ?? "";
+            var saveTo = ScribanUtil.ScribanParse(save.working_directory ?? "", scribanModel);
+            var filename = Path.Combine(saveTo, ScribanUtil.ScribanParse(save.filename, scribanModel));
 
-
-            throw new NotImplementedException();
-            //if (contentSaveName.Trim().Length > 0)
-            //{
-            //    var contentFn = Path.Combine(saveTo, ScribanUtil.ScribanParse(contentSaveName, scribanModel));
-            //    //this.logProgress?.Progress(this, $" saving content to '{contentFn }'...", SequenceProgressLogLevel.Diagnostic);
-
-            //    Directory.CreateDirectory(Path.GetDirectoryName(contentFn));
-
-            //    if (save.is_content_binary)
-            //    {
-            //        if (httpResponse != null)
-            //            using (Stream output = File.OpenWrite(contentFn))
-            //            { Task.WaitAll(httpResponse.Content.CopyToAsync(output)); }
-            //    }
-            //    else
-            //        File.WriteAllText(contentFn, responseContent);
-            //}
-
-
-            var filename = ScribanUtil.ScribanParse(save.filename, scribanModel);
+            var folder = Path.GetDirectoryName(filename);
+            if (!string.IsNullOrEmpty(folder))
+                Directory.CreateDirectory(folder);
 
             if (save.is_content_binary)
-                throw new NotImplementedException();
-            else if (content is string)
-                await File.WriteAllTextAsync(filename, (string)content);
+                await File.WriteAllBytesAsync(filename, bytes);
             else
-                await File.WriteAllTextAsync(filename, JsonConvert.SerializeObject(content, Formatting.Indented));
+                await File.WriteAllTextAsync(filename, content as string ?? JsonConvert.SerializeObject(content, Formatting.Indented));
 
             return filename;
         }

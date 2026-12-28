@@ -65,9 +65,15 @@ namespace PlainSequencer.SequenceItemActions
                         this.logProgress?.Progress(this, $"With template:\n{sequenceItem.check.pass_template}\nWith model:\n{JsonConvert.SerializeObject(this.model, Formatting.Indented)}", SequenceProgressLogLevel.Diagnostic);
                     }
                     else
-                        Fail(new SequenceItemCheckException(this.sequenceItem, this, scribanModel));
+                    {
+                        var checkException = new SequenceItemCheckException(this.sequenceItem, this, scribanModel);
+                        if (IsRetryLeft)
+                            throw checkException;
 
-                    await DoInlineSaveAsync(ActionResult, scribanModel, sequenceItem.check.save, sequenceItem.check.saves);
+                        Fail(checkException);
+                    }
+
+                    await DoInlineSaveAsync(ActionResult, GetBytes(JsonConvert.SerializeObject(ActionResult, Formatting.Indented)), scribanModel, sequenceItem.check.save, sequenceItem.check.saves);
 
                     return ActionResult;
                 });

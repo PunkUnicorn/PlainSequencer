@@ -1,10 +1,12 @@
 ﻿using Newtonsoft.Json;
 using PlainSequencer.Logging;
+using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 
 namespace PlainSequencer.SequenceItemActions
@@ -46,7 +48,7 @@ namespace PlainSequencer.SequenceItemActions
                 {
                     responseModel = JsonConvert.DeserializeObject<object>(content);
                 }
-                else if (item_quantity_cap != null)
+                else if (item_quantity_cap != null && responseModel is IEnumerable<object>)
                 {
                     logSequence?.Progress(item, $" taking the first {item_quantity_cap} results only...", SequenceProgressLogLevel.Diagnostic);
                     responseModel = ((IEnumerable<object>)responseModel).Take(item_quantity_cap.Value).ToList();
@@ -99,15 +101,17 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
-        public static async Task DoInlineSaveAsync(object content, object scribanModel, Save save, IEnumerable<Save> saves)
+        public static async Task DoInlineSaveAsync(object content, byte[] bytes, object scribanModel, Save save, IEnumerable<Save> saves)
         {
-            //change it so it dump saves the bytes, see if that works?
-            if (save is not null)
-                await SequenceItemSave.DoSaveAsync(save, content, scribanModel);
+            foreach (var s in new[] { save }.Concat(saves ?? Enumerable.Empty<Save>()).Where(w => w is not null))
+            {
+                // Without a template of its own, an inline save is of this step's result. The default template would give the previous step's
+                var saveContent = s.content_template is null || s.content_template == new Save().content_template
+                    ? content
+                    : ScribanUtil.ScribanParse(s.content_template, scribanModel);
 
-            if (saves is not null)
-                foreach (var s in saves)
-                    await SequenceItemSave.DoSaveAsync(s, content, scribanModel);
+                await SequenceItemSave.DoSaveAsync(s, saveContent, bytes, scribanModel);
+            }
         }
 
         public static async Task<T> FailableRun<T>(ILogSequence logProgress, ISequenceItemActionRun siRun, Func<Task<T>> f)
@@ -144,21 +148,6 @@ namespace PlainSequencer.SequenceItemActions
         }
 
 
-        // https://stackoverflow.com/questions/472906/how-do-i-get-a-consistent-byte-representation-of-strings-in-c-sharp-without-manu
-        public static byte[] GetBytes(string str)
-        {
-            byte[] bytes = new byte[str.Length * sizeof(char)];
-           
-            Buffer.BlockCopy(str.ToCharArray(), 0, bytes, 0, bytes.Length);
-            return bytes;
-        }
-
-        // Do NOT use on arbitrary bytes; only use on GetBytes's output on the SAME system
-        public static string GetString(byte[] bytes)
-        {
-            char[] chars = new char[bytes.Length / sizeof(char)];
-            Buffer.BlockCopy(bytes, 0, chars, 0, bytes.Length);
-            return new string(chars);
-        }
+        public static byte[] GetBytes(string str) => Encoding.UTF8.GetBytes(str);
     }
 }

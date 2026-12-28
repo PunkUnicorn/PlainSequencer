@@ -16,7 +16,7 @@ namespace PlainSequencer.SequenceScriptLoader
 
         public SequenceScript ConvertUnknownContents(string contents)
         {
-            var judge = contents.Substring(0, 100).TrimStart();
+            var judge = contents.TrimStart();
             if (judge.StartsWith('[') || judge.StartsWith("{"))
                 return JsonConvert.DeserializeObject<SequenceScript>(contents);
 

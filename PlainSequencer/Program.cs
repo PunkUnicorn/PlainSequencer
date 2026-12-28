@@ -25,8 +25,13 @@ namespace PlainSequencer
         {
             string stdin = "";
             if (Console.IsInputRedirected)
+            {
                 using (StreamReader reader = new StreamReader(Console.OpenStandardInput(), Console.InputEncoding))
                     stdin = reader.ReadToEnd();
+
+                // Let the --stdin option read it again
+                Console.SetIn(new StringReader(stdin));
+            }
 
             using (var container = ContainerConfig.ConfigureSequenceSession(args))
             using (var scope = container?.BeginLifetimeScope())

@@ -59,7 +59,7 @@ namespace PlainSequencer.SequenceItemActions
                     }
                     else if (!string.IsNullOrWhiteSpace(this.sequenceItem.load.text))
                     {
-                        stringContent = File.ReadAllText(this.sequenceItem.load.text);
+                        stringContent = File.ReadAllText(ScribanUtil.ScribanParse(this.sequenceItem.load.text, scribanModel));
                         defaultVariableName = "text";
                     }
 
@@ -70,16 +70,16 @@ namespace PlainSequencer.SequenceItemActions
                         BytesResponse = GetBytes(TextResponse);
                         passData = SequenceItemStatic.GetResponseItems(this.logProgress, this, stringContent);
                         ActionResult = this.model;
-                        await DoInlineSaveAsync(ActionResult, scribanModel, sequenceItem.load.save, sequenceItem.load.saves);
+                        await DoInlineSaveAsync(ActionResult, BytesResponse, scribanModel, sequenceItem.load.save, sequenceItem.load.saves);
                     }
                     else if (!string.IsNullOrWhiteSpace(this.sequenceItem.load.binary))
                     {
-                        var binaryContent = File.ReadAllBytes(this.sequenceItem.load.binary);
+                        var binaryContent = File.ReadAllBytes(ScribanUtil.ScribanParse(this.sequenceItem.load.binary, scribanModel));
                         BytesResponse = binaryContent;
                         TextResponse = $"{binaryContent.Length} bytes of binary content."; //Base64 encoded???
-                        passData = SequenceItemStatic.GetResponseItems(this.logProgress, this, stringContent);
+                        passData = binaryContent;
                         ActionResult = this.model;
-                        await DoInlineSaveAsync(ActionResult, scribanModel, sequenceItem.load.save, sequenceItem.load.saves);
+                        await DoInlineSaveAsync(ActionResult, BytesResponse, scribanModel, sequenceItem.load.save, sequenceItem.load.saves);
 
                         defaultVariableName = "binary";
                     }
@@ -87,7 +87,10 @@ namespace PlainSequencer.SequenceItemActions
                         throw new InvalidOperationException("There are no populated load sections.");
 
 
-                    NewVariables.Add(this.sequenceItem.load.variable_name ?? defaultVariableName, passData);
+                    var variableName = string.IsNullOrWhiteSpace(this.sequenceItem.load.variable_name)
+                        ? defaultVariableName
+                        : this.sequenceItem.load.variable_name;
+                    NewVariables.Add(variableName, passData);
 
                     return ActionResult;
                 });
@@ -120,7 +123,7 @@ namespace PlainSequencer.SequenceItemActions
             var readData = File.ReadAllText(filename);
             this.logProgress?.DataInProgress(this, $"Loaded {readData.Length} bytes from csv '{filename}'...", SequenceProgressLogLevel.Brief);
 
-            List<IDictionary<string, object>> csvRows = null;
+            var csvRows = new List<IDictionary<string, object>>();
 
             int headerCount = 0;
             using (var reader = new StringReader(readData))
@@ -131,9 +134,6 @@ namespace PlainSequencer.SequenceItemActions
                 while (records = csv.Read())
                 {
                     dynamic stuff = csv.GetRecord<dynamic>();
-                    if (csvRows == null)
-                        csvRows = new List<IDictionary<string, object>>();
-
                     csvRows.Add((stuff as IDictionary<string, object>).ToDictionary(
                         k => k.Key,
                         v => v.Value));

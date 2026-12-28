@@ -49,7 +49,7 @@ namespace PlainSequencer.Options
         [Option('d', "direct", Group = "Input", HelpText = "For unit tests but it might possibly work for the command line; it resolves the value of this variable to a SequenceScript complex object")]
         public SequenceScript Direct { get; set; }
 
-        [Option('a', "args", Required = false, HelpText = "Key/pair values for the sequence script's arguments, e.g. -a \"blah=dev\",\"blah2=server3\" then reference {{args.blah}} and {{args.blah2}} within the script")]
+        [Option('a', "args", Required = false, HelpText = "Key/pair values for the sequence script's arguments, e.g. -a \"blah=dev\" \"blah2=server3\" then reference {{args.blah}} and {{args.blah2}} within the script")]
         public IEnumerable<string> Args { get; set; }
 
         public static IEnumerable<string> GetCommands()

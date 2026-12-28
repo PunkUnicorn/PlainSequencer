@@ -128,7 +128,7 @@ namespace PlainSequencer
             SequenceScript script = null;
 
             if (commandLineOptions.IsStdIn)
-                throw new NotImplementedException();
+                script = scriptLoader.ConvertUnknownContents(Console.In.ReadToEnd());
             else if (!string.IsNullOrWhiteSpace(commandLineOptions.YamlFile))
                 script = scriptLoader.LoadYamlFile(commandLineOptions.YamlFile);
             else if (!string.IsNullOrWhiteSpace(commandLineOptions.JsonFile))
@@ -155,8 +155,8 @@ namespace PlainSequencer
                 var action = itemActionBuilderFactory.Fetch(null, scribanModel, scriptHole.First(), scriptHole.Skip(1).ToArray());
                 var failScriptResult = await action.ActionAsync(async (ab, mod, can) => Console.Error.WriteLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
 
-                if (!Script?.fail_hole?.is_disable_stderr ?? false)
-                    outputter.ErrorLine(((ISequenceItemResult)failScriptResult).TextResponse);
+                if (failScriptResult is not null && !Script.fail_hole.is_disable_stderr)
+                    outputter.ErrorLine(failScriptResult as string ?? JsonConvert.SerializeObject(failScriptResult, Formatting.Indented));
             }
         }
     }
