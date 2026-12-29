@@ -48,22 +48,26 @@ namespace PlainSequencer.SequenceItemActions
                 if (this.sequenceItem.http == null)
                     throw new NullReferenceException($"{nameof(this.sequenceItem)}.{nameof(this.sequenceItem.http)} missing");
 
-                var modelUrl = this.sequenceItem.http.url ?? "";
-
                 var scribanModel = this.MakeScribanModel();
-
-                this.WorkingUri = ScribanUtil.ScribanParse(this.sequenceItem.http.url, scribanModel);
-
-                var request = MakeRequestWithHeaders(this.commandLineOptions, this.session.Script, this.sequenceItem);
 
                 return await w.ExecuteAsync(async () =>
                 {
                     ++this.ActionExecuteCount;
 
+                    // Every attempt needs its own request, a HttpRequestMessage can only be sent once
+                    this.WorkingUri = ScribanUtil.ScribanParse(this.sequenceItem.http.url, scribanModel);
+                    var request = MakeRequestWithHeaders(this.commandLineOptions, this.session.Script, this.sequenceItem);
+
                     var http_response = await DoHttpActionAsync(request, scribanModel);
                     var statusCodeFail = !http_response.IsSuccessStatusCode;
                     if (statusCodeFail)
-                        Fail($"Http response status code: {http_response.StatusCode}");
+                    {
+                        var failMessage = $"Http response status code: {http_response.StatusCode}";
+                        if (IsRetryLeft)
+                            throw new HttpRequestException(failMessage);
+
+                        Fail(failMessage);
+                    }
 
                     var responseContentLength = http_response?.Content?.Headers?.ContentLength ?? 0;
                     var responseContent = responseContentLength > 0
@@ -94,15 +98,9 @@ namespace PlainSequencer.SequenceItemActions
             if (this.sequenceItem.http?.body != null)
             {
                 this.WorkingBody = ScribanUtil.ScribanParse(this.sequenceItem.http.body, scribanModel);
-
-                //if (this.sequenceItem.http.save.filename != null)
-                //{
-                //    SaveTextRequest(scribanModel, WorkingBody);
-                //}
             }
 
-            // Process the response content
-            var contentType = request.Headers.Where(w => w.Key.Equals("accept", StringComparison.OrdinalIgnoreCase )).FirstOrDefault().Value.First().ToString();
+            var contentType = this.sequenceItem.http.content_type ?? request.Headers.Accept.First().MediaType;
             return await SortOutHttpMethodAndReturnResultAsync(this.sequenceItem.max_retries, request, this.WorkingMethod, contentType, WorkingBody);
         }
 
@@ -117,22 +115,8 @@ namespace PlainSequencer.SequenceItemActions
             return workingUri;
         }
 
-        //private void SaveTextRequest(object scribanModel, string workingBody)
-        //{
-        //    var saveBodyFilename = ScribanUtil.ScribanParse(this.sequenceItem.http.save.filename, scribanModel);
-        //    var saveBodyPath = Path.GetDirectoryName(saveBodyFilename);
-        //    if (!Directory.Exists(saveBodyPath))
-        //        Directory.CreateDirectory(saveBodyPath);
-
-        //    File.WriteAllText(saveBodyFilename, workingBody);
-        //}
-
         private async Task SaveResponseContentsEtcAsync(dynamic content, HttpResponseMessage httpResponse, long responseContentLength, string responseContent)
         {
-            //// Replace this with DoInlineSaveAsync(...), but take some or all of this code and use it in DoInlineSaveAsync(...)
-            //if (this.sequenceItem?.http?.save == null)
-            //    return;
-
             var saveModel = MakeScribanModel();
             var saveModelDict = (IDictionary<string, object>)saveModel;
             var responseModel = new
@@ -149,50 +133,7 @@ namespace PlainSequencer.SequenceItemActions
             saveModelDict.Add("response", responseModel);
             //saveModelDict.Add("unique_string", Guid.NewGuid().ToString());
 
-            await DoInlineSaveAsync(content, saveModel, sequenceItem.http.save, sequenceItem.http.saves);
-
-            //var folderSaveName = this.sequenceItem.http.save?.working_directory ?? "";
-            //var saveTo = ScribanUtil.ScribanParse(folderSaveName, saveModel);
-
-            //var contentSaveName = this.sequenceItem.http.save?.filename ?? "";
-            //if (contentSaveName.Trim().Length > 0)
-            //{
-            //    var contentFn = Path.Combine(saveTo, ScribanUtil.ScribanParse(contentSaveName, saveModel));
-            //    this.logProgress?.Progress(this, $" saving content to '{contentFn }'...", SequenceProgressLogLevel.Diagnostic);
-
-            //    Directory.CreateDirectory(Path.GetDirectoryName(contentFn));
-
-            //    if (this.sequenceItem.http.save.is_content_binary)
-            //    {
-            //        if (httpResponse != null) 
-            //            using (Stream output = File.OpenWrite(contentFn)) 
-            //                { Task.WaitAll(httpResponse.Content.CopyToAsync(output)); }
-            //    }
-            //    else
-            //        File.WriteAllText(contentFn, responseContent);
-            //}
-
-            //var responseSaveName = this.sequenceItem.http.save?.filename ?? "";
-            //if (httpResponse != null && responseSaveName.Trim().Length > 0)
-            //{
-            //    var nonContentFn = Path.Combine(saveTo, ScribanUtil.ScribanParse(responseSaveName, saveModel));
-            //    this.logProgress?.Progress(this, $" saving response info to '{nonContentFn}'...", SequenceProgressLogLevel.Diagnostic);
-
-            //    // Yeah,... add these to the scriban model and then they can template out whatever save they want
-            //    var nonContent = new
-            //    {
-            //        httpResponse.StatusCode,
-            //        httpResponse.Headers,
-            //        httpResponse.ReasonPhrase,
-            //        httpResponse.IsSuccessStatusCode,
-            //        //httpResponse.TrailingHeaders,
-            //        httpResponse.RequestMessage,
-            //        ContentLength = responseContentLength
-            //    };
-
-            //    Directory.CreateDirectory(Path.GetDirectoryName(nonContentFn));
-            //    File.WriteAllText(nonContentFn, JsonConvert.SerializeObject(nonContent));
-            //}
+            await DoInlineSaveAsync(responseContent, BytesResponse, saveModel, sequenceItem.http.save, sequenceItem.http.saves);
         }
 
         private async Task<HttpResponseMessage> SortOutHttpMethodAndReturnResultAsync(int? instantRetryCount, HttpRequestMessage request, string method, string mediaType, string workingBody)
@@ -205,7 +146,12 @@ namespace PlainSequencer.SequenceItemActions
                 request.RequestUri = new Uri(this.WorkingUri);
 
                 if (request.Method != new HttpMethod("get"))
-                    request.Content = new StringContent(workingBody, Encoding.UTF8, mediaType);
+                {
+                    var contentHeader = MediaTypeHeaderValue.Parse(mediaType);
+                    contentHeader.CharSet ??= Encoding.UTF8.WebName;
+                    request.Content = new StringContent(workingBody ?? "", Encoding.UTF8);
+                    request.Content.Headers.ContentType = contentHeader;
+                }
 
                 var attemptDescription = ActionExecuteCount == 1
                     ? ""
@@ -244,21 +190,7 @@ namespace PlainSequencer.SequenceItemActions
                 foreach (var addHeader in entry.http.header)
                     if (addHeader.Key.Equals("accept", StringComparison.InvariantCultureIgnoreCase))
                     {                        
-                        var vals = (string)ScribanUtil.ScribanParse(addHeader.Value, scribanModel);
-                        foreach (var val in vals.Split(',').Select(s => s.Trim()))
-                        { 
-                            var queryParts = val.Split(';');
-                            if (queryParts.Length > 1)
-                            {
-                                retval.Headers.Add("accept", new MediaTypeWithQualityHeaderValue(queryParts[0]).MediaType);
-                                foreach (var queryPart in queryParts.Skip(1))
-                                {
-                                    var keyVal = queryPart.Split('=');
-                                    retval.Headers.Add(keyVal[0], keyVal[1]);
-                                }
-                            }
-                            else retval.Headers.Add("accept", new MediaTypeWithQualityHeaderValue(val).MediaType);
-                        }
+                        retval.Headers.Accept.ParseAdd(ScribanUtil.ScribanParse(addHeader.Value, scribanModel));
                     }
                     else
                     {
@@ -269,7 +201,7 @@ namespace PlainSequencer.SequenceItemActions
             var contentType = entry.http.content_type ?? "text/plain";
 
             if (retval.Headers.Accept.Count == 0)
-                retval.Headers.Add("accept", new MediaTypeWithQualityHeaderValue(contentType).MediaType);
+                retval.Headers.Add("accept", MediaTypeHeaderValue.Parse(contentType).MediaType);
 
             return retval;
         }

@@ -19,7 +19,10 @@ namespace PlainSequencer.Script
 
 		public class FailHole
 		{
-			public bool is_disable_stderr { get; set; }
+			/// <summary>
+			/// True to not write fails to stderr. Blank is the same as false
+			/// </summary>
+			public bool? is_silent_on_stderr { get; set; }
 			public string stderr_template { get; set; } = @"expandable+ {{sequence_item_node.Name}} {{if sequence_item.is_model_array;}}FanOut#{{sequence_item_node.PeerIndex; end}}
 {{sequence_item_run.SequenceDiagramNotation}}
 end";

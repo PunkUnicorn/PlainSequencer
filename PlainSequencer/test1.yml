@@ -7,7 +7,7 @@ client_timeout_seconds: 5
 working_directory: '.\runoutput\{{run_id}}'
 
 fail_hole:
-  is_disable_stderr: false
+  is_silent_on_stderr: false
   is_fail_to_sequence: true
   sequence:
     - name: save fail

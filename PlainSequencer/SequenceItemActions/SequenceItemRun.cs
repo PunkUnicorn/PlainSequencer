@@ -6,8 +6,9 @@ using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
 using Polly;
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
-using System.Text;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using static PlainSequencer.SequenceItemActions.SequenceItemStatic;
@@ -66,7 +67,7 @@ namespace PlainSequencer.SequenceItemActions
 					var responseModel = SequenceItemStatic.GetResponseItems(this.logProgress, this, execReturn);
 					ActionResult = responseModel;
 
-					await DoInlineSaveAsync(ActionResult, scribanModel, sequenceItem.run.save, sequenceItem.run.saves);
+					await DoInlineSaveAsync(ActionResult, BytesResponse, scribanModel, sequenceItem.run.save, sequenceItem.run.saves);
 
 					return ActionResult;
 				});
@@ -83,8 +84,8 @@ namespace PlainSequencer.SequenceItemActions
 		/// <returns>The contents of the executables stdout</returns>
 		private string ProcessExecute(Run run, string workingExec, string workingArgs, string inputmodel)
 		{
-			var outputBuilder = new StringBuilder();
-			var errorOutputBuilder = new StringBuilder();
+			var outputLines = new List<string>();
+			var errorOutputLines = new List<string>();
 
 			var processStartInfo = new ProcessStartInfo();
 			processStartInfo.CreateNoWindow = true;
@@ -96,29 +97,31 @@ namespace PlainSequencer.SequenceItemActions
 			processStartInfo.Arguments = workingArgs;
 			processStartInfo.FileName = workingExec;
 
-			var process = new Process();
+			using var process = new Process();
 			process.StartInfo = processStartInfo;
 			process.EnableRaisingEvents = true;
 			process.OutputDataReceived += new DataReceivedEventHandler
 			(
-				delegate (object sender, DataReceivedEventArgs e) { outputBuilder.Append(e.Data); }
+				delegate (object sender, DataReceivedEventArgs e) { if (e.Data != null) outputLines.Add(e.Data); }
 			);
 			process.ErrorDataReceived += new DataReceivedEventHandler
 			(
-				delegate (object sender, DataReceivedEventArgs e) { errorOutputBuilder.Append(e.Data); }
+				delegate (object sender, DataReceivedEventArgs e) { if (e.Data != null) errorOutputLines.Add(e.Data); }
 			);
 
 			process.Start();
 
-			using (var myStreamWriter = process.StandardInput)
+			process.BeginOutputReadLine();
+			process.BeginErrorReadLine();
+
+			try
 			{
-				// Start the process
-
-				process.BeginOutputReadLine();
-				process.BeginErrorReadLine();
-
-				myStreamWriter.Write(inputmodel);
-				myStreamWriter.Flush();
+				using (var myStreamWriter = process.StandardInput)
+					myStreamWriter.Write(inputmodel);
+			}
+			catch (IOException)
+			{
+				// The program finished without reading all of its stdin, which it is free to do
 			}
 
 			process.WaitForExit();
@@ -128,10 +131,10 @@ namespace PlainSequencer.SequenceItemActions
 			var exitCode = process.ExitCode;
 
 			// Use the output, and propagate errors
-			string output = outputBuilder.ToString();
-			if (errorOutputBuilder.Length > 0)
+			string output = string.Join(Environment.NewLine, outputLines);
+			var errorDetail = string.Join(Environment.NewLine, errorOutputLines);
+			if (errorDetail.Length > 0)
 			{
-				var errorDetail = errorOutputBuilder.ToString();
 				throw new SequenceItemRunException(errorDetail);
 			}
 

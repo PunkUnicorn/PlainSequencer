@@ -56,7 +56,7 @@ namespace PlainSequencer.SequenceItemActions
                     else
                         ActionResult = SequenceItemStatic.GetResponseItems(this.logProgress, this, scribanProcessedTemplate);
 
-                    await DoInlineSaveAsync(ActionResult, scribanModel, sequenceItem.transform.save, sequenceItem.transform.saves);
+                    await DoInlineSaveAsync(ActionResult, BytesResponse, scribanModel, sequenceItem.transform.save, sequenceItem.transform.saves);
 
                     return ActionResult;
                 });

@@ -1,10 +1,33 @@
-﻿using PlainSequencer.Stuff.Interfaces;
+﻿using PlainSequencer.Options;
+using PlainSequencer.Stuff.Interfaces;
 using System;
+using System.IO;
 
 namespace PlainSequencer.Stuff
 {
-    public class ConsoleOutputter : IConsoleOutputter
+    public class ConsoleOutputter : IConsoleOutputter, IDisposable
     {
+        private readonly bool isQuiet;
+        private readonly StreamWriter progressFile;
+
+        public ConsoleOutputter(ICommandLineOptions options = null)
+        {
+            isQuiet = options?.IsQuiet ?? false;
+
+            if (!string.IsNullOrWhiteSpace(options?.ProgressFile))
+                progressFile = new StreamWriter(options.ProgressFile) { AutoFlush = true };
+        }
+
+        public void ProgressLine(string message)
+        {
+            if (progressFile is not null)
+                progressFile.WriteLine(message);
+            else if (!isQuiet)
+                Console.WriteLine(message);
+        }
+
+        public void Dispose() => progressFile?.Dispose();
+
         public void WriteLine(string message)
         {
             Console.WriteLine(message);

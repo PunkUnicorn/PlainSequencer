@@ -14,6 +14,8 @@ using static PlainSequencer.SequenceItemActions.SequenceItemStatic;
 
 namespace PlainSequencer.SequenceItemActions
 {
+    // Opt-in, because Parent and Children refer to each other so can't be serialised. The fail hole's model contains these
+    [JsonObject(MemberSerialization.OptIn)]
     public abstract class SequenceItemAbstract : ISequenceItemAction, ISequenceItemResult, ISequenceItemActionRun, ISequenceItemActionHierarchy
     {
         // https://stackoverflow.com/questions/49595198/autofac-resolving-through-factory-methods
@@ -29,8 +31,10 @@ namespace PlainSequencer.SequenceItemActions
 
         public byte[] BytesResponse { get; protected set; }
 
+        [JsonProperty]
         public string TextResponse { get; protected set; }
 
+        [JsonProperty]
         public object ActionResult { get; protected set; }
 
         public void NullResult() => ActionResult = null;
@@ -60,7 +64,7 @@ namespace PlainSequencer.SequenceItemActions
             retval.now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
             retval.run_id = this.session.RunId;
             retval.command_args = this.commandLineOptions;
-            retval.args = this.commandLineOptions.Args?.ToDictionary(k=>k.Split('=')[0], v=>v.Split('=')[1]);
+            retval.args = this.commandLineOptions.Args?.ToDictionary(k=>k.Split('=')[0], v=>v.Split('=', 2).Skip(1).FirstOrDefault() ?? "");
             retval.model = this.model;
             retval.sequence_item = this.sequenceItem;
             retval.sequence_item_run = (ISequenceItemActionRun)this;
@@ -75,8 +79,7 @@ namespace PlainSequencer.SequenceItemActions
             var asDict = (IDictionary<string, object>)retval;
 
             var paintersVariableLayers = new List<ISequenceItemActionHierarchy>() { this };
-            for (ISequenceItemActionHierarchy c = this; c.Parent != null; c = c.Parent)
-                paintersVariableLayers.Add(c);
+            paintersVariableLayers.AddRange(GetParents());
             if (this != session.Top && session.Top is not null)
                 paintersVariableLayers.Add(session.Top);
             paintersVariableLayers.Reverse();
@@ -95,7 +98,13 @@ namespace PlainSequencer.SequenceItemActions
             return asDict.ToDictionary(k => k.Key, v => v.Value);
         }
 
+        [JsonProperty]
         public int ActionExecuteCount { get; set; }
+
+        /// <summary>
+        /// True when a failed attempt should throw, so the retry policy has another go, rather than be registered as the final fail
+        /// </summary>
+        protected bool IsRetryLeft => ActionExecuteCount <= (sequenceItem.max_retries ?? 0);
 
         public ISequenceItemActionHierarchy Parent { get; set; }
 
@@ -105,6 +114,7 @@ namespace PlainSequencer.SequenceItemActions
 
         public SequenceItem SequenceItem => this.sequenceItem;
 
+        [JsonProperty]
         public int PeerIndex => peerIndex;
 
         public string FullAncestryName =>
@@ -118,6 +128,7 @@ namespace PlainSequencer.SequenceItemActions
 
         public object Model => this.model;
 
+        [JsonProperty]
         public string FailMessage => this.failMessage;
 
         public ISequenceItemResult Fail(Exception e = null)
@@ -143,6 +154,7 @@ namespace PlainSequencer.SequenceItemActions
 
         public bool IsItemSuccess => !isFail;
 
+        [JsonProperty]
         public bool IsFail
         {
             get
@@ -187,7 +199,8 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
-        public string Name => sequenceItem.name;
+        [JsonProperty]
+        public string Name => sequenceItem.name ?? "unnamed";
 
         public string SequenceDiagramKey => Name.Replace('-', ' ');
 
