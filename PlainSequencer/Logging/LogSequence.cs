@@ -1,4 +1,5 @@
 ﻿using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.Stuff.Interfaces;
 using System;
@@ -24,6 +25,7 @@ namespace PlainSequencer.Logging
             public string ArrowNotation { get; set; } = "->";
             public string To { get; set; }
             public string Description { get; set; }
+            public string ShortDescription { get; set; }
             public int JsonBytes { get; set; }
         }
 
@@ -86,6 +88,7 @@ namespace PlainSequencer.Logging
                 From = CleanName(castHiToAction(itemH.Parent)?.SequenceDiagramKey),
                 To = CleanName(item.SequenceDiagramKey),
                 Description = CleanModel(item.Model),
+                ShortDescription = ShortenModel(item.Model),
                 JsonBytes = JsonConvert.SerializeObject(item.Model).Length
             };
 
@@ -93,7 +96,7 @@ namespace PlainSequencer.Logging
             sequenceArrows.Add(sa);
             
             if (item.SequenceItem.is_model_array)
-                sa.NotesFollowing.Add($"<{SequenceProgressLogLevel.Diagnostic}>//Fan out {itemH.PeerIndex}//");
+                sa.NotesFollowing.Add($"<{SequenceProgressLogLevel.Diagnostic}>{FanOutPrefix}{itemH.PeerIndex}//");
 
         }
 
@@ -115,6 +118,67 @@ namespace PlainSequencer.Logging
             return jsonFormatted;
         }
 
+        private const int MaxTitleLength = 60;
+
+        /// <summary>One line, short enough to be a title</summary>
+        private static string Shorten(string text)
+        {
+            var line = string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+            return line.Length <= MaxTitleLength
+                ? line
+                : line.Substring(0, MaxTitleLength - 3) + "...";
+        }
+
+        private static string FirstLine(string text) => text.Split('\n').FirstOrDefault(line => !string.IsNullOrWhiteSpace(line)) ?? "";
+
+        /// <summary>
+        /// A title for a model: the first field of an object, how many items are in a list, or the first line of text
+        /// </summary>
+        private static string ShortenModel(object model)
+        {
+            static string Count(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
+
+            static string ShortenValue(JToken value) => value switch
+            {
+                JArray list => Count(list.Count, "item"),
+                JObject obj => Count(obj.Count, "field"),
+                _ => value.ToString(Formatting.None)
+            };
+
+            if (model is null)
+                return "null";
+
+            var token = model is string text ? new JValue(text) : JToken.FromObject(model);
+            var title = token switch
+            {
+                JObject obj when obj.Count > 0 => $"\"{obj.Properties().First().Name}\": {ShortenValue(obj.Properties().First().Value)}",
+                JArray list when list.Count > 0 => ShortenValue(list),
+                JContainer => "",
+                JValue value when value.Type == JTokenType.String => FirstLine((string)value),
+                _ => ShortenValue(token)
+            };
+
+            // Without quotes, a group would take text such as '#red' to be its colour
+            if (title.TrimStart().StartsWith("#"))
+                title = $"\"{title.Trim()}\"";
+
+            return string.IsNullOrWhiteSpace(title) ? "empty" : Shorten(title);
+        }
+
+        /// <summary>A title for a step's notes: which fan out it is, if any, then the first thing the step did</summary>
+        private static string ShortenNotes(IEnumerable<string> notes)
+        {
+            var lines = notes.Select(FirstLine).ToArray();
+            var fanOut = lines.Where(IsFanOut).Select(line => line.Trim('/'));
+            var firstNote = lines.Where(line => !IsFanOut(line)).Take(1).Select(line => line.Trim().TrimEnd('.'));
+
+            return Shorten(string.Join(" - ", fanOut.Concat(firstNote)));
+        }
+
+        private static bool IsFanOut(string note) => note.StartsWith(FanOutPrefix);
+
+        private const string FanOutPrefix = "//Fan out ";
+
         public void SequenceComplete(bool isSuccess, object model)
         {
             var hierarchy = itemArrows.Keys.Cast<ISequenceItemActionHierarchy>().ToArray();
@@ -133,13 +197,14 @@ namespace PlainSequencer.Logging
                 To = "Result",
                 From = CleanName(((ISequenceItemAction)furthest).SequenceDiagramKey),
                 Description = CleanModel(model),
+                ShortDescription = ShortenModel(model),
                 JsonBytes = JsonConvert.SerializeObject(model).Length
             };
             newArrow.ArrowNotation = isSuccess ? newArrow.ArrowNotation : "-x";
             sequenceArrows.Add(newArrow);
         }
 
-        public string GetSequenceDiagramNotation(string title, SequenceProgressLogLevel level = SequenceProgressLogLevel.Diagnostic)
+        public string GetSequenceDiagramNotation(string title, SequenceProgressLogLevel level = SequenceProgressLogLevel.Diagnostic, bool isExpandable = false)
         {
             var retval = new StringBuilder();
 
@@ -156,11 +221,25 @@ namespace PlainSequencer.Logging
             var sequenceNotation = new List<string>();
             foreach (var item in sequenceArrows)
             {
+                var description = GetDesc(item.Description, item.JsonBytes, level);
                 if (!string.IsNullOrWhiteSpace(item.From))
-                    sequenceNotation.Add($"{item.From}{item.ArrowNotation}{item.To}:{GetDesc(item.Description, item.JsonBytes, level)}");
+                {
+                    // The arrow stays in view, and only its data collapses. Data that is no longer than the arrow's title doesn't need its own group
+                    var isDataGroup = isExpandable && level == SequenceProgressLogLevel.Diagnostic && description != item.ShortDescription;
+                    sequenceNotation.Add($"{item.From}{item.ArrowNotation}{item.To}:{(isDataGroup ? item.ShortDescription : description)}");
 
-                if (item.NotesFollowing.Where(LevelOK).Any())
-                    sequenceNotation.Add($"note over {item.To}:{string.Join("\\n", item.NotesFollowing.Where(LevelOK).Select(StripLevel)).Replace("\n", "\\n").Replace("\r", "")}");
+                    if (isDataGroup)
+                        sequenceNotation.AddRange(new[] { $"expandable+ {item.ShortDescription}", $"note over {item.To}:{description}", "end" });
+                }
+
+                var notes = item.NotesFollowing.Where(LevelOK).Select(StripLevel).ToArray();
+                if (notes.Any())
+                {
+                    var note = $"note over {item.To}:{string.Join("\\n", notes).Replace("\n", "\\n").Replace("\r", "")}";
+                    sequenceNotation.AddRange(isExpandable
+                        ? new[] { $"expandable+ {ShortenNotes(notes)}", note, "end" }
+                        : new[] { note });
+                }
             }
 
             var participantsNotation = participantsOnly
