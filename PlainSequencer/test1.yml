@@ -1,10 +1,15 @@
 ﻿name: cat scratcher
-args:
-  - apiKey
+
+# Makes a forum post about each of three cats, using free APIs that need no key. Each step uses
+# something from the steps before it, so this runs through the whole sequencer:
+#
+#   thecatapi.com -> catfact.ninja -> pokeapi.co -> dog.ceo (twice) -> cataas.com
+#
+# An http step's result replaces the model, so the "meet" steps carry the story so far forward by
+# adding to prev_sequence_item_run.Model, which is the model the http step was given.
 
 is_output_after_failure: true
-client_timeout_seconds: 5
-working_directory: '.\runoutput\{{run_id}}'
+client_timeout_seconds: 20
 
 fail_hole:
   is_silent_on_stderr: false
@@ -12,52 +17,130 @@ fail_hole:
   sequence:
     - name: save fail
       save:
-        filename: failsequence{{unique_no}}-{{}}
-        content_template:
-
-output:
-  result: stdout
-  notation: SequenceDiagram.txt
+        working_directory: "{{args.output ?? 'runoutput'}}"
+        filename: 'failed {{model.sequence_item_node.Name}} {{model.unique_no}}.txt'
+        content_template: '{{model.sequence_item_run.FailMessage}}'
 
 sequence:
   - name: get cats
+    max_retries: 2
+    take_only_n: 3
     http:
-      # https://developers.thecatapi.com/view-account/ylX4blBYT9FaoVd6OhvR?report=bOoHBz-8t
       method: get
       url: https://api.thecatapi.com/v1/images/search
       query:
         - key: limit
-          value: 30
-      header:
-        - key: x-api-key
-          value: '{{args.apiKey}}'
+          value: 10
     #[
     #  {
     #    "id": "3i5",
     #    "url": "https://cdn2.thecatapi.com/images/3i5.jpg",
     #    "width": 492,
     #    "height": 316
-    #  }, 
+    #  },
     # ...
     #]
- # - name: check picture url
-#    is_model_array: true
-#    is_continue_on_failure: false
-#    check: 
-#      pass_template: '{{model.url != empty}}'
-#      fail_info_template: 'url is empty\n{{model}}'
+
+  # Everything from here on happens once for each cat
+  - name: check picture url
+    is_model_array: true
+    check:
+      pass_template: '{{model.url != empty}}'
+      fail_info_template: 'url is empty {{model}}'
+
+  - name: get cat fact
+    max_retries: 2
+    http:
+      method: get
+      url: https://catfact.ninja/fact
+    # { "fact": "Cats have 3 eyelids.", "length": 20 }
+
+  # The length of the fact picks one of the first 151 pokemon
+  - name: meet the cat
+    transform:
+      new_model_template: |
+        {
+          "cat_url": {{prev_sequence_item_run.Model.url | string.literal}},
+          "fact": {{model.fact | string.literal}},
+          "pokemon_id": {{model.length % 151 + 1}}
+        }
+
+  - name: get pokemon
+    max_retries: 2
+    http:
+      method: get
+      url: https://pokeapi.co/api/v2/pokemon-form/{{model.pokemon_id}}
+    # { "id": 21, "name": "spearow", "sprites": { "front_default": "https://..." }, ... }
+
+  - name: meet the pokemon
+    transform:
+      new_model_template: |
+        {{story = prev_sequence_item_run.Model -}}
+        {
+          "cat_url": {{story.cat_url | string.literal}},
+          "fact": {{story.fact | string.literal}},
+          "pokemon": {{model.name | string.literal}}
+        }
+
+  - name: get dog
+    max_retries: 2
+    http:
+      method: get
+      url: https://dog.ceo/api/breeds/image/random
+    # { "message": "https://images.dog.ceo/breeds/hound-afghan/n02088094_1003.jpg", "status": "success" }
+
+  # The only place the breed appears is the folder in the picture's url
+  - name: meet the dog
+    transform:
+      new_model_template: |
+        {{story = prev_sequence_item_run.Model
+          folder = (model.message | string.split '/')[3] -}}
+        {
+          "cat_url": {{story.cat_url | string.literal}},
+          "fact": {{story.fact | string.literal}},
+          "pokemon": {{story.pokemon | string.literal}},
+          "dog_url": {{model.message | string.literal}},
+          "dog_breed": {{folder | string.replace '-' '/' | string.literal}}
+        }
+
+  - name: get another of that breed
+    max_retries: 2
+    http:
+      method: get
+      url: https://dog.ceo/api/breed/{{model.dog_breed}}/images/random
+
+  - name: meet the other dog
+    transform:
+      new_model_template: |
+        {{story = prev_sequence_item_run.Model -}}
+        {
+          "cat_url": {{story.cat_url | string.literal}},
+          "fact": {{story.fact | string.literal}},
+          "pokemon": {{story.pokemon | string.literal}},
+          "dog_url": {{story.dog_url | string.literal}},
+          "dog_breed": {{story.dog_breed | string.literal}},
+          "other_dog_url": {{model.message | string.literal}}
+        }
+
+  - name: get cat saying the pokemon
+    max_retries: 2
+    http:
+      method: get
+      url: https://cataas.com/cat/says/{{model.pokemon}}
+      query:
+        - key: json
+          value: true
+    # { "id": "...", "url": "https://cataas.com/cat/.../says/spearow", ... }
 
   - name: assemble cat post
-    is_model_array: true
-    transform: 
+    transform:
       is_new_model_plain_text: true
       new_model_template: |
-        {{if model.breeds != empty -}}
-          {{model.breeds.size | string.pluralize 'breed:' 'breeds:' -}}
-          {{newBreeds = []
-          for breed in model.breeds
-             newBreeds = newBreeds | array.add breed.name
-          end -}}
-          {{newBreeds | array.join ', '}}
-        {{end -}}
+        {{story = prev_sequence_item_run.Model -}}
+        {{story.fact}}
+        [img]{{story.cat_url}}[/img]
+        This cat would like to say "{{story.pokemon}}":
         [img]{{model.url}}[/img]
+        Two {{story.dog_breed | string.split '/' | array.reverse | array.join ' '}} dogs disagree:
+        [img]{{story.dog_url}}[/img]
+        [img]{{story.other_dog_url}}[/img]

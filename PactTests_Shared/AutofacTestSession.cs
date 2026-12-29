@@ -16,7 +16,7 @@ namespace PactTests_Shared
         private static ConsoleOutputterTest testOutput => new ConsoleOutputterTest();
         public static string TestOutput => testOutput.Output;
 
-        public static IContainer ConfigureTestSession(CommandLineOptions testOptions)
+        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null)
         {
             var builder = new ContainerBuilder();
 
@@ -49,8 +49,12 @@ namespace PactTests_Shared
             builder.RegisterType<AutofacSequenceItemActionBuilderFactory>().As<ISequenceItemActionBuilderFactory>()
                 .SingleInstance();
 
-            builder.RegisterType<HttpClientProvider>().As<IHttpClientProvider>()
-                .SingleInstance();
+            if (httpClientProvider != null)
+                builder.RegisterInstance(httpClientProvider).As<IHttpClientProvider>()
+                    .SingleInstance();
+            else
+                builder.RegisterType<HttpClientProvider>().As<IHttpClientProvider>()
+                    .SingleInstance();
 
             ContainerConfig.RegisterSequenceItemActions(builder);
 

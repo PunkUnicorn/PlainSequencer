@@ -41,3 +41,14 @@ PlainSequencer --yaml script.yml --quiet | jq .
 ```
 
 Use `--errors-to-stdout` to send errors to stdout instead of stderr.
+
+
+## A sequence to try
+
+`PlainSequencer/test1.yml` chains several free APIs that need no key. It gets three cats, then for each one a cat fact, whose length picks a Pokémon, then two dogs of the same random breed, then a cat saying the Pokémon's name. It ends with a forum post for each cat:
+
+```
+PlainSequencer --yaml test1.yml
+```
+
+The tests in `HttpSequencer_FreeApis.cs` run the same script against canned replies. To also run it against the real APIs, set the environment variable `PLAINSEQUENCER_LIVE_TESTS=1`. That test is skipped otherwise, because it fails whenever one of the APIs is down.
