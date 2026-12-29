@@ -8,11 +8,13 @@ namespace PlainSequencer.Stuff
     public class ConsoleOutputter : IConsoleOutputter, IDisposable
     {
         private readonly bool isQuiet;
+        private readonly bool isVerbose;
         private readonly StreamWriter progressFile;
 
         public ConsoleOutputter(ICommandLineOptions options = null)
         {
             isQuiet = options?.IsQuiet ?? false;
+            isVerbose = options?.IsVerbose ?? false;
 
             if (!string.IsNullOrWhiteSpace(options?.ProgressFile))
                 progressFile = new StreamWriter(options.ProgressFile) { AutoFlush = true };
@@ -24,6 +26,12 @@ namespace PlainSequencer.Stuff
                 progressFile.WriteLine(message);
             else if (!isQuiet)
                 Console.WriteLine(message);
+        }
+
+        public void VerboseLine(string message)
+        {
+            if (isVerbose)
+                ProgressLine(message);
         }
 
         public void Dispose() => progressFile?.Dispose();

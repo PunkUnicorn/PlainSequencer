@@ -55,6 +55,9 @@ namespace PlainSequencer.Options
         [Option('q', "quiet", Required = false, HelpText = "Don't show progress or the sequence diagram of a successful run on stdout, so that stdout only has the result")]
         public bool IsQuiet { get; set; }
 
+        [Option('v', "verbose", Required = false, HelpText = "Also show the details of each step as it runs, along with its breadcrumbs. They go to the progress file if there is one. --quiet still hides them")]
+        public bool IsVerbose { get; set; }
+
         [Option('p', "progress-file", Required = false, HelpText = "Write progress and the sequence diagram of a successful run to this file instead of stdout, so that stdout only has the result. Replaces the file if it exists")]
         public string ProgressFile { get; set; }
 
