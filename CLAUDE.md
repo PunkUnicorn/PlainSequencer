@@ -17,8 +17,10 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `retry_type` and `working_directory` with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
+- Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
 - `UnitTests_ClosedTests` is an empty placeholder.
 
 ### On Linux
@@ -37,10 +39,11 @@ Command steps start programs differently on Windows, so ask for a run there if y
 - `Script/SequenceScript.cs` is the script format: every setting a script can use is a property here.
 - `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
 - `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_model_array`. Everything after the fan-out runs once per item, and never joins up again.
-- `Logging/LogSequence.cs` records the run and draws the diagram.
+- `Logging/LogSequence.cs` records the run and draws the diagram. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
+- `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result.
 
-To add a kind of step: add its settings to `SequenceItem`, write its class, then register it in `Program.cs` and choose it in `AutofacSequenceItemActionFactory.cs`.
+To add a kind of step: add its settings to `SequenceItem`, write its class, then register it in `Program.cs` and choose it in `AutofacSequenceItemActionFactory.cs`. Add it to `GetTemplate` and `FilledIn.From` in `Breadcrumb.cs` too, or its breadcrumb will be wrong without any error.
 
 ## Easy to trip over
 
