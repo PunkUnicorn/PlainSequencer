@@ -29,7 +29,7 @@ The projects only reference `PactNet.Windows`, so every Pact test fails asking f
 <Project><ItemGroup Condition="$(MSBuildProjectName.StartsWith('PactTests'))"><PackageReference Include="PactNet.Linux.x64" Version="2.5.5" /></ItemGroup></Project>
 ```
 
-`SequenceItemActionRun_ExpectSuccess` and `SequenceItemActionRun_ScribanSubstitute` still fail there, because they run a Windows path. Say so rather than changing them, and ask for a run on Windows if you touch command steps.
+Command steps start programs differently on Windows, so ask for a run there if you touch them.
 
 ## How it works
 
