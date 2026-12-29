@@ -61,6 +61,9 @@ namespace PlainSequencer.Options
         [Option('e', "errors-to-stdout", Required = false, HelpText = "Write errors to stdout instead of stderr")]
         public bool IsErrorsToStdOut { get; set; }
 
+        [Option('n', "no-expandable", Required = false, HelpText = "Leave SequenceDiagram.org's expandable groups out of the sequence diagrams, for other tools that can't read them")]
+        public bool IsNoExpandable { get; set; }
+
         public static IEnumerable<string> GetCommands()
         {
             return typeof(CommandLineOptions).GetProperties()

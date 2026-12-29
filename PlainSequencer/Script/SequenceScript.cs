@@ -28,9 +28,9 @@ namespace PlainSequencer.Script
 			/// True to not write fails to stderr. Blank is the same as false
 			/// </summary>
 			public bool? is_silent_on_stderr { get; set; }
-			public string stderr_template { get; set; } = @"expandable+ {{sequence_item_node.Name}} {{if sequence_item.is_model_array;}}FanOut#{{sequence_item_node.PeerIndex; end}}
-{{sequence_item_run.SequenceDiagramNotation}}
-end";
+			public string stderr_template { get; set; } = @"{{if !command_args.IsNoExpandable}}expandable+ {{sequence_item_node.Name}} {{if sequence_item.is_model_array;}}FanOut#{{sequence_item_node.PeerIndex; end}}
+{{end}}{{sequence_item_run.SequenceDiagramNotation}}{{if !command_args.IsNoExpandable}}
+end{{end}}";
 			public bool is_fail_to_sequence { get; set; }
 			public List<SequenceItem> sequence { get; set; }
         }

@@ -94,7 +94,7 @@ namespace PlainSequencer
 
                 // The fail hole draws the diagrams for fails
                 if (!runItem.IsFail)
-                    outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(script.name ?? "Success"));
+                    outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(script.name ?? "Success", isExpandable: !commandLineOptions.IsNoExpandable));
 
                 if (model is not null)
                 if (model is not string || (model as string).Length > 0)

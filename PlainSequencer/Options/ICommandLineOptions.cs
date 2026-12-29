@@ -17,5 +17,6 @@ namespace PlainSequencer.Options
         bool IsQuiet { get; }
         string ProgressFile { get; }
         bool IsErrorsToStdOut { get; }
+        bool IsNoExpandable { get; }
     }
 }
