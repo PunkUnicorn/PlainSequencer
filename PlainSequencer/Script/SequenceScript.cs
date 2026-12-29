@@ -128,7 +128,8 @@ end{{end}}";
 		public string new_model_template { get; set; }
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
-	}
+        public string breadcrumb { get; set; } = "{{sequence_item.name}}";
+    }
 
 	//// TODO: model stays as it was as it comes out the other side. Meanwhile the cloned model is passed into a new process
 	//public class Fork
@@ -146,7 +147,7 @@ end{{end}}";
 		public string filename { get; set; }
 		public string content_template { get; set; } = "{{model}}";
 		public bool is_content_binary { get; set; }
-		public string breadcrumb { get; set; } = "{{sequence_item.save.filename}}";
+		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.save.filename}}";
 	}
 
 	public class Check
@@ -160,7 +161,7 @@ end{{end}}";
 
 		// combine with sequence_item.breadcrumb, which is its breadcrumb base
 		// add IsPass and FailMessage to the template model
-		public string breadcrumb { get; set; } = "{{sequence_item.check.pass_template}}{{if sequence_item.check.IsPass}}Pass{{else}}{sequence_item.check.FailMessage}{{end}}";
+		public string breadcrumb { get; set; } = "{{sequence_item.name}}";
 		public string fail_info_template { get; set; }
 		public string FailMessage(object model) => string.IsNullOrWhiteSpace(fail_info_template)
 			? ""
@@ -174,7 +175,7 @@ end{{end}}";
 		public string exec { get; set; }
 		public string args { get; set; }
 		public bool use_shell_execute { get; set; }
-		public string breadcrumb { get; set; } = "{{sequence_item.run.exec}}";
+		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.run.exec}}";
 		public bool is_ignore_exitcode { get; set; }
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
@@ -201,7 +202,7 @@ end{{end}}";
 		public string binary { get; set; }
 		/* End of mutually exclusive block */
 
-		public string breadcrumb { get; set; } = "{{sequence_item.load.csv}}{{sequence_item.load.json}}";
+		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.load.csv}}{{sequence_item.load.json}}{{sequence_item.load.text}}{{sequence_item.load.binary}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}
@@ -222,7 +223,7 @@ end{{end}}";
 
 	public class Http
 	{
-		public string breadcrumb { get; set; } = "{{sequence_item.send.url}}";
+		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.http.url}}";
 		public string method { get; set; }
 		//public string base_url { get; set; }
 		public string url { get; set; }
