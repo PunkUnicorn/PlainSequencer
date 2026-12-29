@@ -10,7 +10,7 @@ namespace PlainSequencer
     {
         string RunId { get; }
 
-        /// <summary>The script's working_directory with its template filled in, or blank</summary>
+        /// <summary>The script's working_directory with its template filled in, as a full path, or blank</summary>
         string WorkingDirectory { get; }
 
         ISequenceItemActionHierarchy Top { get; }

@@ -47,7 +47,7 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 - An http step's reply replaces `model`. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - In `new_variables`, `model` is the step's result, but in the step's other templates it is the previous step's.
 - A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
-- The script's `working_directory` is only for saves, not for loads or commands.
+- The script's `working_directory` applies to saves, loads and commands. With `{{run_id}}` in it the folder starts empty, so loading an input file needs a full path.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.

@@ -8,6 +8,7 @@ using PlainSequencer.SequenceScriptLoader;
 using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -67,13 +68,14 @@ namespace PlainSequencer
 
             Script = this.script;
             RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString() : script.run_id;
-            WorkingDirectory = Scriban.ScribanUtil.ScribanParse(script.working_directory ?? "", new Dictionary<string, object>
+            var workingDirectory = Scriban.ScribanUtil.ScribanParse(script.working_directory ?? "", new Dictionary<string, object>
             {
                 ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
                 ["run_id"] = RunId,
                 ["command_args"] = commandLineOptions,
                 ["args"] = SequenceItemStatic.GetArgs(commandLineOptions)
             }).Trim();
+            WorkingDirectory = workingDirectory.Length == 0 ? "" : Path.GetFullPath(workingDirectory);
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
             if (runItem is null)
                 throw new InvalidOperationException(firstSequenceItem.name);

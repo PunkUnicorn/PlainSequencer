@@ -9,6 +9,7 @@ using Polly.Retry;
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -128,6 +129,9 @@ namespace PlainSequencer.SequenceItemActions
         /// <summary>Saves this step's result, relative to the script's working_directory</summary>
         protected Task DoInlineSaveAsync(object content, byte[] bytes, object scribanModel, Save save, IEnumerable<Save> saves)
             => SequenceItemStatic.DoInlineSaveAsync(content, bytes, scribanModel, save, saves, session.WorkingDirectory);
+
+        /// <summary>A filename relative to the script's working_directory, unless it is already a full path</summary>
+        protected string InWorkingDirectory(string filename) => Path.Combine(session.WorkingDirectory ?? "", filename);
 
         protected AsyncRetryPolicy MakeRetryPolicy()
         {

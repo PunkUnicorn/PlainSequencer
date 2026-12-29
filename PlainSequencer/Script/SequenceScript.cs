@@ -16,8 +16,9 @@ namespace PlainSequencer.Script
         //public KeyVlueList header { get; set; }
         public int? client_timeout_seconds { get; set; }
 		/// <summary>
-		/// Folder for the script's saves, made if it doesn't exist. A save's own working_directory is relative to this.
-		/// A scriban template with run_id, args, command_args and now. Loads and commands don't use it, but can with {{working_directory}}
+		/// Folder that the script's saves, loads and commands use, instead of the one it was started from. Saves and commands make it if it doesn't exist.
+		/// A save's own working_directory is relative to this. Full paths are left alone.
+		/// A scriban template with run_id, args, command_args and now.
 		/// </summary>
 		public string working_directory { get; set; }
 
@@ -42,7 +43,7 @@ end";
 		Scriban substitute strings have access to this model:
             now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
             run_id = the script's run_id, or else a guid string
-            working_directory = the script's working_directory
+            working_directory = the script's working_directory, as a full path
             command_args 
 				.IsStdIn
 				.JsonFile

@@ -65,13 +65,13 @@ Later steps can then use `{{place.latitude}}`. In `new_variables`, `model` is th
 - `fast-backoff` starts at a tenth of a second, up to 2 seconds.
 - `auto`, or leaving it out, is slow for up to 5 retries and fast for more.
 
-`working_directory` at the top of a script is the folder that its saves go in, made if it doesn't exist. A save's own `working_directory` is relative to it. Use `{{run_id}}` for a new folder each run:
+`working_directory` at the top of a script is the folder that its saves, loads and commands use, instead of the one you started PlainSequencer in. It's made if it doesn't exist. A save's own `working_directory` is relative to it. Use `{{run_id}}` for a new folder each run:
 
 ```yaml
 working_directory: 'runoutput/{{run_id}}'
 ```
 
-It doesn't change where files are loaded from or where commands run, but templates can use `{{working_directory}}`.
+Full paths are left alone, so with a new folder each run, use a full path to load a file from anywhere else. Commands are looked for in this folder first, then on the path as usual. Templates can use `{{working_directory}}`, which is always a full path.
 
 ## Sequences to try
 

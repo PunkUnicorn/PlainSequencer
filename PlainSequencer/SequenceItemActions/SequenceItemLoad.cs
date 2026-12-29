@@ -57,7 +57,7 @@ namespace PlainSequencer.SequenceItemActions
                     }
                     else if (!string.IsNullOrWhiteSpace(this.sequenceItem.load.text))
                     {
-                        stringContent = File.ReadAllText(ScribanUtil.ScribanParse(this.sequenceItem.load.text, scribanModel));
+                        stringContent = File.ReadAllText(InWorkingDirectory(ScribanUtil.ScribanParse(this.sequenceItem.load.text, scribanModel)));
                         defaultVariableName = "text";
                     }
 
@@ -72,7 +72,7 @@ namespace PlainSequencer.SequenceItemActions
                     }
                     else if (!string.IsNullOrWhiteSpace(this.sequenceItem.load.binary))
                     {
-                        var binaryContent = File.ReadAllBytes(ScribanUtil.ScribanParse(this.sequenceItem.load.binary, scribanModel));
+                        var binaryContent = File.ReadAllBytes(InWorkingDirectory(ScribanUtil.ScribanParse(this.sequenceItem.load.binary, scribanModel)));
                         BytesResponse = binaryContent;
                         TextResponse = $"{binaryContent.Length} bytes of binary content."; //Base64 encoded???
                         passData = binaryContent;
@@ -97,7 +97,7 @@ namespace PlainSequencer.SequenceItemActions
 
         private string LoadJson(object scribanModel)
         {
-            var loadfile = ScribanUtil.ScribanParse(this.sequenceItem?.load?.json ?? "", scribanModel);
+            var loadfile = InWorkingDirectory(ScribanUtil.ScribanParse(this.sequenceItem?.load?.json ?? "", scribanModel));
 
             var retval = File.ReadAllText(loadfile);
             
@@ -108,7 +108,7 @@ namespace PlainSequencer.SequenceItemActions
 
         private string LoadCsv(object scribanModel)
         {
-            var loadfile = ScribanUtil.ScribanParse(this.sequenceItem?.load?.csv ?? "", scribanModel);
+            var loadfile = InWorkingDirectory(ScribanUtil.ScribanParse(this.sequenceItem?.load?.csv ?? "", scribanModel));
 
             var typed = LoadCsvFile(this.sequenceItem.load, loadfile);
 

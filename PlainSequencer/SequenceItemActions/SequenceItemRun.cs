@@ -95,6 +95,16 @@ namespace PlainSequencer.SequenceItemActions
 			processStartInfo.Arguments = workingArgs;
 			processStartInfo.FileName = workingExec;
 
+			if (!string.IsNullOrEmpty(session.WorkingDirectory))
+			{
+				Directory.CreateDirectory(session.WorkingDirectory);
+				processStartInfo.WorkingDirectory = session.WorkingDirectory;
+
+				// A process isn't looked for in its own working directory, so do that here. Otherwise it is found as usual, such as from the path
+				if (File.Exists(InWorkingDirectory(workingExec)))
+					processStartInfo.FileName = InWorkingDirectory(workingExec);
+			}
+
 			using var process = new Process();
 			process.StartInfo = processStartInfo;
 			process.EnableRaisingEvents = true;
