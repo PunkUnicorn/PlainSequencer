@@ -1,8 +1,11 @@
 ﻿using Newtonsoft.Json;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
+using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
+using Polly;
+using Polly.Retry;
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
@@ -63,8 +66,9 @@ namespace PlainSequencer.SequenceItemActions
             var retval = new ExpandoObject() as dynamic;
             retval.now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
             retval.run_id = this.session.RunId;
+            retval.working_directory = this.session.WorkingDirectory;
             retval.command_args = this.commandLineOptions;
-            retval.args = this.commandLineOptions.Args?.ToDictionary(k=>k.Split('=')[0], v=>v.Split('=', 2).Skip(1).FirstOrDefault() ?? "");
+            retval.args = GetArgs(this.commandLineOptions);
             retval.model = this.model;
             retval.sequence_item = this.sequenceItem;
             retval.sequence_item_run = (ISequenceItemActionRun)this;
@@ -96,6 +100,42 @@ namespace PlainSequencer.SequenceItemActions
             }
 
             return asDict.ToDictionary(k => k.Key, v => v.Value);
+        }
+
+        /// <summary>
+        /// Sets this step's new_variables, for the steps after it. The model is this step's result, as it will be for the next step
+        /// </summary>
+        internal void AddNewVariables()
+        {
+            if (!IsItemSuccess || sequenceItem.new_variables is null)
+                return;
+
+            var scribanModel = (IDictionary<string, object>)MakeScribanModel();
+            scribanModel["model"] = ActionResult;
+
+            foreach (var newVariable in sequenceItem.new_variables)
+            {
+                var name = ScribanUtil.ScribanParse(newVariable.Key ?? "", scribanModel).Trim();
+                if (name.Length == 0)
+                    throw new InvalidOperationException("new_variables has an entry with a blank key");
+
+                // Also add it to this model, so that the next new variable can use it
+                scribanModel[name] = NewVariables[name] = ScribanUtil.ScribanEvaluate(newVariable.Value ?? "", scribanModel);
+                logProgress?.Progress(this, $"New variable {name}", SequenceProgressLogLevel.Diagnostic);
+            }
+        }
+
+        /// <summary>Saves this step's result, relative to the script's working_directory</summary>
+        protected Task DoInlineSaveAsync(object content, byte[] bytes, object scribanModel, Save save, IEnumerable<Save> saves)
+            => SequenceItemStatic.DoInlineSaveAsync(content, bytes, scribanModel, save, saves, session.WorkingDirectory);
+
+        protected AsyncRetryPolicy MakeRetryPolicy()
+        {
+            var maxRetries = sequenceItem.max_retries ?? 0;
+            var isSlow = RetryDelay.IsSlow(sequenceItem.retry_type, maxRetries);
+
+            return Policy.Handle<Exception>()
+                .WaitAndRetryAsync(maxRetries, retry => RetryDelay.Get(isSlow, retry));
         }
 
         [JsonProperty]

@@ -4,7 +4,6 @@ using PlainSequencer.Options;
 using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
-using Polly;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -35,8 +34,7 @@ namespace PlainSequencer.SequenceItemActions
         {
 			return await FailableRun<object>(logProgress, this, async delegate 
 			{
-				var w = Policy.Handle<Exception>()
-					.WaitAndRetryAsync(this.SequenceItem.max_retries ?? 0, (i) => TimeSpan.FromSeconds(1));
+				var w = MakeRetryPolicy();
 
 				if (this.sequenceItem.run == null)
 					throw new NullReferenceException($"{nameof(this.sequenceItem)}.{nameof(this.sequenceItem.run)} missing");

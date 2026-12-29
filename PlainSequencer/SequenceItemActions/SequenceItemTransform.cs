@@ -3,7 +3,6 @@ using PlainSequencer.Options;
 using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
-using Polly;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -30,8 +29,7 @@ namespace PlainSequencer.SequenceItemActions
 				if (this.sequenceItem.transform == null)
 					throw new NullReferenceException($"{nameof(this.sequenceItem)}.{nameof(this.sequenceItem.transform)} missing");
 
-				var w = Policy.Handle<Exception>()
-					.WaitAndRetryAsync(this.SequenceItem.max_retries ?? 0, (i) => TimeSpan.FromSeconds(1));
+				var w = MakeRetryPolicy();
 
 #pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
                 return await w.ExecuteAsync(async () =>

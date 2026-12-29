@@ -9,6 +9,10 @@ namespace PlainSequencer
     public interface ISequenceSession
     {
         string RunId { get; }
+
+        /// <summary>The script's working_directory with its template filled in, or blank</summary>
+        string WorkingDirectory { get; }
+
         ISequenceItemActionHierarchy Top { get; }
         int UniqueNo { get; }
         SequenceScript Script { get; }

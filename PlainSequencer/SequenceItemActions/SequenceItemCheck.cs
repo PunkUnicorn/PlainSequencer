@@ -3,7 +3,6 @@ using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
-using Polly;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -43,8 +42,7 @@ namespace PlainSequencer.SequenceItemActions
                     throw new NullReferenceException($"{nameof(this.sequenceItem)}.{nameof(this.sequenceItem.check)} missing");
 
                 // Do retries within a failable run so only the final fail is registered, but increment ActionExecuteCount with each retry
-                var w = Policy.Handle<Exception>()
-                    .WaitAndRetryAsync(this.SequenceItem.max_retries ?? 0, (i) => TimeSpan.FromSeconds(1));
+                var w = MakeRetryPolicy();
 
 #pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
                 return await w.ExecuteAsync(async () =>

@@ -1,5 +1,6 @@
 ﻿using Newtonsoft.Json;
 using PlainSequencer.Logging;
+using PlainSequencer.Options;
 using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using System;
@@ -101,7 +102,7 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
-        public static async Task DoInlineSaveAsync(object content, byte[] bytes, object scribanModel, Save save, IEnumerable<Save> saves)
+        public static async Task DoInlineSaveAsync(object content, byte[] bytes, object scribanModel, Save save, IEnumerable<Save> saves, string scriptWorkingDirectory)
         {
             foreach (var s in new[] { save }.Concat(saves ?? Enumerable.Empty<Save>()).Where(w => w is not null))
             {
@@ -110,7 +111,7 @@ namespace PlainSequencer.SequenceItemActions
                     ? content
                     : ScribanUtil.ScribanParse(s.content_template, scribanModel);
 
-                await SequenceItemSave.DoSaveAsync(s, saveContent, bytes, scribanModel);
+                await SequenceItemSave.DoSaveAsync(s, saveContent, bytes, scribanModel, scriptWorkingDirectory);
             }
         }
 
@@ -119,7 +120,12 @@ namespace PlainSequencer.SequenceItemActions
             var siAct = (ISequenceItemAction)siRun;
             logProgress.StartItem(siAct);
             siRun.Started = DateTime.Now;
-            try { return await f(); } 
+            try 
+            { 
+                var result = await f();
+                (siRun as SequenceItemAbstract)?.AddNewVariables();
+                return result; 
+            } 
             catch (Exception e) 
             {
                 siRun.Exception = e;
@@ -147,6 +153,10 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
+
+        /// <summary>The command line's --args, by name</summary>
+        public static Dictionary<string, string> GetArgs(ICommandLineOptions options)
+            => options?.Args?.ToDictionary(k => k.Split('=')[0], v => v.Split('=', 2).Skip(1).FirstOrDefault() ?? "");
 
         public static byte[] GetBytes(string str) => Encoding.UTF8.GetBytes(str);
     }

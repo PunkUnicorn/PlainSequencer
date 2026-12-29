@@ -7,7 +7,6 @@ using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff.Interfaces;
-using Polly;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -42,8 +41,7 @@ namespace PlainSequencer.SequenceItemActions
         {
             return await FailableRun<object>(logProgress, this, async delegate 
             {
-                var w = Policy.Handle<Exception>()
-                    .WaitAndRetryAsync(this.SequenceItem.max_retries ?? 0, (i) => TimeSpan.FromSeconds(1));
+                var w = MakeRetryPolicy();
 
                 if (this.sequenceItem.http == null)
                     throw new NullReferenceException($"{nameof(this.sequenceItem)}.{nameof(this.sequenceItem.http)} missing");

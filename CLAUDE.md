@@ -2,7 +2,7 @@
 
 A boutique sequencer for testers, more a piece of art than a practical tool. It runs a YAML or JSON script of steps (http, command line, load, check, transform, save), then explains the run as sequence diagram notation. Keep its character: fix and extend it, but don't redesign or restyle it unless asked.
 
-`README.md` describes it for users. `PlainSequencer/test1.yml` is the best example script.
+`README.md` describes it for users. `PlainSequencer/test1.yml` and `test2.yaml` are the best example scripts.
 
 ## Build and test
 
@@ -16,7 +16,8 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
-- `HttpSequencer_FreeApis.cs` runs `test1.yml` against canned replies. Its live test is skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If `test1.yml` changes, change the canned replies and the list of steps there too.
+- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `retry_type` and `working_directory` with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
 - `UnitTests_ClosedTests` is an empty placeholder.
 
 ### On Linux
@@ -43,8 +44,10 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 ## Easy to trip over
 
 - Unknown settings in a script are ignored without a warning, so a typo does nothing.
-- `new_variables`, `retry_type` and the script's top level `working_directory` are accepted but do nothing. Only `load` makes variables.
-- An http step's reply replaces `model`. To keep earlier data, follow it with a transform that reads `prev_sequence_item_run.Model`, as `test1.yml` does.
+- An http step's reply replaces `model`. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
+- In `new_variables`, `model` is the step's result, but in the step's other templates it is the previous step's.
+- A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
+- The script's `working_directory` is only for saves, not for loads or commands.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
