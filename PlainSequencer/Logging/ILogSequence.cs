@@ -6,6 +6,8 @@ namespace PlainSequencer.Logging
     public interface ILogSequence
     {
         void StartItem(ISequenceItemAction item);
+        /// <summary>Shows where the run has got to in the progress output. It isn't part of the diagram</summary>
+        void Breadcrumb(string breadcrumb);
         void Progress(ISequenceItemAction sequenceItemCheck, string v, SequenceProgressLogLevel level);
         void DataOutProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level);
         void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level);

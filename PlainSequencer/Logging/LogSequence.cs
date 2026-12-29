@@ -52,6 +52,8 @@ namespace PlainSequencer.Logging
             outputter?.ProgressLine(e.Message);
         }
 
+        public void Breadcrumb(string breadcrumb) => outputter?.ProgressLine(breadcrumb);
+
         public void Progress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
         {
             itemArrows[item].NotesFollowing.Add($"<{level}>{message}");

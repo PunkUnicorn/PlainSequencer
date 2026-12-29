@@ -119,6 +119,9 @@ namespace PlainSequencer.SequenceItemActions
         {
             var siAct = (ISequenceItemAction)siRun;
             logProgress.StartItem(siAct);
+            var breadcrumb = (siRun as SequenceItemAbstract)?.MakeBreadcrumb();
+            if (breadcrumb is not null)
+                logProgress.Breadcrumb(breadcrumb.Started);
             siRun.Started = DateTime.Now;
             try 
             { 
@@ -150,6 +153,9 @@ namespace PlainSequencer.SequenceItemActions
                     else if (sir.ActionResult is null)
                         siRun.BlankResult();
                 }
+
+                if (breadcrumb is not null)
+                    logProgress.Breadcrumb(sir.IsFail ? breadcrumb.Failed : breadcrumb.Success);
             }
         }
 

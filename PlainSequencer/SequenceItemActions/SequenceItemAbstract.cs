@@ -61,7 +61,11 @@ namespace PlainSequencer.SequenceItemActions
             Children = new List<ISequenceItemActionHierarchy>();
         }
 
-        protected object MakeScribanModel()
+        /// <summary>This step's lines in the progress output. Make it before the step starts, so that unique_no is the one the step will use</summary>
+        internal Breadcrumb MakeBreadcrumb() => new Breadcrumb(this, (IDictionary<string, object>)MakeScribanModel(session.NextUniqueNo));
+
+        /// <param name="uniqueNo">The unique_no to use, or null for a new one</param>
+        protected object MakeScribanModel(int? uniqueNo = null)
         {
             // Add mundane items
             var retval = new ExpandoObject() as dynamic;
@@ -80,7 +84,7 @@ namespace PlainSequencer.SequenceItemActions
             retval.prev_sequence_item_run = (ISequenceItemActionRun)this?.Parent;
             retval.prev_sequence_item_result = (ISequenceItemResult)this?.Parent;
             retval.next_sequence_items = this.NextSequenceItems;
-            retval.unique_no = session.UniqueNo;
+            retval.unique_no = uniqueNo ?? session.UniqueNo;
             var asDict = (IDictionary<string, object>)retval;
 
             var paintersVariableLayers = new List<ISequenceItemActionHierarchy>() { this };
