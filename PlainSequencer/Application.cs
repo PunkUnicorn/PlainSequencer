@@ -148,7 +148,7 @@ namespace PlainSequencer
         {
             _ = scribanModel ?? throw new ArgumentNullException(nameof(scribanModel));
 
-            if (!(Script?.fail_hole?.is_disable_stderr ?? false))
+            if (!(Script?.fail_hole?.is_silent_on_stderr ?? false))
                 outputter.ErrorLine(Scriban.ScribanUtil.ScribanParse(Script?.fail_hole?.stderr_template ?? $"{new SequenceScript.FailHole().stderr_template}", scribanModel));
 
             if (!Script?.fail_hole?.is_fail_to_sequence ?? false)
@@ -160,7 +160,7 @@ namespace PlainSequencer
                 var action = itemActionBuilderFactory.Fetch(null, scribanModel, scriptHole.First(), scriptHole.Skip(1).ToArray());
                 var failScriptResult = await action.ActionAsync(async (ab, mod, can) => outputter.ErrorLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
 
-                if (failScriptResult is not null && !Script.fail_hole.is_disable_stderr)
+                if (failScriptResult is not null && !(Script.fail_hole.is_silent_on_stderr ?? false))
                     outputter.ErrorLine(failScriptResult as string ?? JsonConvert.SerializeObject(failScriptResult, Formatting.Indented));
             }
         }
