@@ -18,6 +18,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `retry_type` and `working_directory` with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
+- New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
 - `UnitTests_ClosedTests` is an empty placeholder.
 
 ### On Linux
