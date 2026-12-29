@@ -30,5 +30,14 @@ The same but with error console output turned off. It will still exit with an er
 
 HTTP responses can be saved to file for later post-mortum.
 
+## Console output
 
+By default, stdout has the progress messages, then the sequence diagram notation of a successful run, then the result. Stderr only has errors, including the diagrams of what failed.
 
+To pipe the result into another program, use `--quiet` to leave out the progress and diagram, or `--progress-file progress.txt` to put them in a file. Stdout then only has the result:
+
+```
+PlainSequencer --yaml script.yml --quiet | jq .
+```
+
+Use `--errors-to-stdout` to send errors to stdout instead of stderr.

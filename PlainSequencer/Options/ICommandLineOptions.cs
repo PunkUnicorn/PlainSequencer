@@ -13,5 +13,9 @@ namespace PlainSequencer.Options
         string YamlFile { get; set; }
 
         public IEnumerable<string> Args { get; }
+
+        bool IsQuiet { get; }
+        string ProgressFile { get; }
+        bool IsErrorsToStdOut { get; }
     }
 }

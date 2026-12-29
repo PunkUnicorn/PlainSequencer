@@ -81,6 +81,11 @@ namespace PlainSequencer
             if (isOutput)
             {
                 logSequence.SequenceComplete(!runItem.IsFail, model);
+
+                // The fail hole draws the diagrams for fails
+                if (!runItem.IsFail)
+                    outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(script.name ?? "Success"));
+
                 if (model is not null)
                 if (model is not string || (model as string).Length > 0)
                 if (model is not IEnumerable<object> || (model as IEnumerable<object>).Count() > 0)
@@ -153,7 +158,7 @@ namespace PlainSequencer
             if (scriptHole.Any())
             {
                 var action = itemActionBuilderFactory.Fetch(null, scribanModel, scriptHole.First(), scriptHole.Skip(1).ToArray());
-                var failScriptResult = await action.ActionAsync(async (ab, mod, can) => Console.Error.WriteLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
+                var failScriptResult = await action.ActionAsync(async (ab, mod, can) => outputter.ErrorLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
 
                 if (failScriptResult is not null && !Script.fail_hole.is_disable_stderr)
                     outputter.ErrorLine(failScriptResult as string ?? JsonConvert.SerializeObject(failScriptResult, Formatting.Indented));

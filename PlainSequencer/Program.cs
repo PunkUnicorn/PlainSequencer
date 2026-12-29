@@ -39,33 +39,31 @@ namespace PlainSequencer
                 if (scope == null)
                     return (int)ReturnValues.TestMalfunction;
 
-                var app = scope.Resolve<IApplication>();
-                var log = scope.Resolve<ILogSequence>();
+                if (scope.Resolve<ICommandLineOptions>().IsErrorsToStdOut)
+                    Console.SetError(Console.Out);
+
+                ILogSequence log = null;
 
                 var startingModel = SequenceItemStatic.GetResponseItems(null, null, stdin);//.TurnStringResponseIntoModel(stdin);
 
                 try
                 {
-                    if (app.RunAsync(null /*startingModel*/).Result)
-                    {
-                        // Goes to stderr, like the fail hole's diagrams, to keep it apart from the result
-                        var script = scope.Resolve<ISequenceSession>().Script;
-                        if (!(script.fail_hole?.is_disable_stderr ?? false))
-                            Console.Error.WriteLine(log.GetSequenceDiagramNotation(script.name ?? "Success"));
+                    log = scope.Resolve<ILogSequence>();
+                    var app = scope.Resolve<IApplication>();
 
+                    if (app.RunAsync(null /*startingModel*/).Result)
                         return (int)ReturnValues.Success;
-                    }
                     else
                         return (int)ReturnValues.Fail;
                 }
                 catch (Exception e)
                 {
                     if (e is AggregateException)
-                        Console.WriteLine(string.Join("\n", (e as AggregateException).InnerExceptions));
+                        Console.Error.WriteLine(string.Join("\n", (e as AggregateException).InnerExceptions));
                     else
-                        Console.WriteLine(e.Message);
+                        Console.Error.WriteLine(e.GetBaseException().Message);
 
-                    Console.WriteLine(log.GetSequenceDiagramNotation("Exception"));
+                    Console.Error.WriteLine(log?.GetSequenceDiagramNotation("Exception"));
 
                     return (int)ReturnValues.TestMalfunction;
                 }

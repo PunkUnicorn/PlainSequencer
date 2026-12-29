@@ -8,10 +8,13 @@ namespace PlainSequencer.Stuff
     {
         private StringBuilder output = new StringBuilder();
         private StringBuilder error = new StringBuilder();
+        private StringBuilder progress = new StringBuilder();
 
         public string Output => output.ToString();
 
         public string Error => error.ToString();
+
+        public string Progress => progress.ToString();
 
         public void WriteLine(string message)
         {
@@ -21,6 +24,11 @@ namespace PlainSequencer.Stuff
         public void ErrorLine(string message)
         {
             error.AppendLine(message);
+        }
+
+        public void ProgressLine(string message)
+        {
+            progress.AppendLine(message);
         }
     }
 }

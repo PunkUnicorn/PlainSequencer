@@ -1,5 +1,6 @@
 ﻿using Newtonsoft.Json;
 using PlainSequencer.SequenceItemActions;
+using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,6 +10,11 @@ namespace PlainSequencer.Logging
 {
     public class LogSequence : ILogSequence
     {
+        private readonly IConsoleOutputter outputter;
+
+        /// <param name="outputter">Where to show progress as it happens, or null to only record it for the sequence diagram</param>
+        public LogSequence(IConsoleOutputter outputter = null) => this.outputter = outputter;
+
         private string CleanName(string pname) => pname?.Trim()?.Replace("-", " ");
 
         public class SequenceArrow
@@ -33,7 +39,7 @@ namespace PlainSequencer.Logging
             itemArrows[item].ArrowNotation = "-x";
             itemArrows[item].NotesFollowing.Add($"<{SequenceProgressLogLevel.Brief}>Error: {message}");
 
-            Console.WriteLine(message);
+            outputter?.ProgressLine(message);
         }
 
         public void Fail(ISequenceItemAction item, Exception e)
@@ -41,28 +47,28 @@ namespace PlainSequencer.Logging
             itemArrows[item].ArrowNotation = "-x";
             itemArrows[item].NotesFollowing.Add($"<{SequenceProgressLogLevel.Brief}>Error: {e.Message}");
 
-            Console.WriteLine(e.Message);
+            outputter?.ProgressLine(e.Message);
         }
 
         public void Progress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
         {
             itemArrows[item].NotesFollowing.Add($"<{level}>{message}");
 
-            Console.WriteLine(message);
+            outputter?.ProgressLine(message);
         }
 
         public void DataOutProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
         {
             itemArrows[item].NotesFollowing.Add($"<{level}>{message}");
 
-            Console.WriteLine(message);
+            outputter?.ProgressLine(message);
         }
 
         public void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
         {
             itemArrows[item].NotesFollowing.Add($"<{level}>{message}");
 
-            Console.WriteLine(message);
+            outputter?.ProgressLine(message);
         }
 
         public void FinishedItem(ISequenceItemAction item)

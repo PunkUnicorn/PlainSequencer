@@ -52,6 +52,15 @@ namespace PlainSequencer.Options
         [Option('a', "args", Required = false, HelpText = "Key/pair values for the sequence script's arguments, e.g. -a \"blah=dev\" \"blah2=server3\" then reference {{args.blah}} and {{args.blah2}} within the script")]
         public IEnumerable<string> Args { get; set; }
 
+        [Option('q', "quiet", Required = false, HelpText = "Don't show progress or the sequence diagram of a successful run on stdout, so that stdout only has the result")]
+        public bool IsQuiet { get; set; }
+
+        [Option('p', "progress-file", Required = false, HelpText = "Write progress and the sequence diagram of a successful run to this file instead of stdout, so that stdout only has the result. Replaces the file if it exists")]
+        public string ProgressFile { get; set; }
+
+        [Option('e', "errors-to-stdout", Required = false, HelpText = "Write errors to stdout instead of stderr")]
+        public bool IsErrorsToStdOut { get; set; }
+
         public static IEnumerable<string> GetCommands()
         {
             return typeof(CommandLineOptions).GetProperties()
