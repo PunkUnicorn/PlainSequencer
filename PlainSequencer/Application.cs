@@ -8,6 +8,7 @@ using PlainSequencer.SequenceScriptLoader;
 using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,6 +43,7 @@ namespace PlainSequencer
         private int uniqueNo = 0;
 
         public string RunId { get; set; }
+        public string WorkingDirectory { get; set; }
         public ISequenceItemActionHierarchy Top { get; set; }
 
         public int UniqueNo => ++uniqueNo;
@@ -65,7 +67,15 @@ namespace PlainSequencer
             httpClientProvider.Client.Timeout = TimeSpan.FromSeconds(script.client_timeout_seconds ?? defaultClientTimeoutSeconds);
 
             Script = this.script;
-            RunId = script.run_id;
+            RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString() : script.run_id;
+            var workingDirectory = Scriban.ScribanUtil.ScribanParse(script.working_directory ?? "", new Dictionary<string, object>
+            {
+                ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
+                ["run_id"] = RunId,
+                ["command_args"] = commandLineOptions,
+                ["args"] = SequenceItemStatic.GetArgs(commandLineOptions)
+            }).Trim();
+            WorkingDirectory = workingDirectory.Length == 0 ? "" : Path.GetFullPath(workingDirectory);
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
             if (runItem is null)
                 throw new InvalidOperationException(firstSequenceItem.name);

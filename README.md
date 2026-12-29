@@ -43,12 +43,46 @@ PlainSequencer --yaml script.yml --quiet | jq .
 Use `--errors-to-stdout` to send errors to stdout instead of stderr.
 
 
-## A sequence to try
+## Settings for longer sequences
 
-`PlainSequencer/test1.yml` chains several free APIs that need no key. It gets three cats, then for each one a cat fact, whose length picks a Pokémon, then two dogs of the same random breed, then a cat saying the Pokémon's name. It ends with a forum post for each cat:
+`new_variables` on a step sets variables that any later step can use, however far on it is:
+
+```yaml
+  - name: find the city
+    http:
+      method: get
+      url: https://geocoding-api.open-meteo.com/v1/search?name=Rome&count=1
+    new_variables:
+      - key: place
+        value: '{{model.results[0]}}'
+```
+
+Later steps can then use `{{place.latitude}}`. In `new_variables`, `model` is the step's result, and `sequence_item_run.Model` is what the step was given. A value that is a single expression, like this one, keeps its type, so lists and objects stay usable. Anything else is text. Variables are only set if the step succeeds, and each one can use those above it.
+
+`retry_type` on a step sets how long to wait before each of its `max_retries`. The wait doubles each time:
+
+- `slow-backoff` starts at 1 second, up to 30.
+- `fast-backoff` starts at a tenth of a second, up to 2 seconds.
+- `auto`, or leaving it out, is slow for up to 5 retries and fast for more.
+
+`working_directory` at the top of a script is the folder that its saves, loads and commands use, instead of the one you started PlainSequencer in. It's made if it doesn't exist. A save's own `working_directory` is relative to it. Use `{{run_id}}` for a new folder each run:
+
+```yaml
+working_directory: 'runoutput/{{run_id}}'
+```
+
+Full paths are left alone, so with a new folder each run, use a full path to load a file from anywhere else. Commands are looked for in this folder first, then on the path as usual. Templates can use `{{working_directory}}`, which is always a full path.
+
+## Sequences to try
+
+These chain several free APIs that need no key.
+
+`PlainSequencer/test1.yml` gets three cats, then for each one a cat fact, whose length picks a Pokémon, then two dogs of the same random breed, then a cat saying the Pokémon's name. It ends with a forum post for each cat.
+
+`PlainSequencer/test2.yaml` visits three cities that Paul wrote letters to. The temperature in each one picks a verse of its letter, which it gets in English and Greek, along with something ancient from a museum. It saves a postcard from each city, and uses all the settings above.
 
 ```
-PlainSequencer --yaml test1.yml
+PlainSequencer --yaml test2.yaml
 ```
 
-The tests in `HttpSequencer_FreeApis.cs` run the same script against canned replies. To also run it against the real APIs, set the environment variable `PLAINSEQUENCER_LIVE_TESTS=1`. That test is skipped otherwise, because it fails whenever one of the APIs is down.
+The tests in `HttpSequencer_FreeApis.cs` run the same scripts against canned replies. To also run them against the real APIs, set the environment variable `PLAINSEQUENCER_LIVE_TESTS=1`. Those tests are skipped otherwise, because they fail whenever one of the APIs is down.

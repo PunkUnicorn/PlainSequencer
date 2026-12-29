@@ -15,6 +15,11 @@ namespace PlainSequencer.Script
 
         //public KeyVlueList header { get; set; }
         public int? client_timeout_seconds { get; set; }
+		/// <summary>
+		/// Folder that the script's saves, loads and commands use, instead of the one it was started from. Saves and commands make it if it doesn't exist.
+		/// A save's own working_directory is relative to this. Full paths are left alone.
+		/// A scriban template with run_id, args, command_args and now.
+		/// </summary>
 		public string working_directory { get; set; }
 
 		public class FailHole
@@ -37,7 +42,8 @@ end";
 	/*
 		Scriban substitute strings have access to this model:
             now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
-            run_id = guid string
+            run_id = the script's run_id, or else a guid string
+            working_directory = the script's working_directory, as a full path
             command_args 
 				.IsStdIn
 				.JsonFile
@@ -68,14 +74,15 @@ end";
 
 
 		/// <summary>
-		/// Number of retrys to do instantly after the fail
+		/// Number of retries to do after a fail. See <see cref="retry_type"/> for the wait before each one
 		/// </summary>
 		public int? max_retries;
 
 		/// <summary>
-		/// slow-backoff
-		/// fast-backoff
-		/// auto/null (slow backoff if 5 retries or less, else fast retry)
+		/// How long to wait before each retry. The wait doubles each time
+		/// slow-backoff (starts at 1 second, up to 30)
+		/// fast-backoff (starts at a tenth of a second, up to 2 seconds)
+		/// auto/null (slow backoff if 5 retries or less, else fast backoff)
 		/// </summary>
 		public string retry_type;
         		
@@ -103,6 +110,8 @@ end";
 		/// <summary>
 		/// Scriban parsed name and value to add new variables after this step.
 		/// Exsisting variables of the same name are overwritten.
+		/// Only set if the step succeeds. In these templates model is this step's result, and sequence_item_run.Model is what the step was given.
+		/// A value that is a single expression, like {{model.items}}, keeps its type. Anything else is text.
 		/// </summary>
 		public NamedStringList new_variables { get; set;}
 	}

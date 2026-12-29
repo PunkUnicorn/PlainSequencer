@@ -3,6 +3,10 @@
     "PlainSequencer": {
       "commandName": "Project",
       "commandLineArgs": "--yaml test1.yml"
+    },
+    "test2": {
+      "commandName": "Project",
+      "commandLineArgs": "--yaml test2.yaml"
     }
   }
 }

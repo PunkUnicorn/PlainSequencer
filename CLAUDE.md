@@ -1,0 +1,61 @@
+# PlainSequencer
+
+A boutique sequencer for testers, more a piece of art than a practical tool. It runs a YAML or JSON script of steps (http, command line, load, check, transform, save), then explains the run as sequence diagram notation. Keep its character: fix and extend it, but don't redesign or restyle it unless asked.
+
+`README.md` describes it for users. `PlainSequencer/test1.yml` and `test2.yaml` are the best example scripts.
+
+## Build and test
+
+The projects target .NET 5, which is out of support. With a newer SDK, set `DOTNET_ROLL_FORWARD=LatestMajor` to run them.
+
+```
+dotnet build PlainSequencer.sln
+dotnet test PactTests_OpenTests
+dotnet test PactTests_ClosedTests
+dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
+```
+
+- `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
+- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `retry_type` and `working_directory` with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
+- `UnitTests_ClosedTests` is an empty placeholder.
+
+### On Linux
+
+The projects only reference `PactNet.Windows`, so every Pact test fails asking for `PactNet.Linux.x64`. To run them, add an uncommitted `Directory.Build.targets` in the root:
+
+```xml
+<Project><ItemGroup Condition="$(MSBuildProjectName.StartsWith('PactTests'))"><PackageReference Include="PactNet.Linux.x64" Version="2.5.5" /></ItemGroup></Project>
+```
+
+`SequenceItemActionRun_ExpectSuccess` and `SequenceItemActionRun_ScribanSubstitute` still fail there, because they run a Windows path. Say so rather than changing them, and ask for a run on Windows if you touch command steps.
+
+## How it works
+
+- `Program.cs` wires everything up with Autofac. `Application.cs` loads the script, runs it, prints the result and handles the fail hole.
+- `Script/SequenceScript.cs` is the script format: every setting a script can use is a property here.
+- `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
+- `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_model_array`. Everything after the fan-out runs once per item, and never joins up again.
+- `Logging/LogSequence.cs` records the run and draws the diagram.
+- `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result.
+
+To add a kind of step: add its settings to `SequenceItem`, write its class, then register it in `Program.cs` and choose it in `AutofacSequenceItemActionFactory.cs`.
+
+## Easy to trip over
+
+- Unknown settings in a script are ignored without a warning, so a typo does nothing.
+- An http step's reply replaces `model`. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
+- In `new_variables`, `model` is the step's result, but in the step's other templates it is the previous step's.
+- A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
+- The script's `working_directory` applies to saves, loads and commands. With `{{run_id}}` in it the folder starts empty, so loading an input file needs a full path.
+- .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
+- When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
+- Scriban's `string.split` drops empty parts.
+- Any stderr output fails a command step, even with exit code 0. This may be deliberate, so ask before changing it.
+
+## Conventions
+
+- Stdout has progress, the diagram, then the result. Stderr only has errors. `--quiet` and `--progress-file` must leave only the result on stdout, ready for piping. Write through `IConsoleOutputter`, not `Console`.
+- Script settings are `snake_case`, and a blank or missing one should mean the default.
+- Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the script.
+- Update `README.md` when options or script settings change.
