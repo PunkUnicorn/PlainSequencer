@@ -237,7 +237,7 @@ namespace PlainSequencer.Logging
                 {
                     var note = $"note over {item.To}:{string.Join("\\n", notes).Replace("\n", "\\n").Replace("\r", "")}";
                     sequenceNotation.AddRange(isExpandable
-                        ? new[] { $"expandable- {ShortenNotes(notes)}", note, "end" }
+                        ? new[] { $"expandable+ {ShortenNotes(notes)}", note, "end" }
                         : new[] { note });
                 }
             }

@@ -42,7 +42,7 @@ PlainSequencer --yaml script.yml --quiet | jq .
 
 Use `--errors-to-stdout` to send errors to stdout instead of stderr.
 
-The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a collapsed group below, and each step's notes are in a group that starts open. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the script has its own `stderr_template`.
+The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a group below, and each step's notes are in a group too. They all start collapsed, so click one to open it. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the script has its own `stderr_template`.
 
 
 ## Settings for longer sequences

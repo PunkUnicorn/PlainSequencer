@@ -13,7 +13,7 @@ namespace PlainSequencer.Logging
         void Fail(ISequenceItemAction item, Exception message);
         void FinishedItem(ISequenceItemAction sequenceItemAbstract);
         void SequenceComplete(bool isSuccess, object model);
-        /// <param name="isExpandable">True to put notes and data in SequenceDiagram.org's expandable groups, with the data collapsed</param>
+        /// <param name="isExpandable">True to put notes and data in SequenceDiagram.org's expandable groups, which start collapsed</param>
         string GetSequenceDiagramNotation(string title, SequenceProgressLogLevel level = SequenceProgressLogLevel.Diagnostic, bool isExpandable = false);
     }
 }
