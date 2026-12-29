@@ -56,7 +56,7 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 
 ## Conventions
 
-- Stdout has progress, the diagram, then the result. Stderr only has errors. `--quiet` and `--progress-file` must leave only the result on stdout, ready for piping. Write through `IConsoleOutputter`, not `Console`.
+- Stdout has progress, the diagram, then the result. Stderr only has errors. `--quiet` and `--progress-file` must leave only the result on stdout, ready for piping. Progress is only breadcrumbs unless `--verbose` is set, so use `VerboseLine` for details, not `ProgressLine`. Write through `IConsoleOutputter`, not `Console`.
 - Script settings are `snake_case`, and a blank or missing one should mean the default.
 - Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the script.
 - Update `README.md` when options or script settings change.

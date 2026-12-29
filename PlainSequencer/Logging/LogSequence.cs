@@ -41,7 +41,7 @@ namespace PlainSequencer.Logging
             itemArrows[item].ArrowNotation = "-x";
             itemArrows[item].NotesFollowing.Add($"<{SequenceProgressLogLevel.Brief}>Error: {message}");
 
-            outputter?.ProgressLine(message);
+            outputter?.VerboseLine(message);
         }
 
         public void Fail(ISequenceItemAction item, Exception e)
@@ -49,7 +49,7 @@ namespace PlainSequencer.Logging
             itemArrows[item].ArrowNotation = "-x";
             itemArrows[item].NotesFollowing.Add($"<{SequenceProgressLogLevel.Brief}>Error: {e.Message}");
 
-            outputter?.ProgressLine(e.Message);
+            outputter?.VerboseLine(e.Message);
         }
 
         public void Breadcrumb(string breadcrumb) => outputter?.ProgressLine(breadcrumb);
@@ -58,21 +58,21 @@ namespace PlainSequencer.Logging
         {
             itemArrows[item].NotesFollowing.Add($"<{level}>{message}");
 
-            outputter?.ProgressLine(message);
+            outputter?.VerboseLine(message);
         }
 
         public void DataOutProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
         {
             itemArrows[item].NotesFollowing.Add($"<{level}>{message}");
 
-            outputter?.ProgressLine(message);
+            outputter?.VerboseLine(message);
         }
 
         public void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
         {
             itemArrows[item].NotesFollowing.Add($"<{level}>{message}");
 
-            outputter?.ProgressLine(message);
+            outputter?.VerboseLine(message);
         }
 
         public void FinishedItem(ISequenceItemAction item)

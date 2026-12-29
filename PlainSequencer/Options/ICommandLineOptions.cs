@@ -15,6 +15,7 @@ namespace PlainSequencer.Options
         public IEnumerable<string> Args { get; }
 
         bool IsQuiet { get; }
+        bool IsVerbose { get; }
         string ProgressFile { get; }
         bool IsErrorsToStdOut { get; }
         bool IsNoExpandable { get; }

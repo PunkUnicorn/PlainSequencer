@@ -32,13 +32,15 @@ HTTP responses can be saved to file for later post-mortum.
 
 ## Console output
 
-By default, stdout has the progress messages, then the sequence diagram notation of a successful run, then the result. Stderr only has errors, including the diagrams of what failed.
+By default, stdout has the progress, then the sequence diagram notation of a successful run, then the result. Stderr only has errors, including the diagrams of what failed.
 
 To pipe the result into another program, use `--quiet` to leave out the progress and diagram, or `--progress-file progress.txt` to put them in a file. Stdout then only has the result:
 
 ```
 PlainSequencer --yaml script.yml --quiet | jq .
 ```
+
+The progress is a line when each step starts and finishes. Add `--verbose` to also see what each step does in between, such as the data it was given and what it made of it. These details go wherever the progress goes, so `--verbose --progress-file progress.txt` puts everything in the file, and `--quiet` hides them too. The diagram has them either way.
 
 Use `--errors-to-stdout` to send errors to stdout instead of stderr.
 
