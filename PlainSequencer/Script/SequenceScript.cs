@@ -42,7 +42,7 @@ end{{end}}";
 	/*
 		Scriban substitute strings have access to this model:
             now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
-            run_id = the script's run_id, or else a guid string
+            run_id = the script's run_id, or else 8 random letters and numbers
             working_directory = the script's working_directory, as a full path
             command_args 
 				.IsStdIn
@@ -50,12 +50,23 @@ end{{end}}";
 				//.Variables
 				.YamlFile
 				.Direct
+            args = the command line's --args, by name, such as args.output
             model = model from the previous step
             sequence_item = this yaml sequence item
-            peerIndex = fan out index to separate many instances of the same sequence item
+            sequence_item_run = this step as it runs, such as .Model (what it was given), .FailMessage, .Started
+            sequence_item_result = this step's result, such as .ActionResult, .IsFail
+            sequence_item_node = this step's place in the run, such as .Name, .PeerIndex, .Parent
+            peer_index = fan out index to separate many instances of the same sequence item. Starts at 1, or is 0 without a fan out
             prev_sequence_item = sequence item behind us
+            prev_sequence_item_run = the same as sequence_item_run, for the step behind us
+            prev_sequence_item_result = the same as sequence_item_result, for the step behind us
             next_sequence_items = array of sequence items in front of us
             unique_no = unique number
+            and any variables from the new_variables and loads of earlier steps
+
+		Breadcrumb templates have the same model, except that settings in the sequence_item's http, run, load etc which are templates
+		themselves have their filled in value. The start, fail and success ones also have:
+            breadcrumb = which item of a fan out this is, then the breadcrumb of the http, run, load etc
 	*/
 
 
@@ -64,13 +75,13 @@ end{{end}}";
 		public string name { get; set; }
 
 
-		///// <summary>
-		///// A scriban template for the breadcrumb base
-		///// </summary>
-		//public string start_breadcrumb { get; set; } = "{{run_id}} - {{sequence_item.command}} - Started";
-		//public string breadcrumb { get; set; } = "{{run_id}} - {{sequence_item.command}}";
-		//public string fail_breadcrumb { get; set; } = "{{run_id}} - {{sequence_item.command}} - Failed";
-		//public string success_breadcrumb { get; set; } = "{{run_id}} - {{sequence_item.command}} - Success";
+		/// <summary>
+		/// Scriban templates for the lines in the progress output when this step starts, and when it fails or succeeds.
+		/// In these, breadcrumb is the breadcrumb of the http, run, load etc below, after which item of a fan out this is.
+		/// </summary>
+		public string start_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Started";
+		public string fail_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Failed";
+		public string success_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Success";
 
 
 		/// <summary>
@@ -159,8 +170,8 @@ end{{end}}";
 			return result;
 		}
 
-		// combine with sequence_item.breadcrumb, which is its breadcrumb base
-		// add IsPass and FailMessage to the template model
+		// combined with sequence_item's start_breadcrumb, fail_breadcrumb and success_breadcrumb
+		// TODO: add IsPass and FailMessage to the template model
 		public string breadcrumb { get; set; } = "{{sequence_item.name}}";
 		public string fail_info_template { get; set; }
 		public string FailMessage(object model) => string.IsNullOrWhiteSpace(fail_info_template)

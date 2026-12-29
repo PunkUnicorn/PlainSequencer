@@ -15,6 +15,9 @@ namespace PlainSequencer
 
         ISequenceItemActionHierarchy Top { get; }
         int UniqueNo { get; }
+
+        /// <summary>What <see cref="UniqueNo"/> will give next, without using it up</summary>
+        int NextUniqueNo { get; }
         SequenceScript Script { get; }
 
         //Task AddToFailHoleAsync(SequenceItemAbstract sequenceItemAbstract, IDictionary<string, object> scribanModel, CancellationToken cancellationToken);

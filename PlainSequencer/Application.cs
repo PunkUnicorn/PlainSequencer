@@ -48,6 +48,8 @@ namespace PlainSequencer
 
         public int UniqueNo => ++uniqueNo;
 
+        public int NextUniqueNo => uniqueNo + 1;
+
         public SequenceScript Script { get; set; }
 
         public IHttpClientProvider HttpClientProvider => httpClientProvider;
@@ -67,7 +69,7 @@ namespace PlainSequencer
             httpClientProvider.Client.Timeout = TimeSpan.FromSeconds(script.client_timeout_seconds ?? defaultClientTimeoutSeconds);
 
             Script = this.script;
-            RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString() : script.run_id;
+            RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString("N").Substring(0, 8) : script.run_id;
             var workingDirectory = Scriban.ScribanUtil.ScribanParse(script.working_directory ?? "", new Dictionary<string, object>
             {
                 ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",

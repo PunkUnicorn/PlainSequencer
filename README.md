@@ -42,6 +42,26 @@ PlainSequencer --yaml script.yml --quiet | jq .
 
 Use `--errors-to-stdout` to send errors to stdout instead of stderr.
 
+The progress has a line when each step starts, and another when it succeeds or fails. They have the run ID, which item it is if the steps have fanned out, then the step's `breadcrumb`:
+
+```
+3f9a1c07 - [2 of 3] get cat fact https://catfact.ninja/fact - Started
+3f9a1c07 - [2 of 3] get cat fact https://catfact.ninja/fact - Success
+```
+
+`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform` or `save` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb` or `fail_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
+
+```yaml
+  - name: get pokemon
+    fail_breadcrumb: '{{run_id}} - {{breadcrumb}} - Failed: {{sequence_item_run.FailMessage}}'
+    http:
+      breadcrumb: 'look up pokemon number {{model.pokemon_id}}'
+      method: get
+      url: https://pokeapi.co/api/v2/pokemon-form/{{model.pokemon_id}}
+```
+
+The run ID is the script's `run_id`. Without one, each run gets a new one of 8 random letters and numbers.
+
 The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a group below, and each step's notes are in a group too. They all start collapsed, so click one to open it. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the script has its own `stderr_template`.
 
 
