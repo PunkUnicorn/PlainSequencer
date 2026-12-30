@@ -106,8 +106,8 @@ namespace PlainSequencer.SequenceItemActions
         {
             foreach (var s in new[] { save }.Concat(saves ?? Enumerable.Empty<Save>()).Where(w => w is not null))
             {
-                // Without a template of its own, an inline save is of this step's result. The default template would give the previous step's
-                var saveContent = s.content_template is null || s.content_template == new Save().content_template
+                // Without a template, an inline save is of this step's result
+                var saveContent = s.content_template is null
                     ? content
                     : ScribanUtil.ScribanParse(s.content_template, scribanModel);
 

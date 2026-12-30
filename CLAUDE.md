@@ -16,7 +16,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
-- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `retry_type`, `working_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
@@ -48,7 +48,7 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 ## Easy to trip over
 
 - An http step's reply replaces `model`. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
-- In `new_variables`, `model` is the step's result, but in the step's other templates it is the previous step's.
+- `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
 - A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
 - The script's `working_directory` applies to saves, loads and commands. With `{{run_id}}` in it the folder starts empty, so loading an input file needs a full path.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
@@ -59,14 +59,9 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. In `new_variables` this steps result could be called `this_model` leaving `model` for the previous step's result
-   - Observation: medium. Do it together with 2, so that `model` means the same thing in all of a step's templates.
-   - Observation: old `new_variables` templates would quietly read the wrong data, and the check for unknown settings can't spot that. Of the example scripts, only `test2.yaml` needs changing.
-2. An http step's reply could be called `this_model` leaving `model` for the previous step's result
-   - Observation: this is taken to cover only the http step's own templates, so the next step still gets the reply as `model`.
-3. The script's `working_directory` could be split into two: `temp_directory` for saves and loads, and `command_directory` for commands
+1. The script's `working_directory` could be split into two: `temp_directory` for saves and loads, and `command_directory` for commands
    - Observation: medium, and needs a decision first about loads. They are often input files, so with `{{run_id}}` in `temp_directory` they would still need full paths. Loading from the folder PlainSequencer was started in might suit better, with `{{temp_directory}}/file` to read back something saved earlier.
-4. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
+2. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough.
 
@@ -74,6 +69,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 
 - Unknown settings in a script are an error, from `StrictDeserializer.cs`, except names starting with an underscore, which are for notes. Settings built in code, as `Direct` does in tests, aren't checked.
 - Stderr output doesn't fail a command step, only a non-zero exit code does. `is_fail_on_stderr` and `is_ignore_exitcode` change that.
+- `model` is what the step was given in all of its templates, and `this_model` is its own result. `new_variables` used to call the result `model`, and so did `{{model}}` as the whole `content_template` of a save inside another step.
 
 ## Conventions
 

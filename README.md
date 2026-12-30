@@ -89,10 +89,24 @@ Names starting with an underscore, such as `_note`, are left alone, so you can u
       url: https://geocoding-api.open-meteo.com/v1/search?name=Rome&count=1
     new_variables:
       - key: place
-        value: '{{model.results[0]}}'
+        value: '{{this_model.results[0]}}'
 ```
 
-Later steps can then use `{{place.latitude}}`. In `new_variables`, `model` is the step's result, and `sequence_item_run.Model` is what the step was given. A value that is a single expression, like this one, keeps its type, so lists and objects stay usable. Anything else is text. Variables are only set if the step succeeds, and each one can use those above it.
+Later steps can then use `{{place.latitude}}`. In `new_variables`, `this_model` is the step's result, and `model` is still what the step was given. A value that is a single expression, like this one, keeps its type, so lists and objects stay usable. Anything else is text. Variables are only set if the step succeeds, and each one can use those above it.
+
+`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check` or `transform` step, for the filename, folder and content. The next step gets the same result as its `model`:
+
+```yaml
+  - name: get cat fact
+    http:
+      method: get
+      url: https://catfact.ninja/fact
+      save:
+        filename: 'fact about {{model.name}}.txt'
+        content_template: '{{this_model.fact}}'
+```
+
+Without a `content_template`, the whole result is saved. Templates that are used before there is a result, such as a `url`, don't have `this_model`. On its own it's blank there, and something inside it, such as `{{this_model.fact}}`, is an error.
 
 `retry_type` on a step sets how long to wait before each of its `max_retries`. The wait doubles each time:
 

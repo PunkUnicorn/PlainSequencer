@@ -108,15 +108,14 @@ namespace PlainSequencer.SequenceItemActions
         }
 
         /// <summary>
-        /// Sets this step's new_variables, for the steps after it. The model is this step's result, as it will be for the next step
+        /// Sets this step's new_variables, for the steps after it. In these, this_model is this step's result
         /// </summary>
         internal void AddNewVariables()
         {
             if (!IsItemSuccess || sequenceItem.new_variables is null)
                 return;
 
-            var scribanModel = (IDictionary<string, object>)MakeScribanModel();
-            scribanModel["model"] = ActionResult;
+            var scribanModel = WithThisModel(MakeScribanModel());
 
             foreach (var newVariable in sequenceItem.new_variables)
             {
@@ -130,9 +129,13 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
-        /// <summary>Saves this step's result, relative to the script's working_directory</summary>
+        /// <summary>Adds this_model, for templates that are used once this step has its result</summary>
+        private IDictionary<string, object> WithThisModel(object scribanModel)
+            => new Dictionary<string, object>((IDictionary<string, object>)scribanModel) { ["this_model"] = ActionResult };
+
+        /// <summary>Saves this step's result, relative to the script's working_directory. Set the ActionResult first, as it is the templates' this_model</summary>
         protected Task DoInlineSaveAsync(object content, byte[] bytes, object scribanModel, Save save, IEnumerable<Save> saves)
-            => SequenceItemStatic.DoInlineSaveAsync(content, bytes, scribanModel, save, saves, session.WorkingDirectory);
+            => SequenceItemStatic.DoInlineSaveAsync(content, bytes, WithThisModel(scribanModel), save, saves, session.WorkingDirectory);
 
         /// <summary>A filename relative to the script's working_directory, unless it is already a full path</summary>
         protected string InWorkingDirectory(string filename) => Path.Combine(session.WorkingDirectory ?? "", filename);

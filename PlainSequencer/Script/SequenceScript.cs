@@ -52,6 +52,8 @@ end{{end}}";
 				.Direct
             args = the command line's --args, by name, such as args.output
             model = model from the previous step
+            this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
+                of an http, run, load, check or transform, as the other templates are used before there is a result
             sequence_item = this yaml sequence item
             sequence_item_run = this step as it runs, such as .Model (what it was given), .FailMessage, .Started
             sequence_item_result = this step's result, such as .ActionResult, .IsFail
@@ -121,8 +123,8 @@ end{{end}}";
 		/// <summary>
 		/// Scriban parsed name and value to add new variables after this step.
 		/// Exsisting variables of the same name are overwritten.
-		/// Only set if the step succeeds. In these templates model is this step's result, and sequence_item_run.Model is what the step was given.
-		/// A value that is a single expression, like {{model.items}}, keeps its type. Anything else is text.
+		/// Only set if the step succeeds. In these templates this_model is this step's result, and model is what the step was given.
+		/// A value that is a single expression, like {{this_model.items}}, keeps its type. Anything else is text.
 		/// </summary>
 		public NamedStringList new_variables { get; set;}
 	}
@@ -156,7 +158,10 @@ end{{end}}";
 	{
 		public string working_directory { get; set; }
 		public string filename { get; set; }
-		public string content_template { get; set; } = "{{model}}";
+		/// <summary>
+		/// Leave it out to save the result of the step this save is part of. A step that is only a save has what it was given instead
+		/// </summary>
+		public string content_template { get; set; }
 		public bool is_content_binary { get; set; }
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.save.filename}}";
 	}

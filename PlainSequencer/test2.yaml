@@ -41,11 +41,11 @@ sequence:
           value: 1
     # { "results": [ { "name": "Rome", "latitude": 41.89193, "longitude": 12.51133, "country": "Italy", ... } ] }
     new_variables:
-      # In new_variables, model is the reply. This is what the step was given
+      # model is what the step was given, and this_model is the reply
       - key: church
-        value: '{{sequence_item_run.Model}}'
+        value: '{{model}}'
       - key: place
-        value: '{{model.results[0]}}'
+        value: '{{this_model.results[0]}}'
 
   - name: get the weather
     max_retries: 3
@@ -63,7 +63,7 @@ sequence:
     # { "current": { "temperature_2m": 2.6, ... }, ... }
     new_variables:
       - key: temperature
-        value: '{{model.current.temperature_2m}}'
+        value: '{{this_model.current.temperature_2m}}'
       # The first chapter of every letter here has at least 10 verses
       - key: verse_no
         value: '{{(temperature | math.abs | math.floor) % 10 + 1}}'
@@ -78,7 +78,7 @@ sequence:
     # { "reference": "Romans 1:3", "text": "concerning his Son, ...", "translation_name": "World English Bible", ... }
     new_variables:
       - key: verse
-        value: '{{model}}'
+        value: '{{this_model}}'
 
   - name: get the verse in Greek
     max_retries: 4
@@ -90,7 +90,7 @@ sequence:
     new_variables:
       # Each word is followed by its number in Strong's Concordance
       - key: greek
-        value: '{{model.text | regex.replace "<S>.*?</S>" ""}}'
+        value: '{{this_model.text | regex.replace "<S>.*?</S>" ""}}'
 
   - name: search the museum
     max_retries: 3

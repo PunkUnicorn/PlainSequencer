@@ -35,11 +35,14 @@ namespace PlainSequencer.SequenceItemActions
 
                     this.logProgress?.Progress(this, $"Saving model...", SequenceProgressLogLevel.Brief);
 
-                    this.logProgress?.Progress(this, $"Save content template:\n{this.sequenceItem.save.content_template}\nfilename template:{this.sequenceItem.save.filename}", SequenceProgressLogLevel.Diagnostic);
+                    // Without a template, a save step is of what it was given
+                    var contentTemplate = this.sequenceItem.save.content_template ?? "{{model}}";
+
+                    this.logProgress?.Progress(this, $"Save content template:\n{contentTemplate}\nfilename template:{this.sequenceItem.save.filename}", SequenceProgressLogLevel.Diagnostic);
 
                     var scribanModel = MakeScribanModel();
 
-                    TextResponse = ScribanUtil.ScribanParse(this.sequenceItem.save.content_template, scribanModel);
+                    TextResponse = ScribanUtil.ScribanParse(contentTemplate, scribanModel);
                     BytesResponse = GetBytes(TextResponse);
 
                     var scribanProcessedFilename =  await DoSaveAsync(this.sequenceItem.save, TextResponse, BytesResponse, scribanModel, session.WorkingDirectory);

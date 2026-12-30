@@ -78,9 +78,10 @@ namespace PlainSequencer.SequenceItemActions
                     this.logProgress?.DataInProgress(this, $" received {responseContentLength} bytes...", SequenceProgressLogLevel.Diagnostic);
                     dynamic responseModel = SequenceItemStatic.GetResponseItems(this.logProgress, this, responseContent);
 
+                    ActionResult = responseModel;
+
                     await SaveResponseContentsEtcAsync(responseModel, http_response, responseContentLength, responseContent);
 
-                    ActionResult = responseModel;
                     return ActionResult;
                 });
             });
