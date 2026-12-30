@@ -142,6 +142,19 @@ namespace PlainSequencer
 
         private SequenceScript LoadScript()
         {
+            try
+            {
+                return LoadScriptUnguarded();
+            }
+            catch (UnknownSettingsException e)
+            {
+                outputter.ErrorLine(e.Message);
+                return null;
+            }
+        }
+
+        private SequenceScript LoadScriptUnguarded()
+        {
             SequenceScript script = null;
 
             if (commandLineOptions.IsStdIn)

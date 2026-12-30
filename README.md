@@ -67,6 +67,17 @@ The run ID is the script's `run_id`. Without one, each run gets a new one of 8 r
 The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a group below, and each step's notes are in a group too. They all start collapsed, so click one to open it. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the script has its own `stderr_template`.
 
 
+## Mistakes in scripts
+
+A setting that PlainSequencer doesn't know, such as a typo, stops the script before any of it runs. The error lists all of them, and where they are:
+
+```
+Unknown settings in the script:
+  sequence[0].max_retrys (in step 'find the city')
+```
+
+Names starting with an underscore, such as `_note`, are left alone, so you can use them for your own notes.
+
 ## Settings for longer sequences
 
 `new_variables` on a step sets variables that any later step can use, however far on it is:

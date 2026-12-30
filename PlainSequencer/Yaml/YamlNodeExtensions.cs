@@ -1,4 +1,5 @@
 ﻿using Newtonsoft.Json;
+using PlainSequencer.SequenceScriptLoader;
 using SharpYaml;
 using SharpYaml.Serialization;
 using System;
@@ -6,7 +7,6 @@ using System.Collections.Generic;
 using System.Dynamic;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 
 namespace PlainSequencer.YamlExtensions
 {
@@ -28,11 +28,7 @@ namespace PlainSequencer.YamlExtensions
         public static T ToPoco<T>(this YamlNode topNode, CleanNameDelegate cleanNameFunc = null)
         {
             var poco = ToPoco(topNode, cleanNameFunc);
-            //var json = ToJson(topNode, cleanNameFunc);
-            //void errorFunc(object sender, ErrorEventArgs e) => throw new Exception(e.CurrentObject?.ToString() + " " + e.ErrorContext.Member?.ToString());
-            //var jsonSettings = new JsonSerializerSettings { MissingMemberHandling = MissingMemberHandling.Error, Error = errorFunc };
-
-            return JsonConvert.DeserializeObject<T>(JsonConvert.SerializeObject(poco));//, jsonSettings));
+            return StrictDeserializer.Deserialize<T>(JsonConvert.SerializeObject(poco));
         }
 
 
@@ -113,28 +109,14 @@ namespace PlainSequencer.YamlExtensions
         {
             if (uncleanNameToBeCleaned.Length == 0) throw new ArgumentException($"{nameof(uncleanNameToBeCleaned)} is empty");
 
-            var semiClean
-                = new string(
-                    uncleanNameToBeCleaned.Select(s => char.IsLetterOrDigit(s) ? s : '_').ToArray()
-                );
+            // No setting starts like this, so leave it as it was written, for the error about unknown settings
+            var first = uncleanNameToBeCleaned[0];
+            if (!char.IsLetter(first) && first != '_')
+                return uncleanNameToBeCleaned;
 
-            var almostFinished = semiClean;
-            var firstBit = char.IsLetter(almostFinished[0]) // Leading numbers are ok for json names but not C# properties so add junk to the start to make them legal property names :S
-                ? ""
-                : $"{MakeRandomJunk()}";
-           
-            return $"{firstBit}{almostFinished}".Trim();
-        }
-
-        private static string MakeRandomJunk(int wantedLengthOfJunk=5) 
-        {
-            var r = new Random();
-            var sb = new StringBuilder();
-
-            for (int x=0; x<wantedLengthOfJunk; x++)
-                sb.Append((char)r.Next('a', 'z' + 1));
-
-            return sb.ToString();
+            return new string(
+                uncleanNameToBeCleaned.Select(s => char.IsLetterOrDigit(s) ? s : '_').ToArray()
+            );
         }
     }
 }

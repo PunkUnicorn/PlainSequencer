@@ -31,7 +31,7 @@ namespace PlainSequencer.SequenceScriptLoader
 
 				return LoadYamlFileUnguarded<Y>(filename);
 			}
-			catch (Exception e)
+			catch (Exception e) when (e is not UnknownSettingsException)
 			{
 				Console.Error.WriteLine(e.Message);
 				return null;

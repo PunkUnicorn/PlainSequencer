@@ -1,5 +1,4 @@
-﻿using Newtonsoft.Json;
-using PlainSequencer.Script;
+﻿using PlainSequencer.Script;
 using System.IO;
 
 namespace PlainSequencer.SequenceScriptLoader
@@ -11,14 +10,14 @@ namespace PlainSequencer.SequenceScriptLoader
         public SequenceScript LoadJsonFile(string filename)
         {
             var contents = File.ReadAllText(filename);
-            return JsonConvert.DeserializeObject<SequenceScript>(contents);
+            return StrictDeserializer.Deserialize<SequenceScript>(contents);
         }
 
         public SequenceScript ConvertUnknownContents(string contents)
         {
             var judge = contents.TrimStart();
             if (judge.StartsWith('[') || judge.StartsWith("{"))
-                return JsonConvert.DeserializeObject<SequenceScript>(contents);
+                return StrictDeserializer.Deserialize<SequenceScript>(contents);
 
             return YamlLoad.LoadYamlContentsUnguarded<SequenceScript>(contents);
         }
