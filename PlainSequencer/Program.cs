@@ -23,35 +23,30 @@ namespace PlainSequencer
 
         static int Main(string[] args)
         {
-            string stdin = "";
-            if (Console.IsInputRedirected)
-            {
-                using (StreamReader reader = new StreamReader(Console.OpenStandardInput(), Console.InputEncoding))
-                    stdin = reader.ReadToEnd();
-
-                // Let the --stdin option read it again
-                Console.SetIn(new StringReader(stdin));
-            }
-
             using (var container = ContainerConfig.ConfigureSequenceSession(args))
             using (var scope = container?.BeginLifetimeScope())
             {
                 if (scope == null)
                     return (int)ReturnValues.TestMalfunction;
 
-                if (scope.Resolve<ICommandLineOptions>().IsErrorsToStdOut)
+                var options = scope.Resolve<ICommandLineOptions>();
+
+                if (options.IsErrorsToStdOut)
                     Console.SetError(Console.Out);
 
-                ILogSequence log = null;
+                // Only read stdin when asked to. Whatever started this may have left it open, and then it never ends.
+                // Unlike Console.In, a StreamReader copes with a byte order mark at the start
+                if (options.IsStdIn && Console.IsInputRedirected)
+                    Console.SetIn(new StreamReader(Console.OpenStandardInput(), Console.InputEncoding));
 
-                var startingModel = SequenceItemStatic.GetResponseItems(null, null, stdin);//.TurnStringResponseIntoModel(stdin);
+                ILogSequence log = null;
 
                 try
                 {
                     log = scope.Resolve<ILogSequence>();
                     var app = scope.Resolve<IApplication>();
 
-                    if (app.RunAsync(null /*startingModel*/).Result)
+                    if (app.RunAsync(null).Result)
                         return (int)ReturnValues.Success;
                     else
                         return (int)ReturnValues.Fail;
