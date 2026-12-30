@@ -14,9 +14,12 @@ namespace PlainSequencer.Script
         public bool is_output_after_failure;
 
         //public KeyVlueList header { get; set; }
+        /// <summary>
+        /// How long to wait for each http reply. 90 seconds if left out
+        /// </summary>
         public int? client_timeout_seconds { get; set; }
 		/// <summary>
-		/// Folder that the script's saves, loads and commands use, instead of the one it was started from. Saves and commands make it if it doesn't exist.
+		/// Folder that the script's saves, loads and commands use, instead of the one PlainSequencer was started in. Saves and commands make it if it doesn't exist.
 		/// A save's own working_directory is relative to this. Full paths are left alone.
 		/// A scriban template with run_id, args, command_args and now.
 		/// </summary>
@@ -28,9 +31,15 @@ namespace PlainSequencer.Script
 			/// True to not write fails to stderr
 			/// </summary>
 			public bool is_silent_on_stderr { get; set; }
+			/// <summary>
+			/// What is written to stderr for each step that fails. By default it is a diagram of the steps that led to it
+			/// </summary>
 			public string stderr_template { get; set; } = @"{{if !command_args.IsNoExpandable}}expandable+ {{sequence_item_node.Name}} {{if sequence_item.is_model_array;}}FanOut#{{sequence_item_node.PeerIndex; end}}
 {{end}}{{sequence_item_run.SequenceDiagramNotation}}{{if !command_args.IsNoExpandable}}
 end{{end}}";
+			/// <summary>
+			/// True to run the sequence below for each step that fails
+			/// </summary>
 			public bool is_fail_to_sequence { get; set; }
 			public List<SequenceItem> sequence { get; set; }
         }
@@ -43,18 +52,24 @@ end{{end}}";
 		Scriban substitute strings have access to this model:
             now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
             run_id = the script's run_id, or else 8 random letters and numbers
-            working_directory = the script's working_directory, as a full path
+            working_directory = the script's working_directory, as a full path, or blank if it doesn't have one
             command_args 
 				.IsStdIn
 				.JsonFile
-				//.Variables
 				.YamlFile
 				.Direct
+				.Args (args below is easier to use)
+				.IsQuiet
+				.IsVerbose
+				.ProgressFile
+				.IsErrorsToStdOut
+				.IsNoExpandable
             args = the command line's --args, by name, such as args.output
             model = model from the previous step. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.sequence_item_run.FailMessage
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
                 of an http, run, load, check or transform, as the other templates are used before there is a result
+            response = the http response. Only in the save and saves of an http, see there
             sequence_item = this yaml sequence item
             sequence_item_run = this step as it runs, such as .Model (what it was given), .FailMessage, .Started
             sequence_item_result = this step's result, such as .ActionResult, .IsFail
@@ -105,7 +120,13 @@ end{{end}}";
 		/// Set to false to treat the model as a single object
 		/// </summary>
 		public bool is_model_array { get; set; }
+		/// <summary>
+		/// If this step's result is a list, keep only this many from the start of it
+		/// </summary>
 		public int? take_only_n { get; set; }
+		/// <summary>
+		/// True to carry on with the next step if this one fails. The next step's model is then blank, and the run still counts as failed
+		/// </summary>
 		public bool is_continue_on_failure { get; set; }
 
 
@@ -113,8 +134,8 @@ end{{end}}";
 		/* 𝘐𝘧 𝘮𝘰𝘳𝘦 𝘵𝘩𝘢𝘯 𝘰𝘯𝘦 𝘰𝘧 𝘵𝘩𝘦𝘴𝘦 𝘰𝘣𝘫𝘦𝘤𝘵𝘴 𝘪𝘴 𝘱𝘰𝘱𝘶𝘭𝘢𝘵𝘦𝘥 𝘵𝘩𝘦𝘯 𝘵𝘩𝘦 𝘰𝘳𝘥𝘦𝘳 𝘰𝘧 𝘱𝘳𝘦𝘤𝘦𝘥𝘦𝘯𝘤𝘦 𝘪𝘴 𝘧𝘪𝘳𝘴𝘵 𝘧𝘳𝘰𝘮 𝘵𝘰𝘱 𝘵𝘰 𝘣𝘰𝘵𝘵𝘰𝘮 𝘰𝘧 𝘵𝘩𝘦 𝘰𝘳𝘥𝘦𝘳 𝘥𝘦𝘧𝘪𝘯𝘦𝘥 𝘩𝘦𝘳𝘦 */
 		public Http http { get; set; }
 		public Run run { get; set; }
-		public Load load { get; set; }
 		public Check check { get; set; }
+		public Load load { get; set; }
 		public Transform transform { get; set; }
 		public Save save { get; set; }
 		//public Fork fork { get; set; }
@@ -123,7 +144,7 @@ end{{end}}";
 
 		/// <summary>
 		/// Scriban parsed name and value to add new variables after this step.
-		/// Exsisting variables of the same name are overwritten.
+		/// Existing variables of the same name are overwritten.
 		/// Only set if the step succeeds. In these templates this_model is this step's result, and model is what the step was given.
 		/// A value that is a single expression, like {{this_model.items}}, keeps its type. Anything else is text.
 		/// </summary>
@@ -157,18 +178,30 @@ end{{end}}";
 
 	public class Save
 	{
+		/// <summary>
+		/// Folder to save in, relative to the script's working_directory. Made if it doesn't exist
+		/// </summary>
 		public string working_directory { get; set; }
+		/// <summary>
+		/// Nothing is saved without this
+		/// </summary>
 		public string filename { get; set; }
 		/// <summary>
 		/// Leave it out to save the result of the step this save is part of. A step that is only a save has what it was given instead
 		/// </summary>
 		public string content_template { get; set; }
+		/// <summary>
+		/// True to save the exact bytes, such as a picture from an http reply. As part of another step, content_template is then ignored
+		/// </summary>
 		public bool is_content_binary { get; set; }
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.save.filename}}";
 	}
 
 	public class Check
     {
+		/// <summary>
+		/// The step passes if this gives true, and fails if it gives false. Anything else is an error
+		/// </summary>
 		public string pass_template { get; set; }
 		public bool IsPass(object model)
         {
@@ -179,6 +212,9 @@ end{{end}}";
 		// combined with sequence_item's start_breadcrumb, fail_breadcrumb and success_breadcrumb
 		// TODO: add IsPass and FailMessage to the template model
 		public string breadcrumb { get; set; } = "{{sequence_item.name}}";
+		/// <summary>
+		/// Extra detail for the error when the check fails
+		/// </summary>
 		public string fail_info_template { get; set; }
 		public string FailMessage(object model) => string.IsNullOrWhiteSpace(fail_info_template)
 			? ""
@@ -189,9 +225,12 @@ end{{end}}";
 
 	public class Run
 	{
+		/// <summary>
+		/// The program to run. It is looked for in the script's working_directory first, then as usual, such as on the path.
+		/// It gets the model as json through stdin, and what it writes to stdout is the result
+		/// </summary>
 		public string exec { get; set; }
 		public string args { get; set; }
-		public bool use_shell_execute { get; set; }
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.run.exec}}";
 		/// <summary>
 		/// True to not fail when the exit code isn't zero
@@ -208,7 +247,8 @@ end{{end}}";
 	public class Load
     {
 		/// <summary>
-		/// if null or blank then the default variable_name is either "csv" or "json". Existing variable with the same name are overwritten by newer ones.
+		/// The variable that later steps can use for what was loaded. By default it is csv, json, text or binary, whichever was loaded.
+		/// The model is passed on as it was. Existing variables with the same name are overwritten by newer ones.
 		/// </summary>
 		public string variable_name;
 
@@ -222,7 +262,13 @@ end{{end}}";
 		/// JSON file to load
 		/// </summary>
 		public string json { get; set; }
+		/// <summary>
+		/// Text file to load. If it is json then it is loaded as data
+		/// </summary>
 		public string text { get; set; }
+		/// <summary>
+		/// File to load as bytes
+		/// </summary>
 		public string binary { get; set; }
 		/* End of mutually exclusive block */
 
@@ -251,15 +297,22 @@ end{{end}}";
 		public string method { get; set; }
 		//public string base_url { get; set; }
 		public string url { get; set; }
+		/// <summary>
+		/// The type of the body, such as application/json. Also what to accept, unless there is an accept header. text/plain if left out
+		/// </summary>
 		public string content_type { get; set; }
 		public NamedStringList query { get; set; }
 		public NamedStringList header { get; set; }
 		public string body { get; set; }
 		// save is processed then also so are saves if any or all are populated.
-		// Scriban model contains additional:
-		//   request # - A dotnet HttpRequestMessage object
-		//	 request_content_as_text # - The request body as text
-		//   request_content_as_binary # - The request body as binary
+		// Their templates also have this_model, and response:
+		//   response.StatusCode, such as OK or NotFound
+		//   response.ReasonPhrase
+		//   response.IsSuccessStatusCode
+		//   response.Headers
+		//   response.ContentLength
+		//   response.Content, the same as this_model
+		//   response.RequestMessage, a dotnet HttpRequestMessage, such as response.RequestMessage.RequestUri
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}

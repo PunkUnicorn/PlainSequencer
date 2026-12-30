@@ -5,7 +5,7 @@
 #
 #   thecatapi.com -> catfact.ninja -> pokeapi.co -> dog.ceo (twice) -> cataas.com
 #
-# An http step's result replaces the model, so the "meet" steps carry the story so far forward by
+# An http step's reply is the next step's model, so the "meet" steps carry the story so far forward by
 # adding to prev_sequence_item_run.Model, which is the model the http step was given.
 
 is_output_after_failure: true

@@ -118,6 +118,8 @@ Later steps can then use `{{place.latitude}}`. In `new_variables`, `this_model` 
         content_template: '{{this_model.fact}}'
 ```
 
+The saves in an `http` step also have `response`, such as `{{response.StatusCode}}`.
+
 Without a `content_template`, the whole result is saved. Templates that are used before there is a result, such as a `url`, don't have `this_model`. On its own it's blank there, and something inside it, such as `{{this_model.fact}}`, is an error.
 
 `retry_type` on a step sets how long to wait before each of its `max_retries`. The wait doubles each time:
@@ -170,7 +172,7 @@ These chain several free APIs that need no key.
 
 `PlainSequencer/test1.yml` gets three cats, then for each one a cat fact, whose length picks a Pokémon, then two dogs of the same random breed, then a cat saying the Pokémon's name. It ends with a forum post for each cat.
 
-`PlainSequencer/test2.yaml` visits three cities that Paul wrote letters to. The temperature in each one picks a verse of its letter, which it gets in English and Greek, along with something ancient from a museum. It saves a postcard from each city, and uses `new_variables`, `retry_type` and `working_directory`.
+`PlainSequencer/test2.yaml` visits three cities that Paul wrote letters to. The temperature in each one picks a verse of its letter, which it gets in English and Greek, along with something ancient from a museum. It saves a postcard from each city, and uses `new_variables`, `this_model`, `retry_type` and `working_directory`.
 
 ```
 PlainSequencer --yaml test2.yaml

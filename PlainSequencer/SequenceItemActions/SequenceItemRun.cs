@@ -92,7 +92,6 @@ namespace PlainSequencer.SequenceItemActions
 			processStartInfo.RedirectStandardInput = true;
 			processStartInfo.RedirectStandardError = true;
 
-			processStartInfo.UseShellExecute = run.use_shell_execute;
 			processStartInfo.Arguments = workingArgs;
 			processStartInfo.FileName = workingExec;
 

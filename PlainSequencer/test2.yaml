@@ -8,6 +8,7 @@ name: postcards from Paul
 #
 # It also shows:
 #   new_variables      so that later steps can use earlier results, however far back they are
+#   this_model         a step's own result, in its new_variables. model is still what the step was given
 #   retry_type         how long to wait before each retry
 #   working_directory  the folder that the postcards are saved in, a new one for each run
 

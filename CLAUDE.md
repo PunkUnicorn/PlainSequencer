@@ -33,12 +33,12 @@ The projects only reference `PactNet.Windows`, so every Pact test fails asking f
 <Project><ItemGroup Condition="$(MSBuildProjectName.StartsWith('PactTests'))"><PackageReference Include="PactNet.Linux.x64" Version="2.5.5" /></ItemGroup></Project>
 ```
 
-Command steps start programs differently on Windows, so ask for a run there if you touch them.
+Command steps start programs differently on Windows and Linux, and their tests have a command for each. If you touch them, ask for a run on the one you aren't using.
 
 ## How it works
 
 - `Program.cs` wires everything up with Autofac. `Application.cs` loads the script, runs it, prints the result and handles the fail hole.
-- `Script/SequenceScript.cs` is the script format: every setting a script can use is a property here.
+- `Script/SequenceScript.cs` is the script format: every setting a script can use is here, and so is the list of what templates can use. Explain new ones in the comments there.
 - `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
 - `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_model_array`. Everything after the fan-out runs once per item, and never joins up again.
 - `Logging/LogSequence.cs` records the run and draws the diagram. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
@@ -56,6 +56,7 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
+- If a step has more than one of `http`, `run`, `check`, `load`, `transform` and `save`, only the first in that order runs, and the others are ignored without an error.
 - Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those limits off, so a template that loops forever will hang.
 - JSON nested more than 64 levels deep is treated as text, without an error. That is Newtonsoft.Json's protection against a crash, so leave it on.
 - In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
