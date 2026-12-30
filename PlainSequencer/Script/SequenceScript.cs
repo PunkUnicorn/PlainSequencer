@@ -187,7 +187,14 @@ end{{end}}";
 		public string args { get; set; }
 		public bool use_shell_execute { get; set; }
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.run.exec}}";
-		public bool is_ignore_exitcode { get; set; }
+		/// <summary>
+		/// True to not fail when the exit code isn't zero. Blank is the same as false
+		/// </summary>
+		public bool? is_ignore_exitcode { get; set; }
+		/// <summary>
+		/// True to fail if anything is written to stderr, whatever the exit code. Blank is the same as false
+		/// </summary>
+		public bool? is_fail_on_stderr { get; set; }
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}

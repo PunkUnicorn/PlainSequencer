@@ -16,7 +16,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
-- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `retry_type`, `working_directory` and unknown settings with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `retry_type`, `working_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
@@ -54,29 +54,26 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
-- Any stderr output fails a command step, even with exit code 0. This may be deliberate, so ask before changing it.
 
 ## Proposals
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Let a non-zero exit code be the only fail indicator for a command step, and make an optional setting to set whether stderr output triggers a fail
-   - Observation: small, and stands alone. Many programs write progress or warnings to stderr, which at the moment fails the step and discards its output.
-   - Observation: when the exit code is non-zero, include the stderr text in the fail message, or the reason is lost. The new setting can sit beside `is_ignore_exitcode`.
-2. In `new_variables` this steps result could be called `this_model` leaving `model` for the previous step's result
-   - Observation: medium. Do it together with 3, so that `model` means the same thing in all of a step's templates.
+1. In `new_variables` this steps result could be called `this_model` leaving `model` for the previous step's result
+   - Observation: medium. Do it together with 2, so that `model` means the same thing in all of a step's templates.
    - Observation: old `new_variables` templates would quietly read the wrong data, and the check for unknown settings can't spot that. Of the example scripts, only `test2.yaml` needs changing.
-3. An http step's reply could be called `this_model` leaving `model` for the previous step's result
+2. An http step's reply could be called `this_model` leaving `model` for the previous step's result
    - Observation: this is taken to cover only the http step's own templates, so the next step still gets the reply as `model`.
-4. The script's `working_directory` could be split into two: `temp_directory` for saves and loads, and `command_directory` for commands
+3. The script's `working_directory` could be split into two: `temp_directory` for saves and loads, and `command_directory` for commands
    - Observation: medium, and needs a decision first about loads. They are often input files, so with `{{run_id}}` in `temp_directory` they would still need full paths. Loading from the folder PlainSequencer was started in might suit better, with `{{temp_directory}}/file` to read back something saved earlier.
-5. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
+4. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough.
 
 ## Previous trip-over points, now resolved
 
 - Unknown settings in a script are an error, from `StrictDeserializer.cs`, except names starting with an underscore, which are for notes. Settings built in code, as `Direct` does in tests, aren't checked.
+- Stderr output doesn't fail a command step, only a non-zero exit code does. `is_fail_on_stderr` and `is_ignore_exitcode` change that.
 
 ## Conventions
 

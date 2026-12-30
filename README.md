@@ -108,6 +108,24 @@ working_directory: 'runoutput/{{run_id}}'
 
 Full paths are left alone, so with a new folder each run, use a full path to load a file from anywhere else. Commands are looked for in this folder first, then on the path as usual. Templates can use `{{working_directory}}`, which is always a full path.
 
+## When a command fails
+
+A `run` step fails if its program's exit code isn't zero. Whatever the program wrote to stderr is in the error.
+
+Many programs write progress or warnings to stderr, so on its own that doesn't fail the step. It's in the diagram, and in the progress with `--verbose`, but never in the result.
+
+These settings go in the step's `run` section, and are both false if blank or left out:
+
+- `is_ignore_exitcode: true` doesn't fail the step for its exit code.
+- `is_fail_on_stderr: true` fails the step if the program writes anything to stderr, whatever its exit code.
+
+```yaml
+  - name: strict step
+    run:
+      exec: my-program
+      is_fail_on_stderr: true
+```
+
 ## Sequences to try
 
 These chain several free APIs that need no key.

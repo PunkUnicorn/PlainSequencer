@@ -73,7 +73,8 @@ namespace PlainSequencer.SequenceItemActions
 		}
 
 		/// <summary>
-		/// Execute an external program. It gets the model through stdin, and gives its output through stdout, and errors through stderr
+		/// Execute an external program. It gets the model through stdin, and gives its output through stdout.
+		/// It fails if the exit code isn't zero. Many programs write progress or warnings to stderr, so that only fails if the script asks for it
 		/// </summary>
 		/// <param name="run">The yaml run: block</param>
 		/// <param name="workingExec">Name of the executable to run</param>
@@ -138,19 +139,22 @@ namespace PlainSequencer.SequenceItemActions
 
 			var exitCode = process.ExitCode;
 
-			// Use the output, and propagate errors
 			string output = string.Join(Environment.NewLine, outputLines);
 			var errorDetail = string.Join(Environment.NewLine, errorOutputLines);
-			if (errorDetail.Length > 0)
-			{
-				throw new SequenceItemRunException(errorDetail);
-			}
+			var hasErrorDetail = errorDetail.Length > 0;
 
-			if (!sequenceItem.run.is_ignore_exitcode && exitCode != 0)
+			if (exitCode != 0 && !(run.is_ignore_exitcode ?? false))
 			{
 				var errorMsg = $"Failed due to '{workingExec}' returning non-zero exitcode: {exitCode}";
-				throw new SequenceItemRunException(errorMsg);
+				throw new SequenceItemRunException(hasErrorDetail ? $"{errorMsg}{Environment.NewLine}{errorDetail}" : errorMsg);
 			}
+
+			if (hasErrorDetail && (run.is_fail_on_stderr ?? false))
+				throw new SequenceItemRunException($"Failed due to '{workingExec}' writing to stderr:{Environment.NewLine}{errorDetail}");
+
+			if (hasErrorDetail)
+				logProgress?.Progress(this, $"Stderr from '{workingExec}':{Environment.NewLine}{errorDetail}", SequenceProgressLogLevel.Diagnostic);
+
 			return output;
 		}
 	}
