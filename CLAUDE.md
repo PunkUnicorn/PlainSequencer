@@ -47,7 +47,6 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 
 ## Easy to trip over
 
-- Unknown settings in a script are an error, from `StrictDeserializer.cs`, except names starting with an underscore, which are for notes. Settings built in code, as `Direct` does in tests, aren't checked.
 - An http step's reply replaces `model`. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - In `new_variables`, `model` is the step's result, but in the step's other templates it is the previous step's.
 - A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
@@ -74,6 +73,10 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 5. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough.
+
+## Previous trip-over points, now resolved
+
+- Unknown settings in a script are an error, from `StrictDeserializer.cs`, except names starting with an underscore, which are for notes. Settings built in code, as `Direct` does in tests, aren't checked.
 
 ## Conventions
 
