@@ -21,6 +21,8 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
 - Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
+- `ScriptRunner.Run` skips `Program.cs`. To test options, exit codes or stdin, start the real program, as `RunProgram` does in `HttpSequencer_BugHunt.cs`.
+- `HttpSequencer_SequenceItemDispatcher.cs` and `HttpSequencer_SequenceItemRetryDispatcher.cs` are entirely commented out, so they test nothing.
 - `UnitTests_ClosedTests` is an empty placeholder.
 
 ### On Linux
@@ -41,19 +43,20 @@ Command steps start programs differently on Windows, so ask for a run there if y
 - `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_model_array`. Everything after the fan-out runs once per item, and never joins up again.
 - `Logging/LogSequence.cs` records the run and draws the diagram. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
-- `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result.
+- `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
 
 To add a kind of step: add its settings to `SequenceItem`, write its class, then register it in `Program.cs` and choose it in `AutofacSequenceItemActionFactory.cs`. Add it to `GetTemplate` and `FilledIn.From` in `Breadcrumb.cs` too, or its breadcrumb will be wrong without any error.
 
 ## Easy to trip over
 
-- An http step's reply replaces `model`. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
+- An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
 - A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
 - The script's `working_directory` applies to saves, loads and commands. With `{{run_id}}` in it the folder starts empty, so loading an input file needs a full path.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
+- In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
 
 ## Proposals
 
@@ -64,6 +67,11 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 2. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough.
+3. Let any true/false setting be left blank, to mean false
+   - Observation: small, and stands alone. A line such as `is_model_array:` with nothing after it stops the script with "Error converting value {null} to type 'System.Boolean'".
+   - Observation: it happens for `is_output_after_failure`, `is_fail_to_sequence`, `is_model_array`, `is_continue_on_failure`, `is_new_model_plain_text`, `is_content_binary` and `use_shell_execute`. Making them `bool?` fixes it, as it did for `is_ignore_exitcode`.
+4. Upgrade Scriban from 5.4.4
+   - Observation: the build warns of known vulnerabilities in it, some of high severity. It runs every template, so check for changes in how templates behave, and run all of the tests.
 
 ## Previous trip-over points, now resolved
 

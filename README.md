@@ -30,6 +30,16 @@ The same but with error console output turned off. It will still exit with an er
 
 HTTP responses can be saved to file for later post-mortum.
 
+## Running a script
+
+Give it a YAML or JSON file, or use `--stdin` to read the script itself from stdin, in either format:
+
+```
+PlainSequencer --yaml script.yml
+PlainSequencer --json script.json
+make-a-script | PlainSequencer --stdin
+```
+
 ## Console output
 
 By default, stdout has the progress, then the sequence diagram notation of a successful run, then the result. Stderr only has errors, including the diagrams of what failed.
@@ -122,7 +132,7 @@ working_directory: 'runoutput/{{run_id}}'
 
 Full paths are left alone, so with a new folder each run, use a full path to load a file from anywhere else. Commands are looked for in this folder first, then on the path as usual. Templates can use `{{working_directory}}`, which is always a full path.
 
-## When a command fails
+## When a step fails
 
 A `run` step fails if its program's exit code isn't zero. Whatever the program wrote to stderr is in the error.
 
@@ -140,13 +150,25 @@ These settings go in the step's `run` section, and are both false if blank or le
       is_fail_on_stderr: true
 ```
 
+To do something about any step that fails, give the script a `fail_hole` with steps of its own. In the first of them, `model` is everything that the failed step's templates could use:
+
+```yaml
+fail_hole:
+  is_fail_to_sequence: true
+  sequence:
+    - name: save fail
+      save:
+        filename: 'failed {{model.sequence_item_node.Name}}.txt'
+        content_template: '{{model.sequence_item_run.FailMessage}}'
+```
+
 ## Sequences to try
 
 These chain several free APIs that need no key.
 
 `PlainSequencer/test1.yml` gets three cats, then for each one a cat fact, whose length picks a Pokémon, then two dogs of the same random breed, then a cat saying the Pokémon's name. It ends with a forum post for each cat.
 
-`PlainSequencer/test2.yaml` visits three cities that Paul wrote letters to. The temperature in each one picks a verse of its letter, which it gets in English and Greek, along with something ancient from a museum. It saves a postcard from each city, and uses all the settings above.
+`PlainSequencer/test2.yaml` visits three cities that Paul wrote letters to. The temperature in each one picks a verse of its letter, which it gets in English and Greek, along with something ancient from a museum. It saves a postcard from each city, and uses `new_variables`, `retry_type` and `working_directory`.
 
 ```
 PlainSequencer --yaml test2.yaml

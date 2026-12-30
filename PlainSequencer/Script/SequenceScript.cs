@@ -51,7 +51,8 @@ end{{end}}";
 				.YamlFile
 				.Direct
             args = the command line's --args, by name, such as args.output
-            model = model from the previous step
+            model = model from the previous step. In the fail hole's first step, it is all of this as the failed step had it,
+                such as model.sequence_item_run.FailMessage
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
                 of an http, run, load, check or transform, as the other templates are used before there is a result
             sequence_item = this yaml sequence item

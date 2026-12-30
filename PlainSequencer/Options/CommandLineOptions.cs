@@ -43,7 +43,7 @@ namespace PlainSequencer.Options
         [Option('j', "json", Group = "Input", HelpText = "Json sequence script filename")]
         public string JsonFile { get; set; }
 
-        [Option('s', "stdin", Group = "Input", HelpText = "Pass to use std (autodetects yaml/json)")]
+        [Option('s', "stdin", Group = "Input", HelpText = "Read the sequence script from stdin (autodetects yaml/json)")]
         public bool IsStdIn { get; set; }
 
         [Option('d', "direct", Group = "Input", HelpText = "For unit tests but it might possibly work for the command line; it resolves the value of this variable to a SequenceScript complex object")]
