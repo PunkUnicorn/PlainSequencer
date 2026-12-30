@@ -50,13 +50,7 @@ namespace PlainSequencer.Scriban
 
 			try
 			{
-				// The same context that Template.Render makes
-				var globals = new ScriptObject();
-				globals.Import(model, renamer: ScribanCleanName);
-				var context = new TemplateContext { MemberRenamer = ScribanCleanName };
-				context.PushGlobal(globals);
-
-				var value = context.Evaluate(only.Expression);
+				var value = MakeContext(model, ScribanCleanName).Evaluate(only.Expression);
 
 				// Scriban's lists can be worked out lazily, so get all of it now
 				return value is IEnumerable<object> list and not IList and not IDictionary<string, object>
@@ -69,7 +63,21 @@ namespace PlainSequencer.Scriban
 			}
 		}
 
-		private static string ScribanRawParse(string template, object model, MemberRenamerDelegate f = null) => Template.Parse(template).Render(model, f ?? ScribanCleanName);
+		private static string ScribanRawParse(string template, object model, MemberRenamerDelegate f = null) => Template.Parse(template).Render(MakeContext(model, f ?? ScribanCleanName));
+
+		/// <summary>
+		/// What a template runs in. Scriban limits loops to 1000 items, and cuts text short at about a million characters without an error.
+		/// Those protect a server from other people's templates, but would lose data here, so they are turned off
+		/// </summary>
+		private static TemplateContext MakeContext(object model, MemberRenamerDelegate renamer)
+		{
+			var globals = new ScriptObject();
+			globals.Import(model, renamer: renamer);
+
+			var context = new TemplateContext { MemberRenamer = renamer, LoopLimit = 0, LimitToString = 0 };
+			context.PushGlobal(globals);
+			return context;
+		}
 
 		private static LogMessageBag ScribanErrors(string template, object model, MemberRenamerDelegate f = null) => Template.Parse(template).Messages;
 

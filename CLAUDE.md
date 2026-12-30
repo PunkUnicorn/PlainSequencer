@@ -56,6 +56,7 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
+- Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those limits off, so a template that loops forever will hang.
 - In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
 
 ## Proposals
@@ -67,8 +68,6 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 2. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough.
-3. Upgrade Scriban from 5.4.4
-   - Observation: the build warns of known vulnerabilities in it, some of high severity. It runs every template, so check for changes in how templates behave, and run all of the tests.
 
 ## Previous trip-over points, now resolved
 
