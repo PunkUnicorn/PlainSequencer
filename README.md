@@ -88,6 +88,8 @@ Unknown settings in the script:
 
 Names starting with an underscore, such as `_note`, are left alone, so you can use them for your own notes.
 
+A true or false setting with nothing after it, such as `is_model_array:`, also stops the script. Give it a value, or leave the line out for false.
+
 ## Settings for longer sequences
 
 `new_variables` on a step sets variables that any later step can use, however far on it is:
@@ -138,7 +140,7 @@ A `run` step fails if its program's exit code isn't zero. Whatever the program w
 
 Many programs write progress or warnings to stderr, so on its own that doesn't fail the step. It's in the diagram, and in the progress with `--verbose`, but never in the result.
 
-These settings go in the step's `run` section, and are both false if blank or left out:
+These settings go in the step's `run` section, and are both false if left out:
 
 - `is_ignore_exitcode: true` doesn't fail the step for its exit code.
 - `is_fail_on_stderr: true` fails the step if the program writes anything to stderr, whatever its exit code.

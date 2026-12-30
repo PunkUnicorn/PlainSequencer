@@ -25,9 +25,9 @@ namespace PlainSequencer.Script
 		public class FailHole
 		{
 			/// <summary>
-			/// True to not write fails to stderr. Blank is the same as false
+			/// True to not write fails to stderr
 			/// </summary>
-			public bool? is_silent_on_stderr { get; set; }
+			public bool is_silent_on_stderr { get; set; }
 			public string stderr_template { get; set; } = @"{{if !command_args.IsNoExpandable}}expandable+ {{sequence_item_node.Name}} {{if sequence_item.is_model_array;}}FanOut#{{sequence_item_node.PeerIndex; end}}
 {{end}}{{sequence_item_run.SequenceDiagramNotation}}{{if !command_args.IsNoExpandable}}
 end{{end}}";
@@ -194,13 +194,13 @@ end{{end}}";
 		public bool use_shell_execute { get; set; }
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.run.exec}}";
 		/// <summary>
-		/// True to not fail when the exit code isn't zero. Blank is the same as false
+		/// True to not fail when the exit code isn't zero
 		/// </summary>
-		public bool? is_ignore_exitcode { get; set; }
+		public bool is_ignore_exitcode { get; set; }
 		/// <summary>
-		/// True to fail if anything is written to stderr, whatever the exit code. Blank is the same as false
+		/// True to fail if anything is written to stderr, whatever the exit code
 		/// </summary>
-		public bool? is_fail_on_stderr { get; set; }
+		public bool is_fail_on_stderr { get; set; }
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}

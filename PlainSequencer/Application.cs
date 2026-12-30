@@ -185,7 +185,7 @@ namespace PlainSequencer
                 var action = itemActionBuilderFactory.Fetch(null, scribanModel, scriptHole.First(), scriptHole.Skip(1).ToArray());
                 var failScriptResult = await action.ActionAsync(async (ab, mod, can) => outputter.ErrorLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
 
-                if (failScriptResult is not null && !(Script.fail_hole.is_silent_on_stderr ?? false))
+                if (failScriptResult is not null && !Script.fail_hole.is_silent_on_stderr)
                     outputter.ErrorLine(failScriptResult as string ?? JsonConvert.SerializeObject(failScriptResult, Formatting.Indented));
             }
         }

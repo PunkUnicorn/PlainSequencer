@@ -67,10 +67,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 2. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough.
-3. Let any true/false setting be left blank, to mean false
-   - Observation: small, and stands alone. A line such as `is_model_array:` with nothing after it stops the script with "Error converting value {null} to type 'System.Boolean'".
-   - Observation: it happens for `is_output_after_failure`, `is_fail_to_sequence`, `is_model_array`, `is_continue_on_failure`, `is_new_model_plain_text`, `is_content_binary` and `use_shell_execute`. Making them `bool?` fixes it, as it did for `is_ignore_exitcode`.
-4. Upgrade Scriban from 5.4.4
+3. Upgrade Scriban from 5.4.4
    - Observation: the build warns of known vulnerabilities in it, some of high severity. It runs every template, so check for changes in how templates behave, and run all of the tests.
 
 ## Previous trip-over points, now resolved
@@ -82,6 +79,6 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 ## Conventions
 
 - Stdout has progress, the diagram, then the result. Stderr only has errors. `--quiet` and `--progress-file` must leave only the result on stdout, ready for piping. Progress is only breadcrumbs unless `--verbose` is set, so use `VerboseLine` for details, not `ProgressLine`. Write through `IConsoleOutputter`, not `Console`.
-- Script settings are `snake_case`, and a blank or missing one should mean the default.
+- Script settings are `snake_case`, and a missing one should mean the default. A blank true/false setting is a loading error, so make those `bool`, not `bool?`. Any other blank setting should mean the default.
 - Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the script.
 - Update `README.md` when options or script settings change.

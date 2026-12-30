@@ -143,13 +143,13 @@ namespace PlainSequencer.SequenceItemActions
 			var errorDetail = string.Join(Environment.NewLine, errorOutputLines);
 			var hasErrorDetail = errorDetail.Length > 0;
 
-			if (exitCode != 0 && !(run.is_ignore_exitcode ?? false))
+			if (exitCode != 0 && !run.is_ignore_exitcode)
 			{
 				var errorMsg = $"Failed due to '{workingExec}' returning non-zero exitcode: {exitCode}";
 				throw new SequenceItemRunException(hasErrorDetail ? $"{errorMsg}{Environment.NewLine}{errorDetail}" : errorMsg);
 			}
 
-			if (hasErrorDetail && (run.is_fail_on_stderr ?? false))
+			if (hasErrorDetail && run.is_fail_on_stderr)
 				throw new SequenceItemRunException($"Failed due to '{workingExec}' writing to stderr:{Environment.NewLine}{errorDetail}");
 
 			if (hasErrorDetail)
