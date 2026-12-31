@@ -92,6 +92,27 @@ Names starting with an underscore, such as `_note`, are left alone, so you can u
 
 A true or false setting with nothing after it, such as `is_model_array:`, also stops the script. Give it a value, or leave the line out for false.
 
+## Doing something for each item of a list
+
+`fan_out_model` on a step chooses a list, and runs the step once for each item in it. Everything after the step also runs once for each item. `{{model}}` is then the item:
+
+```yaml
+  - name: load customers
+    load:
+      csv: customers.csv
+  - name: get customer
+    fan_out_model: '{{csv}}'
+    http:
+      method: get
+      url: https://example.com/customers/{{model.id}}
+```
+
+It can be part of the model, such as `'{{model.results}}'`. On the first step, which has no model, it can be from the command line, such as `'{{args.cities | string.split ","}}'`.
+
+If the model is already the list, `is_model_array: true` does the same as `fan_out_model: '{{model}}'`.
+
+An empty list means there is nothing to do, so the step and everything after it is skipped. If there is no list at all, the step fails, as it does for a mistake in the template. A `load` doesn't change the model, so to fan out what it loaded, use `fan_out_model` with its variable, as above.
+
 ## Settings for longer sequences
 
 `new_variables` on a step sets variables that any later step can use, however far on it is:

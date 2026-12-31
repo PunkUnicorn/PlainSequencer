@@ -17,6 +17,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_FanOut.cs` covers `fan_out_model`, `is_model_array`, and having nothing to fan out.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
@@ -41,7 +42,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `Script/SequenceScript.cs` is the script format: every setting a script can use is here, and so is the list of what templates can use. Explain new ones in the comments there.
 - `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
 - `SequenceItemAbstract` does the retries, failing, new variables and progress. A step's class only has `AttemptAsync`, and `Prepare` for anything that every retry shares. Throw to fail an attempt. To fail the last one but still save, as `http` and `check` do, check `IsRetryLeft` then call `Fail`.
-- `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_model_array`. It isn't a step, so it isn't in the tree. Everything after the fan-out runs once per item, and never joins up again.
+- `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `fan_out_model` and `is_model_array`. `FindFanOutModels` in `SequenceItemAbstract` chooses the list. It isn't a step, so it isn't in the tree. Everything after the fan-out runs once per item, and never joins up again.
 - `Logging/LogSequence.cs` records the run and draws the diagram. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
@@ -50,6 +51,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 ## Easy to trip over
 
+- The first step's `model` is null, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
 - An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
 - A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
@@ -73,7 +75,9 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: medium, and needs a decision first about loads. They are often input files, so with `{{run_id}}` in `temp_directory` they would still need full paths. Loading from the folder PlainSequencer was started in might suit better, with `{{temp_directory}}/file` to read back something saved earlier.
 2. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
-   - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough.
+   - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough. `fan_out_model` already does.
+3. A `--stdin-model` option could give the first step its `model` from stdin, such as a list piped in from another program
+   - Observation: small. `Application.RunAsync` already takes a starting model, but is always given null. It has to be an option, because reading stdin unasked can hang, and it can't be used with `--stdin`, which reads the script.
 
 ## Previous trip-over points, now resolved
 

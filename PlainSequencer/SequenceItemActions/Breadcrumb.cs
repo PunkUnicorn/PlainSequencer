@@ -55,7 +55,7 @@ namespace PlainSequencer.SequenceItemActions
         {
             var positions = new[] { step }.Concat(step.GetParents())
                 .Where(item => item.PeerIndex > 0)
-                .Select(item => $"{item.PeerIndex} of {item.Parent?.Children.Count ?? item.PeerIndex}")
+                .Select(item => $"{item.PeerIndex} of {item.PeerCount}")
                 .Reverse()
                 .ToArray();
 

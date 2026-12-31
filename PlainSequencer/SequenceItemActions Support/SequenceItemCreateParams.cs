@@ -10,6 +10,7 @@ namespace PlainSequencer.SequenceItemSupport
         public SequenceItem[] NextSequenceItems { get; set; }
         public SequenceItem SequenceItem { get; set; }
         public int PeerIndex { get; set; }
+        public int PeerCount { get; set; }
         public object Model { get; set; }
     }
 }

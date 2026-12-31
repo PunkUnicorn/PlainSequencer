@@ -34,7 +34,7 @@ namespace PlainSequencer.Script
 			/// <summary>
 			/// What is written to stderr for each step that fails. By default it is a diagram of the steps that led to it
 			/// </summary>
-			public string stderr_template { get; set; } = @"{{if !command_args.IsNoExpandable}}expandable+ {{sequence_item_node.Name}} {{if sequence_item.is_model_array;}}FanOut#{{sequence_item_node.PeerIndex; end}}
+			public string stderr_template { get; set; } = @"{{if !command_args.IsNoExpandable}}expandable+ {{sequence_item_node.Name}} {{if sequence_item_node.PeerIndex > 0;}}FanOut#{{sequence_item_node.PeerIndex; end}}
 {{end}}{{sequence_item_run.SequenceDiagramNotation}}{{if !command_args.IsNoExpandable}}
 end{{end}}";
 			/// <summary>
@@ -73,7 +73,7 @@ end{{end}}";
             sequence_item = this yaml sequence item
             sequence_item_run = this step as it runs, such as .Model (what it was given), .FailMessage, .Started
             sequence_item_result = this step's result, such as .ActionResult, .IsFail
-            sequence_item_node = this step's place in the run, such as .Name, .PeerIndex, .Parent
+            sequence_item_node = this step's place in the run, such as .Name, .PeerIndex, .PeerCount, .Parent
             peer_index = fan out index to separate many instances of the same sequence item. Starts at 1, or is 0 without a fan out
             prev_sequence_item = sequence item behind us
             prev_sequence_item_run = the same as sequence_item_run, for the step behind us
@@ -129,10 +129,18 @@ end{{end}}";
 		public string retry_type;
         		
 		/// <summary>
-		/// Set to true to treat the model as an array, where each array item fans out
+		/// Set to true to treat the model as an array, where each array item fans out. The same as a fan_out_model of {{model}}
 		/// Set to false to treat the model as a single object
 		/// </summary>
 		public bool is_model_array { get; set; }
+		/// <summary>
+		/// A scriban template for the list to fan out over, such as {{csv}} or {{model.results}}. The model is then each item of it.
+		/// It works with or without is_model_array. Text that is a json list works too, and anything else that isn't a list is one item.
+		/// An empty list skips this step and those after it, and null is a fail
+		/// </summary>
+		public string fan_out_model { get; set; }
+		// A method, because a property would be a setting
+		public bool IsFanOut() => is_model_array || !string.IsNullOrWhiteSpace(fan_out_model);
 		/// <summary>
 		/// If this step's result is a list, keep only this many from the start of it
 		/// </summary>

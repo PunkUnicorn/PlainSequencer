@@ -79,9 +79,6 @@ namespace PlainSequencer
             }).Trim();
             WorkingDirectory = workingDirectory.Length == 0 ? "" : Path.GetFullPath(workingDirectory);
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
-            if (runItem is null)
-                throw new InvalidOperationException(firstSequenceItem.name);
-
             Top = runItem as ISequenceItemActionHierarchy;
 
             var model = await runItem.ActionAsync(AddToFailHoleAsync, cancellationToken);

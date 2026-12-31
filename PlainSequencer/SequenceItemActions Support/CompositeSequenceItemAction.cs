@@ -18,19 +18,14 @@ namespace PlainSequencer.SequenceItemSupport
 
         public bool IsFail => Steps.Any(step => step.IsFail);
 
-        /// <returns>Null if there is nothing to fan out, which is when the list is empty or its first item is null</returns>
-        public static CompositeSequenceItemAction FanOutBuildFrom(ISequenceItemActionBuilder sequenceItemActionBuilder, IEnumerable<object> models)
-        {
-            if (models?.FirstOrDefault() is null)
-                return null;
-
-            return new CompositeSequenceItemAction(models
+        /// <param name="models">An empty list is fine. It has no steps, and its result is an empty list too</param>
+        public static CompositeSequenceItemAction FanOutBuildFrom(ISequenceItemActionBuilder sequenceItemActionBuilder, IReadOnlyCollection<object> models)
+            => new CompositeSequenceItemAction(models
                 .Select((model, index) => sequenceItemActionBuilder
                     .WithThisResponseModel(model)
-                    .WithThisPeerIndex(index + 1)
+                    .WithThisPeerIndex(index + 1, models.Count)
                     .Build())
                 .ToArray());
-        }
 
         public async Task<object> ActionAsync(AddToFailHoleAsync addToFailHoleAsync, CancellationToken cancelToken)
         {

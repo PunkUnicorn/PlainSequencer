@@ -97,7 +97,7 @@ namespace PlainSequencer.Logging
             itemArrows.Add(item, sa);
             sequenceArrows.Add(sa);
             
-            if (item.SequenceItem.is_model_array)
+            if (itemH.PeerIndex > 0)
                 sa.NotesFollowing.Add($"<{SequenceProgressLogLevel.Diagnostic}>{FanOutPrefix}{itemH.PeerIndex}//");
 
         }
@@ -188,9 +188,9 @@ namespace PlainSequencer.Logging
             if (top is null)
                 return;
 
-            // The result comes from the furthest step reached. Fail hole sequences have a different top, so don't count
+            // The result comes from the furthest step reached. Fail hole sequences start with a different step, so don't count
             var furthest = hierarchy
-                .Where(item => (item.GetParents().LastOrDefault() ?? item) == top)
+                .Where(item => (item.GetParents().LastOrDefault() ?? item).SequenceItem == top.SequenceItem)
                 .OrderByDescending(item => item.GetParents().Length)
                 .First();
 

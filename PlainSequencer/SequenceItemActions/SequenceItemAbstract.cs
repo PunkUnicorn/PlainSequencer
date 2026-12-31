@@ -48,6 +48,7 @@ namespace PlainSequencer.SequenceItemActions
             this.session = session;
             this.sequenceItem = @params.SequenceItem;
             this.peerIndex = @params.PeerIndex;
+            PeerCount = @params.PeerCount;
             this.model = @params.Model;
             this.nextSequenceItems = @params.NextSequenceItems;
             this.Parent = @params.Parent;
@@ -94,6 +95,40 @@ namespace PlainSequencer.SequenceItemActions
                 retval[newVariable.Key] = newVariable.Value;
 
             return retval;
+        }
+
+        /// <summary>Why this step can't fan out, or null. It is thrown once the step runs, so that it fails like any other</summary>
+        private Exception fanOutException;
+
+        /// <summary>What to fan this step out over</summary>
+        /// <returns>Null if it can't be fanned out. Run the step to have it fail with the reason</returns>
+        internal IReadOnlyCollection<object> FindFanOutModels()
+        {
+            try
+            {
+                var models = string.IsNullOrWhiteSpace(sequenceItem.fan_out_model)
+                    ? model ?? throw new InvalidOperationException($"'{Name}' can't fan out, because there is no model. The first step doesn't have one, and a load doesn't make one. Use fan_out_model to choose another list")
+                    : EvaluateFanOutModel();
+
+                return (models as IEnumerable<object>)?.ToArray() ?? new[] { models };
+            }
+            catch (Exception e)
+            {
+                fanOutException = e;
+                return null;
+            }
+        }
+
+        private object EvaluateFanOutModel()
+        {
+            // Without the trim, a space outside the braces would make it text. It isn't a step yet, so it shouldn't use up a unique_no
+            var models = ScribanUtil.ScribanEvaluate(sequenceItem.fan_out_model.Trim(), MakeScribanModel(session.NextUniqueNo))
+                ?? throw new InvalidOperationException($"'{Name}' can't fan out, because its fan_out_model gave null: {sequenceItem.fan_out_model.Trim()}");
+
+            // A list written as json, or in a variable that is text
+            return models is string text && GetResponseItems(null, null, text) is IEnumerable<object> list
+                ? list
+                : models;
         }
 
         /// <summary>
@@ -192,6 +227,8 @@ namespace PlainSequencer.SequenceItemActions
 
         [JsonProperty]
         public int PeerIndex => peerIndex;
+
+        public int PeerCount { get; }
 
         public string FullAncestryName =>
             string.Join(" => ", 
@@ -293,6 +330,9 @@ namespace PlainSequencer.SequenceItemActions
             Started = DateTime.Now;
             try
             {
+                if (fanOutException is not null)
+                    throw fanOutException;
+
                 var retryPolicy = MakeRetryPolicy();
                 Prepare();
                 await retryPolicy.ExecuteAsync(async () =>
@@ -366,10 +406,7 @@ namespace PlainSequencer.SequenceItemActions
 
             var runItem = itemActionBuilderFactory.Fetch(this, nextModel, nextItem, nextItemsNextItems.ToArray());
 
-            if (runItem is not null)
-                return await runItem.ActionAsync(addToFailHoleAsync, cancelToken);
-
-            return nextModel;
+            return await runItem.ActionAsync(addToFailHoleAsync, cancelToken);
         }
     }
 }

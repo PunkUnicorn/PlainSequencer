@@ -13,6 +13,7 @@ namespace PlainSequencer.SequenceItemSupport
         private SequenceItem[] nextItems;
         private readonly ISequenceItemActionFactory sequenceItemActionFactory;
         private int peerIndex;
+        private int peerCount;
 
         public SequenceItemActionBuilder(ISequenceItemActionFactory sequenceItemActionFactory) => this.sequenceItemActionFactory = sequenceItemActionFactory;
 
@@ -24,7 +25,8 @@ namespace PlainSequencer.SequenceItemSupport
                 Parent = parent,
                 NextSequenceItems = nextItems,
                 SequenceItem = sequenceItem,
-                PeerIndex = peerIndex
+                PeerIndex = peerIndex,
+                PeerCount = peerCount
             };
 
             return sequenceItemActionFactory.ResolveSequenceItemAction(sequenceItem, @params);
@@ -54,9 +56,10 @@ namespace PlainSequencer.SequenceItemSupport
             return this;
         }
 
-        public ISequenceItemActionBuilder WithThisPeerIndex(int index)
+        public ISequenceItemActionBuilder WithThisPeerIndex(int index, int count)
         {
             this.peerIndex = index;
+            this.peerCount = count;
             return this;
         }
     }
