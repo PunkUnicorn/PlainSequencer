@@ -62,6 +62,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - A `new_variables` value only keeps its type if it is one `{{expression}}`, ignoring any spaces around it. Anything else is text, even `value: 5`. There's no setting for a type, because an expression can already give any of them, as the README shows.
 - The script's `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run, and is the folder PlainSequencer was started in if left out. Neither changes the other.
 - With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`.
+- In a `browser` step's actions, `read` has what its earlier actions read. It is only there, as after the step the same things are in `this_model`, or the next step's `model`.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`. Renaming a step's public properties breaks scripts.
 - `unique_no` goes up each time `MakeScribanModel` is called, so an extra call changes the numbers that scripts see.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.

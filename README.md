@@ -279,12 +279,45 @@ The actions are done in order, and the step's result is whatever they read, such
 
 - `fill` replaces what is typed in something. What was typed isn't shown in the progress or diagram, as it could be a password.
 - `click` clicks something.
+- `select` chooses from a dropdown, by the text or the HTML `value` of each option.
+- `check` ticks a check box or radio button, and `uncheck` unticks a check box. Unlike `click`, it doesn't matter how it was before.
+- `press` presses a key, such as `Enter` or `Control+A`.
+- `hover` moves the mouse over something, such as a menu that then opens.
+- `drag` drags one thing on to another. Some websites have their own way of doing this, so it may not work on all of them.
 - `wait_for` waits until something can be seen.
-- `read` reads one thing's text, or what is typed in it. It fails if the selector matches more than one, so use `>> nth=0` for the first.
+- `read` reads one thing's text, or what is typed in it. A check box gives `true` or `false`, and a dropdown gives the text of what is chosen. It fails if the selector matches more than one, so use `>> nth=0` for the first.
 - `read_all` reads a list, which can be used with `fan_out_model`. It waits for the first one, and fails if there are none.
 - `screenshot` saves what can be seen of the page as a png, which is also shown in the `--html-file` page.
 
-Selectors are CSS, or [any other that Playwright has](https://playwright.dev/dotnet/docs/other-locators), such as `text=Sign in`.
+Selectors are CSS, or [any other that Playwright has](https://playwright.dev/dotnet/docs/other-locators), such as `text=Sign in`. For example:
+
+```yaml
+      actions:
+        - select: { selector: '#size', options: [ Large ] }
+        - check: '#gift-wrap'
+        - drag: { from: '#green-tea', to: '#basket' }
+        - press: { selector: '#search', key: Enter }
+```
+
+`fill` also works for dates, written like `2026-12-31`. Some websites have dropdowns that aren't real ones, where `select` fails. For those, `click` to open it and then `click` the choice.
+
+Later actions in the same step can use what was read, as `{{read.name}}`. This chooses the first option that contains "Large" and can be chosen, whatever else is in the list:
+
+```yaml
+      actions:
+        - read: { selector: '#size option:enabled:has-text("Large") >> nth=0', name: size }
+        - select: { selector: '#size', options: [ '{{read.size}}' ] }
+```
+
+For anything that a selector can't do, read the whole list and use a template. Leave out any blank first choice, such as "Choose...", or `read_all` could stop waiting before the rest are there:
+
+```yaml
+      actions:
+        - read_all: { selector: '#size option:enabled:not([value=""])', name: sizes }
+        - select: { selector: '#size', options: [ '{{read.sizes | array.last}}' ] }
+```
+
+If the template finds nothing, the option is blank, which fails the step.
 
 Every step, retry and item of a fan out starts with a new page, which isn't signed in. To stay signed in, save the session by name, then use it in later steps:
 

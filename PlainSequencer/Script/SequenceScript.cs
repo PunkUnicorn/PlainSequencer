@@ -357,7 +357,8 @@ end{{end}}";
 	}
 
 	/// <summary>
-	/// Each has one of these. They all wait for what they need to be on the page. Selectors are css, or any other that Playwright has, such as text=Sign in
+	/// Each has one of these. They all wait for what they need to be on the page. Selectors are css, or any other that Playwright has, such as text=Sign in.
+	/// Their templates also have read, which is what earlier actions in the same step read, by name, such as {{read.price}}
 	/// </summary>
 	public class BrowserAction
 	{
@@ -366,15 +367,40 @@ end{{end}}";
 		/// </summary>
 		public BrowserFill fill { get; set; }
 		/// <summary>
+		/// Chooses from a dropdown
+		/// </summary>
+		public BrowserSelect select { get; set; }
+		/// <summary>
+		/// A selector for a check box or radio button to tick. If it is already ticked, it stays like that
+		/// </summary>
+		public string check { get; set; }
+		/// <summary>
+		/// A selector for a check box to untick. If it isn't ticked, it stays like that
+		/// </summary>
+		public string uncheck { get; set; }
+		/// <summary>
 		/// A selector
 		/// </summary>
 		public string click { get; set; }
+		/// <summary>
+		/// Presses a key
+		/// </summary>
+		public BrowserPress press { get; set; }
+		/// <summary>
+		/// A selector to move the mouse over, such as for a menu that then opens
+		/// </summary>
+		public string hover { get; set; }
+		/// <summary>
+		/// Drags one thing on to another
+		/// </summary>
+		public BrowserDrag drag { get; set; }
 		/// <summary>
 		/// A selector to wait for, until it can be seen
 		/// </summary>
 		public string wait_for { get; set; }
 		/// <summary>
-		/// Reads the text of one thing, or what is typed in it. It fails if there is more than one
+		/// Reads the text of one thing, or what is typed in it. It fails if there is more than one.
+		/// A check box or radio button gives true or false. A dropdown gives the text of what is chosen, or a list of them if it allows more than one
 		/// </summary>
 		public BrowserRead read { get; set; }
 		/// <summary>
@@ -391,6 +417,36 @@ end{{end}}";
 	{
 		public string selector { get; set; }
 		public string text { get; set; }
+	}
+
+	public class BrowserSelect
+	{
+		public string selector { get; set; }
+		/// <summary>
+		/// The text of each one to choose, or its value in the html. It fails if any are blank, or can't be chosen
+		/// </summary>
+		public List<string> options { get; set; }
+	}
+
+	public class BrowserPress
+	{
+		public string selector { get; set; }
+		/// <summary>
+		/// Such as Enter, Escape, ArrowDown or Control+A
+		/// </summary>
+		public string key { get; set; }
+	}
+
+	public class BrowserDrag
+	{
+		/// <summary>
+		/// A selector for what to drag
+		/// </summary>
+		public string from { get; set; }
+		/// <summary>
+		/// A selector for where to drop it
+		/// </summary>
+		public string to { get; set; }
 	}
 
 	public class BrowserRead

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace PlainSequencer.JitBrowserStep
@@ -50,8 +51,19 @@ namespace PlainSequencer.JitBrowserStep
 
     internal class PlaywrightPage : Browser.IBrowserPage
     {
-        // An input's text is in its value instead
-        private const string ReadScript = "e => /^(input|textarea|select)$/i.test(e.tagName) ? e.value : e.innerText ?? e.textContent";
+        // What each kind of thing has to read. An option's text is how SelectAsync looks for it, so without any extra spaces
+        private const string ReadScript = @"e => {
+            switch (e.tagName.toLowerCase()) {
+                case 'input': return ['checkbox', 'radio'].includes(e.type) ? e.checked : e.value;
+                case 'textarea': return e.value;
+                case 'option': return e.text;
+                case 'select': {
+                    const chosen = [...e.selectedOptions].map(option => option.text);
+                    return e.multiple ? chosen : chosen[0] ?? '';
+                }
+                default: return e.innerText ?? e.textContent;
+            }
+        }";
 
         private readonly IBrowserContext context;
         private readonly IPage page;
@@ -80,15 +92,43 @@ namespace PlainSequencer.JitBrowserStep
 
         public Task ClickAsync(string selector) => page.Locator(selector).ClickAsync();
 
+        public Task HoverAsync(string selector) => page.Locator(selector).HoverAsync();
+
+        public Task PressAsync(string selector, string key) => page.Locator(selector).PressAsync(key);
+
+        public async Task SelectAsync(string selector, IReadOnlyList<string> options)
+        {
+            var chosen = await page.Locator(selector).SelectOptionAsync(options);
+
+            // A dropdown for one choice takes the first and ignores the rest
+            if (chosen.Count < options.Count)
+                throw new InvalidOperationException($"Only {chosen.Count} of the {options.Count} options could be chosen. It may be a dropdown that only allows one");
+        }
+
+        public Task SetCheckedAsync(string selector, bool isChecked) => page.Locator(selector).SetCheckedAsync(isChecked);
+
+        public Task DragAsync(string from, string to) => page.Locator(from).DragToAsync(page.Locator(to));
+
         public Task WaitForAsync(string selector) => page.Locator(selector).First.WaitForAsync();
 
-        public Task<string> ReadAsync(string selector) => page.Locator(selector).EvaluateAsync<string>(ReadScript);
+        // As json, because what is read can be different types
+        public async Task<object> ReadAsync(string selector)
+            => ToValue(JsonDocument.Parse(await page.Locator(selector).EvaluateAsync<string>($"e => JSON.stringify(({ReadScript})(e))")).RootElement);
 
-        public async Task<IReadOnlyList<string>> ReadAllAsync(string selector)
+        private static object ToValue(JsonElement json) => json.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Array => json.EnumerateArray().Select(item => item.GetString()).ToArray(),
+            _ => json.GetString()
+        };
+
+        public async Task<IReadOnlyList<object>> ReadAllAsync(string selector)
         {
             // Reading a list doesn't wait by itself
             await page.Locator(selector).First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached });
-            return await page.Locator(selector).EvaluateAllAsync<string[]>($"all => all.map({ReadScript})");
+            var all = await page.Locator(selector).EvaluateAllAsync<string>($"all => JSON.stringify(all.map({ReadScript}))");
+            return JsonDocument.Parse(all).RootElement.EnumerateArray().Select(ToValue).ToArray();
         }
 
         public Task<byte[]> ScreenshotAsync() => page.ScreenshotAsync();

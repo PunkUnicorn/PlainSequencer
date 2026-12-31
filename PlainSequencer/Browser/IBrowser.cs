@@ -25,11 +25,23 @@ namespace PlainSequencer.Browser
         Task<int?> GoToAsync(string url);
         Task FillAsync(string selector, string text);
         Task ClickAsync(string selector);
+        Task HoverAsync(string selector);
+        /// <param name="key">A name that Playwright has, such as Enter or Control+A</param>
+        Task PressAsync(string selector, string key);
+        /// <param name="options">The text or value of each one to choose. It throws if any of them can't be</param>
+        Task SelectAsync(string selector, IReadOnlyList<string> options);
+        /// <summary>Ticks a check box or unticks it, however it is now. A radio button can only be ticked</summary>
+        Task SetCheckedAsync(string selector, bool isChecked);
+        Task DragAsync(string from, string to);
         Task WaitForAsync(string selector);
-        /// <summary>The text of the only match, or what is typed in it</summary>
-        Task<string> ReadAsync(string selector);
+        /// <summary>Reads the only match</summary>
+        /// <returns>
+        /// Its text, or what is typed in it. For a check box or radio button, whether it is ticked, as a bool.
+        /// For a dropdown, the text of what is chosen, which is a string[] if it can have more than one
+        /// </returns>
+        Task<object> ReadAsync(string selector);
         /// <summary>The same as <see cref="ReadAsync"/>, for every match there is once there is one</summary>
-        Task<IReadOnlyList<string>> ReadAllAsync(string selector);
+        Task<IReadOnlyList<object>> ReadAllAsync(string selector);
         /// <returns>What can be seen of the page, as a png</returns>
         Task<byte[]> ScreenshotAsync();
         /// <returns>Its cookies and local storage. These can be as good as a password</returns>

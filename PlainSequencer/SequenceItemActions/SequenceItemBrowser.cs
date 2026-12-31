@@ -62,32 +62,62 @@ namespace PlainSequencer.SequenceItemActions
             for (var i = 0; i < actions.Count; ++i)
             {
                 var action = actions[i];
-                var kinds = new Dictionary<string, object>
-                {
-                    [nameof(action.fill)] = action?.fill,
-                    [nameof(action.click)] = action?.click,
-                    [nameof(action.wait_for)] = action?.wait_for,
-                    [nameof(action.read)] = action?.read,
-                    [nameof(action.read_all)] = action?.read_all,
-                    [nameof(action.screenshot)] = action?.screenshot
-                };
-
-                var used = kinds.Where(kind => !IsBlank(kind.Value)).Select(kind => kind.Key).ToArray();
+                var used = ActionKinds.Where(kind => action is not null && !IsBlank(kind.Get(action))).Select(kind => kind.Name).ToArray();
                 if (used.Length != 1)
                     throw new InvalidOperationException(used.Length == 0
-                        ? $"Action {i + 1} has nothing to do. It needs one of {string.Join(", ", kinds.Keys)}"
+                        ? $"Action {i + 1} has nothing to do. It needs one of {string.Join(", ", ActionKinds.Select(kind => kind.Name))}"
                         : $"Action {i + 1} has {string.Join(" and ", used)}. Give each an action of its own, so that their order is clear");
 
-                foreach (var reading in new[] { action.read, action.read_all }.Where(reading => reading is not null))
+                void Need(string name, object setting)
                 {
-                    if (string.IsNullOrWhiteSpace(reading.name))
-                        throw new InvalidOperationException($"Action {i + 1} needs a name for what it reads");
+                    if (IsBlank(setting) || setting is List<string> { Count: 0 })
+                        throw new InvalidOperationException($"Action {i + 1} is a {used[0]}, which needs {name}");
+                }
 
-                    if (!names.Add(reading.name))
-                        throw new InvalidOperationException($"Action {i + 1} reads '{reading.name}', but an earlier one already has that name");
+                switch (used[0])
+                {
+                    case nameof(BrowserAction.fill):
+                        Need("a selector", action.fill.selector);
+                        break;
+                    case nameof(BrowserAction.select):
+                        Need("a selector", action.select.selector);
+                        Need("options", action.select.options);
+                        break;
+                    case nameof(BrowserAction.press):
+                        Need("a selector", action.press.selector);
+                        Need("a key", action.press.key);
+                        break;
+                    case nameof(BrowserAction.drag):
+                        Need("from", action.drag.from);
+                        Need("to", action.drag.to);
+                        break;
+                    case nameof(BrowserAction.read):
+                    case nameof(BrowserAction.read_all):
+                        var reading = action.read ?? action.read_all;
+                        Need("a selector", reading.selector);
+                        Need("a name for what it reads", reading.name);
+                        if (!names.Add(reading.name))
+                            throw new InvalidOperationException($"Action {i + 1} reads '{reading.name}', but an earlier one already has that name");
+                        break;
                 }
             }
         }
+
+        private static readonly (string Name, Func<BrowserAction, object> Get)[] ActionKinds =
+        {
+            (nameof(BrowserAction.fill), action => action.fill),
+            (nameof(BrowserAction.select), action => action.select),
+            (nameof(BrowserAction.check), action => action.check),
+            (nameof(BrowserAction.uncheck), action => action.uncheck),
+            (nameof(BrowserAction.click), action => action.click),
+            (nameof(BrowserAction.press), action => action.press),
+            (nameof(BrowserAction.hover), action => action.hover),
+            (nameof(BrowserAction.drag), action => action.drag),
+            (nameof(BrowserAction.wait_for), action => action.wait_for),
+            (nameof(BrowserAction.read), action => action.read),
+            (nameof(BrowserAction.read_all), action => action.read_all),
+            (nameof(BrowserAction.screenshot), action => action.screenshot)
+        };
 
         private static bool IsBlank(object setting) => setting is null || setting is string text && string.IsNullOrWhiteSpace(text);
 
@@ -105,8 +135,9 @@ namespace PlainSequencer.SequenceItemActions
 
         protected override async Task AttemptAsync(CancellationToken cancelToken)
         {
-            // Each attempt has a new page, so that whatever was wrong with the last one isn't still there
-            read = new Dictionary<string, object>();
+            // Each attempt has a new page, so that whatever was wrong with the last one isn't still there.
+            // What it reads is also there for the templates of its later actions
+            scribanModel["read"] = read = new Dictionary<string, object>();
             await using var page = await JitBrowserStep.Get().OpenPageAsync(options);
             try
             {
@@ -145,37 +176,71 @@ namespace PlainSequencer.SequenceItemActions
 
         private async Task DoActionAsync(IBrowserPage page, BrowserAction action)
         {
-            if (action.fill is not null)
+            // Checked already, so there is one
+            switch (ActionKinds.Single(kind => !IsBlank(kind.Get(action))).Name)
             {
-                // Not what was typed, as it could be a password
-                var selector = Fill(action.fill.selector);
-                await TryAsync($"fill {selector}", () => page.FillAsync(selector, ScribanUtil.ScribanParse(action.fill.text ?? "", scribanModel)));
+                case nameof(BrowserAction.fill):
+                    // Not what was typed, as it could be a password
+                    var fillSelector = Fill(action.fill.selector);
+                    await TryAsync($"fill {fillSelector}", () => page.FillAsync(fillSelector, ScribanUtil.ScribanParse(action.fill.text ?? "", scribanModel)));
+                    break;
+                case nameof(BrowserAction.select):
+                    await SelectAsync(page, action.select);
+                    break;
+                case nameof(BrowserAction.check):
+                    await TryAsync("check", action.check, selector => page.SetCheckedAsync(selector, true));
+                    break;
+                case nameof(BrowserAction.uncheck):
+                    await TryAsync("uncheck", action.uncheck, selector => page.SetCheckedAsync(selector, false));
+                    break;
+                case nameof(BrowserAction.click):
+                    await TryAsync("click", action.click, page.ClickAsync);
+                    break;
+                case nameof(BrowserAction.press):
+                    var key = Fill(action.press.key);
+                    await TryAsync($"press {key} in", action.press.selector, selector => page.PressAsync(selector, key));
+                    break;
+                case nameof(BrowserAction.hover):
+                    await TryAsync("hover", action.hover, page.HoverAsync);
+                    break;
+                case nameof(BrowserAction.drag):
+                    var to = Fill(action.drag.to);
+                    var from = Fill(action.drag.from);
+                    await TryAsync($"drag {from} to {to}", () => page.DragAsync(from, to));
+                    break;
+                case nameof(BrowserAction.wait_for):
+                    await TryAsync("wait_for", action.wait_for, page.WaitForAsync);
+                    break;
+                case nameof(BrowserAction.read):
+                    await TryAsync("read", action.read.selector, async selector => read[action.read.name] = await page.ReadAsync(selector));
+                    break;
+                case nameof(BrowserAction.read_all):
+                    await TryAsync("read_all", action.read_all.selector, async selector => read[action.read_all.name] = await page.ReadAllAsync(selector));
+                    break;
+                case nameof(BrowserAction.screenshot):
+                    await TryAsync("screenshot", action.screenshot, filename => SaveScreenshotAsync(page, filename));
+                    break;
             }
-            else if (!IsBlank(action.click))
+        }
+
+        private async Task SelectAsync(IBrowserPage page, BrowserSelect select)
+        {
+            var selector = Fill(select.selector);
+            var options = select.options.Select(Fill).ToArray();
+            await TryAsync($"select {string.Join(", ", options)} in {selector}", () =>
             {
-                var selector = Fill(action.click);
-                await TryAsync($"click {selector}", () => page.ClickAsync(selector));
-            }
-            else if (!IsBlank(action.wait_for))
-            {
-                var selector = Fill(action.wait_for);
-                await TryAsync($"wait_for {selector}", () => page.WaitForAsync(selector));
-            }
-            else if (action.read is not null)
-            {
-                var selector = Fill(action.read.selector);
-                await TryAsync($"read {selector}", async () => read[action.read.name] = await page.ReadAsync(selector));
-            }
-            else if (action.read_all is not null)
-            {
-                var selector = Fill(action.read_all.selector);
-                await TryAsync($"read_all {selector}", async () => read[action.read_all.name] = await page.ReadAllAsync(selector));
-            }
-            else
-            {
-                var filename = Fill(action.screenshot);
-                await TryAsync($"screenshot {filename}", () => SaveScreenshotAsync(page, filename));
-            }
+                // Many dropdowns start with a blank choice, so it would choose that without an error
+                if (options.Any(option => option.Length == 0))
+                    throw new InvalidOperationException("One of its options is blank, which can be from a template that found nothing");
+
+                return page.SelectAsync(selector, options);
+            });
+        }
+
+        private Task TryAsync(string description, string template, Func<string, Task> action)
+        {
+            var filledIn = Fill(template);
+            return TryAsync($"{description} {filledIn}", () => action(filledIn));
         }
 
         private async Task TryAsync(string description, Func<Task> action)
