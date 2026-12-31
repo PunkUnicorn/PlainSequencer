@@ -118,6 +118,15 @@ Names starting with an underscore, such as `_note`, are left alone, so you can u
 
 A true or false setting with nothing after it, such as `is_model_array:`, also stops the script. Give it a value, or leave the line out for false.
 
+A step can only be one kind, so one with both `http` and `load` stops the script too, before any of it runs. So does a step with nothing to do, or a `load` of more than one file:
+
+```
+Mistakes in the script:
+  'get people' has http and load. A step can only be one kind, so make each a step of its own
+```
+
+To save a step's result, put the `save` inside its `http`, `run` or other section, not next to it.
+
 ## Doing something for each item of a list
 
 `fan_out_model` on a step chooses a list, and runs the step once for each item in it. Everything after the step also runs once for each item. `{{model}}` is then the item:

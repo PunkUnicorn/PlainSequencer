@@ -11,7 +11,7 @@ namespace PlainSequencer.SequenceItemSupport
     /// </summary>
     public class StepType
     {
-        /// <summary>Every kind of step. If a step has the sections of more than one, the first here is the one that runs</summary>
+        /// <summary>Every kind of step. ScriptChecker makes sure that a step only has the section of one of them</summary>
         public static IReadOnlyList<StepType> All { get; } = new[]
         {
             Make<Http, SequenceItemHttp>(nameof(SequenceItem.http), item => item.http),

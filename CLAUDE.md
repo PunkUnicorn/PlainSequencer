@@ -16,7 +16,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
-- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, `command_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
@@ -52,7 +52,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
 - `PlainSequencer.JitBrowserStep` is the half of the `browser` step that uses Playwright, and is optional because of its size. It builds into PlainSequencer's `jit_browser_step` folder, and `Browser/JitBrowserStep.cs` loads it from there the first time it's needed. `Browser/IBrowser.cs` is all that the two share, so only use types there that are in .NET itself. PlainSequencer must never reference that project or Playwright.
 
-To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, including its breadcrumb, comes from that list. A test checks that nothing is missing from it.
+To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, such as its breadcrumb and the check for steps with more than one kind, comes from that list. A test checks that nothing is missing from it.
 
 ## Easy to trip over
 
@@ -67,7 +67,6 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `unique_no` goes up each time `MakeScribanModel` is called, so an extra call changes the numbers that scripts see.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
-- If a step has more than one of `http`, `run`, `check`, `load`, `transform`, `save`, `python` and `browser`, only the first in that order runs, and the others are ignored without an error.
 - Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those limits off, so a template that loops forever will hang.
 - JSON nested more than 64 levels deep is treated as text, without an error. That is Newtonsoft.Json's protection against a crash, so leave it on.
 - In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
@@ -78,18 +77,14 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Plan and resolve the mutually exclusive clashes, such as when both `load` and `http` exist in the same step
-   - Observation: a step uses only the first it finds of `http`, `run`, `check`, `load`, `transform`, `save`, `python` and `browser`, and ignores the rest without an error. `load` does the same with `csv` and `json`.
-   - Observation: an error is probably best for kinds of step, found when the script loads and before anything runs. `StepType.cs` has the one list to check against. A `python` step's `file` and `code` aren't a clash, as they work together.
-   - Observation: a `browser` step's actions already fail clearly if one has two things to do, in `CheckActions` in `SequenceItemBrowser.cs`.
-2. Rewrite the Pact tests to exclude Pact because Pact was a choice at the time because Matthew needed Pact experience when it was first written, now no longer needed. Simpler solution is more appropriate.
-3. An async mode for steps, so that some can run at the same time (!?)
+1. Rewrite the Pact tests to exclude Pact because Pact was a choice at the time because Matthew needed Pact experience when it was first written, now no longer needed. Simpler solution is more appropriate.
+2. An async mode for steps, so that some can run at the same time (!?)
    - Observation: needs a decision first on what it means. The simplest is running a fan-out's items at the same time, with a setting such as `max_at_once: 5`, where leaving it out means one at a time, as now. It suits how a run is a tree, because each item's steps never join up with another's, and it would save the most time.
    - Observation: starting a step in the background and carrying on is much harder. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
    - Observation: for a fan-out, `CompositeSequenceItemAction` is the only loop to change, and the results should stay in the list's order. But what the items share isn't safe to use at the same time: `LogSequence`, `UniqueNo`, `JitBrowserStep`, `PlaywrightBrowser` and the progress file. `ProcessRunner` also blocks a thread while its program runs.
    - Observation: `unique_no` and the order of the progress, fails and diagram would change from run to run. The diagram and web page could be sorted by item. Items that save to the same filename would clash, as would the `browser` step's choice of name for a fail's picture.
    - Observation: many requests at once can overload or be refused by an API, so it should never be on by default.
-4. Create Markdown or HTML documentation of the steps, with examples
+3. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.
@@ -98,6 +93,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 ## Previous trip-over points, now resolved
 
 - Unknown settings in a script are an error, from `StrictDeserializer.cs`, except names starting with an underscore, which are for notes. Settings built in code, as `Direct` does in tests, aren't checked.
+- A step with more than one kind, such as `http` and `load`, is an error, and so is one with none, or a `load` of more than one file. `ScriptChecker.cs` finds these before anything runs, in the fail hole too. It used to run only the first kind and ignore the rest. Add any new settings that clash there.
 - Stderr output doesn't fail a command step, only a non-zero exit code does. `is_fail_on_stderr` and `is_ignore_exitcode` change that.
 - `model` is what the step was given in all of its templates, and `this_model` is its own result. `new_variables` used to call the result `model`, and so did `{{model}}` as the whole `content_template` of a save inside another step.
 

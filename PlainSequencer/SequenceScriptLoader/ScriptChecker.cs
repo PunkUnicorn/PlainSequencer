@@ -1,0 +1,71 @@
+﻿using PlainSequencer.Script;
+using PlainSequencer.SequenceItemSupport;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace PlainSequencer.SequenceScriptLoader
+{
+    /// <summary>
+    /// Finds settings that can't be used together, and steps with nothing to do, before any of the script runs. Otherwise some of the script would be ignored
+    /// </summary>
+    public static class ScriptChecker
+    {
+        /// <returns>All of the mistakes, or null if there are none</returns>
+        public static string FindProblems(SequenceScript script)
+        {
+            var problems = FindProblems(script.sequence, "")
+                .Concat(FindProblems(script.fail_hole?.sequence, " in the fail hole"))
+                .ToArray();
+
+            return problems.Any()
+                ? $"Mistakes in the script:\n{string.Join("\n", problems.Select(problem => $"  {problem}"))}"
+                : null;
+        }
+
+        private static IEnumerable<string> FindProblems(List<SequenceItem> sequence, string place)
+            => (sequence ?? new()).SelectMany((item, index) => FindProblems(item)
+                .Select(problem => $"{(string.IsNullOrWhiteSpace(item?.name) ? $"Step {index + 1}" : $"'{item.name}'")}{place} {problem}"));
+
+        private static IEnumerable<string> FindProblems(SequenceItem item)
+        {
+            var kinds = StepType.All.Where(type => item is not null && type.GetSettings(item) is not null).ToArray();
+
+            if (kinds.Length == 0)
+                yield return $"has nothing to do. It needs one of {string.Join(", ", StepType.All.Select(type => type.Name))}";
+
+            if (kinds.Length > 1)
+                yield return $"has {JoinWithAnd(kinds.Select(type => type.Name))}. A step can only be one kind, so make each a step of its own{SaveHint(item, kinds)}";
+
+            var loads = FindLoads(item?.load).ToArray();
+            if (loads.Length > 1)
+                yield return $"has a load with {JoinWithAnd(loads)}. A load can only be of one file, so make each a step of its own";
+        }
+
+        /// <summary>A save beside the step's kind, instead of inside it, is an easy mistake to make</summary>
+        private static string SaveHint(SequenceItem item, StepType[] kinds)
+        {
+            var others = kinds.Where(type => type.GetSettings(item) is not Save).ToArray();
+
+            return others.Length == 1 && others[0].GetSettings(item) is IStepSettingsWithSaves
+                ? $". To save the result of the {others[0].Name}, put the save inside it"
+                : "";
+        }
+
+        /// <summary>In these, blank is the same as leaving it out</summary>
+        private static IEnumerable<string> FindLoads(Load load) => new[]
+            {
+                (Name: nameof(Load.csv), Filename: load?.csv),
+                (Name: nameof(Load.json), Filename: load?.json),
+                (Name: nameof(Load.text), Filename: load?.text),
+                (Name: nameof(Load.binary), Filename: load?.binary)
+            }
+            .Where(file => !string.IsNullOrWhiteSpace(file.Filename))
+            .Select(file => file.Name);
+
+        private static string JoinWithAnd(IEnumerable<string> names)
+        {
+            var all = names.ToArray();
+            return $"{string.Join(", ", all[..^1])} and {all[^1]}";
+        }
+    }
+}

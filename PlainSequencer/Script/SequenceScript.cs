@@ -172,9 +172,7 @@ end{{end}}";
 		public bool is_continue_on_failure { get; set; }
 
 
-		/* Mutually exclusive group start */
-		/* 𝘐𝘧 𝘮𝘰𝘳𝘦 𝘵𝘩𝘢𝘯 𝘰𝘯𝘦 𝘰𝘧 𝘵𝘩𝘦𝘴𝘦 𝘰𝘣𝘫𝘦𝘤𝘵𝘴 𝘪𝘴 𝘱𝘰𝘱𝘶𝘭𝘢𝘵𝘦𝘥 𝘵𝘩𝘦𝘯 𝘵𝘩𝘦 𝘰𝘳𝘥𝘦𝘳 𝘰𝘧 𝘱𝘳𝘦𝘤𝘦𝘥𝘦𝘯𝘤𝘦 𝘪𝘴 𝘧𝘪𝘳𝘴𝘵 𝘧𝘳𝘰𝘮 𝘵𝘰𝘱 𝘵𝘰 𝘣𝘰𝘵𝘵𝘰𝘮 𝘰𝘧 𝘵𝘩𝘦 𝘰𝘳𝘥𝘦𝘳 𝘥𝘦𝘧𝘪𝘯𝘦𝘥 𝘩𝘦𝘳𝘦 */
-		/* That order is set in StepType.cs, so keep these the same */
+		/* A step has exactly one of these. ScriptChecker.cs makes sure of it, and StepType.cs has the list of them */
 		public Http http { get; set; }
 		public Run run { get; set; }
 		public Check check { get; set; }
@@ -184,7 +182,7 @@ end{{end}}";
 		public Python python { get; set; }
 		public Browser browser { get; set; }
 		//public Fork fork { get; set; }
-		/* Mutually exclusive group end */
+		/* End of the kinds of step */
 
 
 		/// <summary>
@@ -466,8 +464,7 @@ end{{end}}";
 		/// </summary>
 		public string variable_name;
 
-        /* Mutually exclusive block */
-        /* 𝘐𝘧 𝘮𝘰𝘳𝘦 𝘵𝘩𝘢𝘯 𝘰𝘯𝘦 𝘰𝘧 𝘵𝘩𝘦𝘴𝘦 𝘰𝘣𝘫𝘦𝘤𝘵𝘴 𝘪𝘴 𝘱𝘰𝘱𝘶𝘭𝘢𝘵𝘦𝘥 𝘵𝘩𝘦𝘯 𝘵𝘩𝘦 𝘰𝘳𝘥𝘦𝘳 𝘰𝘧 𝘱𝘳𝘦𝘤𝘦𝘥𝘦𝘯𝘤𝘦 𝘪𝘴 𝘧𝘪𝘳𝘴𝘵 𝘧𝘳𝘰𝘮 𝘵𝘰𝘱 𝘵𝘰 𝘣𝘰𝘵𝘵𝘰𝘮 𝘰𝘧 𝘵𝘩𝘦 𝘰𝘳𝘥𝘦𝘳 𝘥𝘦𝘧𝘪𝘯𝘦𝘥 𝘩𝘦𝘳𝘦 */
+        /* A load has one of these. More than one is an error, from ScriptChecker.cs */
         /// <summary>
         /// Csv filename to load
         /// </summary>
@@ -484,7 +481,7 @@ end{{end}}";
 		/// File to load as bytes
 		/// </summary>
 		public string binary { get; set; }
-		/* End of mutually exclusive block */
+		/* End of the kinds of file */
 
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.load.csv}}{{sequence_item.load.json}}{{sequence_item.load.text}}{{sequence_item.load.binary}}";
 		public Save save { get; set; }

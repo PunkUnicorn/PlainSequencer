@@ -69,7 +69,7 @@ namespace PlainSequencer
                 return false;
 
             // Rather than getting halfway through the script first
-            if (jitBrowserStep.FindProblem(script) is string problem)
+            if ((ScriptChecker.FindProblems(script) ?? jitBrowserStep.FindProblem(script)) is string problem)
             {
                 outputter.ErrorLine(problem);
                 return false;
