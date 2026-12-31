@@ -87,6 +87,24 @@ The run ID is the script's `run_id`. Without one, each run gets a new one of 8 r
 The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a group below, and each step's notes are in a group too. They all start collapsed, so click one to open it. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the script has its own `stderr_template`.
 
 
+## The run as a web page
+
+Use `--html-file` to also write the run as a web page, whether or not it succeeds:
+
+```
+PlainSequencer --yaml script.yml --html-file run.html
+```
+
+It draws the run as a railway line. Each step is a stop, which opens to show what it was given, what it did and its result. A fan out splits into a line for each item, and the result is at the end. It also has things that the diagram doesn't, such as how long each step took, and why each try failed before a retry. It's a single file that needs nothing else, and the other output stays the same.
+
+**Check it before you share it.** The page has all of the run's data. It hides the values of any `--args` with names ending in `key`, `token`, `secret`, `password`, `pwd`, `auth` or `credentials`, and you can name others with `--html-hide`:
+
+```
+PlainSequencer --yaml script.yml --args api_key=abc123 user=paul --html-file run.html --html-hide user
+```
+
+It can't hide secrets that are written in the script itself, or that come from a reply, such as a token from logging in.
+
 ## Mistakes in scripts
 
 A setting that PlainSequencer doesn't know, such as a typo, stops the script before any of it runs. The error lists all of them, and where they are:

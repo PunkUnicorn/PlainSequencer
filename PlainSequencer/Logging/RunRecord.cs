@@ -1,0 +1,71 @@
+﻿using System;
+using System.Collections.Generic;
+
+namespace PlainSequencer.Logging
+{
+    /// <summary>
+    /// What happened in a run. It is only facts, and how they look is up to what reads it, such as <see cref="SequenceDiagramWriter"/> and <see cref="HtmlWriter"/>
+    /// </summary>
+    public class RunRecord
+    {
+        public string Name { get; set; }
+        public string RunId { get; set; }
+        public DateTime Started { get; set; }
+        public DateTime Finished { get; set; }
+        public bool IsSuccess { get; set; }
+
+        /// <summary>What stopped the whole run, rather than failing a step, or null</summary>
+        public string Error { get; set; }
+
+        /// <summary>In the order they started. Those in the fail hole are here too</summary>
+        public List<StepRecord> Steps { get; } = new List<StepRecord>();
+
+        /// <summary>Null if there wasn't one, which includes a fail without is_output_after_failure</summary>
+        public ResultRecord Result { get; set; }
+    }
+
+    public class ResultRecord
+    {
+        public DataSnapshot Data { get; init; }
+        public StepRecord From { get; init; }
+        public bool IsSuccess { get; init; }
+    }
+
+    public class StepRecord
+    {
+        public string Name { get; init; }
+
+        /// <summary>Its section in the script, such as http</summary>
+        public string Kind { get; init; }
+
+        /// <summary>The step before it, or null</summary>
+        public StepRecord Parent { get; init; }
+
+        /// <summary>Which item of a fan out it is, starting at 1, or 0 if it isn't in one</summary>
+        public int PeerIndex { get; init; }
+        public int PeerCount { get; init; }
+        public bool IsInFailHole { get; init; }
+
+        public DateTime Started { get; init; }
+
+        /// <summary>Null until it finishes</summary>
+        public DateTime? Finished { get; set; }
+
+        public DataSnapshot Model { get; init; }
+
+        /// <summary>Its result, even if it then failed. Null unless something is going to use it, to save the memory</summary>
+        public DataSnapshot Result { get; set; }
+        public Dictionary<string, DataSnapshot> NewVariables { get; } = new Dictionary<string, DataSnapshot>();
+
+        public List<NoteRecord> Notes { get; } = new List<NoteRecord>();
+        public List<AttemptRecord> Attempts { get; } = new List<AttemptRecord>();
+
+        public bool IsFail { get; set; }
+        public string FailMessage { get; set; }
+    }
+
+    public record NoteRecord(SequenceProgressLogLevel Level, string Text);
+
+    /// <param name="FailMessage">Null if it succeeded</param>
+    public record AttemptRecord(DateTime Started, DateTime Finished, string FailMessage);
+}

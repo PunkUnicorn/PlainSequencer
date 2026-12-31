@@ -14,29 +14,32 @@ namespace PlainSequencer.SequenceItemSupport
         /// <summary>Every kind of step. If a step has the sections of more than one, the first here is the one that runs</summary>
         public static IReadOnlyList<StepType> All { get; } = new[]
         {
-            Make<Http, SequenceItemHttp>(item => item.http),
-            Make<Run, SequenceItemRun>(item => item.run),
-            Make<Check, SequenceItemCheck>(item => item.check),
-            Make<Load, SequenceItemLoad>(item => item.load),
-            Make<Transform, SequenceItemTransform>(item => item.transform),
-            Make<Save, SequenceItemSave>(item => item.save)
+            Make<Http, SequenceItemHttp>(nameof(SequenceItem.http), item => item.http),
+            Make<Run, SequenceItemRun>(nameof(SequenceItem.run), item => item.run),
+            Make<Check, SequenceItemCheck>(nameof(SequenceItem.check), item => item.check),
+            Make<Load, SequenceItemLoad>(nameof(SequenceItem.load), item => item.load),
+            Make<Transform, SequenceItemTransform>(nameof(SequenceItem.transform), item => item.transform),
+            Make<Save, SequenceItemSave>(nameof(SequenceItem.save), item => item.save)
         };
 
         private readonly Func<SequenceItem, IStepSettings> getSettings;
 
-        private StepType(Type settingsClass, Type stepClass, string defaultBreadcrumb, Func<SequenceItem, IStepSettings> getSettings)
+        private StepType(string name, Type settingsClass, Type stepClass, string defaultBreadcrumb, Func<SequenceItem, IStepSettings> getSettings)
         {
+            Name = name;
             SettingsClass = settingsClass;
             StepClass = stepClass;
             DefaultBreadcrumb = defaultBreadcrumb;
             this.getSettings = getSettings;
         }
 
-        private static StepType Make<TSettings, TStep>(Func<SequenceItem, TSettings> getSettings)
+        private static StepType Make<TSettings, TStep>(string name, Func<SequenceItem, TSettings> getSettings)
             where TSettings : class, IStepSettings, new()
             where TStep : SequenceItemAbstract
-            => new StepType(typeof(TSettings), typeof(TStep), new TSettings().breadcrumb, getSettings);
+            => new StepType(name, typeof(TSettings), typeof(TStep), new TSettings().breadcrumb, getSettings);
 
+        /// <summary>What its section is called in the script</summary>
+        public string Name { get; }
         public Type SettingsClass { get; }
         public Type StepClass { get; }
         public string DefaultBreadcrumb { get; }

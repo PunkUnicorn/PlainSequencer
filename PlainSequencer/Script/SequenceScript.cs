@@ -65,6 +65,8 @@ end{{end}}";
 				.ProgressFile
 				.IsErrorsToStdOut
 				.IsNoExpandable
+				.HtmlFile
+				.HtmlHide
             args = the command line's --args, by name, such as args.output
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.sequence_item_run.FailMessage

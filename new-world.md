@@ -7,7 +7,7 @@ Where PlainSequencer could go next, from a review in December 2026. The steps ar
 | 1. Move to .NET 10 | Done |
 | 2. Stop losing non-English text | Done |
 | 3. Refactor the steps | Done |
-| 4. HTML output, next to the diagram | To do |
+| 4. HTML output, next to the diagram | Done |
 | 5. `python` step | To do |
 | 6. `browser` step | To do |
 
@@ -36,18 +36,18 @@ The fail hole is still passed from step to step, which the plan was to stop. Ste
 
 ## 4. HTML output, next to the diagram
 
-`LogSequence` turns everything into diagram text as it records it, and failed attempts that get retried aren't recorded at all. So first split it:
+`LogSequence` used to turn everything into diagram text as it recorded it. Now it is split:
 
-1. A record of the run that is only facts: each step, its parent, times, attempts, data, notes and failure.
-2. Writers that read it: one for the sequence diagram, one for HTML, and room for more.
+1. `RunRecord` is only facts: each step, its parent, times, tries, data, notes and failure.
+2. `SequenceDiagramWriter` and `HtmlWriter` read it, and there is room for more.
 
-The HTML would be a single file that needs nothing else, from an option such as `--html-file run.html`. It would show a tree of steps that opens and closes, with fan-outs, timings, retries and data. Stdout stays as it is.
+`--html-file run.html` writes the page. It is one file that needs nothing else, and stdout stays as it is.
 
-To decide:
+What was decided:
 
-- How to hide secrets. The file would have any API key that is in a url, and is easier to pass around than console output. Hiding the values of `--args` is a start.
-- Whether the fail hole's `stderr_template` should be able to use it. It draws its own diagram, with `SequenceDiagramNotation`.
-- What to do with very large data.
+- **Secrets:** the values of `--args` with names like `api_key` are hidden, and `--html-hide` names others. It can't hide what is written in the script, or comes from a reply.
+- **Very large data:** each piece is cut at 200,000 characters, with a note to say so.
+- **The fail hole:** its steps are on the page, below the main line. Its `stderr_template` still only has the diagram.
 
 ## 5. `python` step
 

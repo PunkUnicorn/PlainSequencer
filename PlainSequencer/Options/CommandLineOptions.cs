@@ -42,6 +42,14 @@ namespace PlainSequencer.Options
                 return null;
             }
 
+            var unknownNames = options?.HtmlHide?.Except(SequenceItemStatic.GetArgs(options)?.Keys ?? Enumerable.Empty<string>()).ToArray();
+            if (unknownNames?.Length > 0)
+            {
+                // Otherwise a typo would leave a secret in the file
+                Console.Error.WriteLine($"--html-hide has names that aren't in --args: {string.Join(", ", unknownNames)}");
+                return null;
+            }
+
             return options;
         }
 
@@ -77,6 +85,12 @@ namespace PlainSequencer.Options
 
         [Option('n', "no-expandable", Required = false, HelpText = "Leave SequenceDiagram.org's expandable groups out of the sequence diagrams, for other tools that can't read them")]
         public bool IsNoExpandable { get; set; }
+
+        [Option("html-file", Required = false, HelpText = "Also write the run to this file as a web page, whether or not it succeeds. Replaces the file if it exists")]
+        public string HtmlFile { get; set; }
+
+        [Option("html-hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
+        public IEnumerable<string> HtmlHide { get; set; }
 
         public static IEnumerable<string> GetCommands()
         {

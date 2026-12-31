@@ -17,6 +17,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_HtmlFile.cs` covers the web page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_FanOut.cs` covers `fan_out_model`, `is_model_array`, and having nothing to fan out.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
@@ -43,7 +44,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
 - `SequenceItemAbstract` does the retries, failing, new variables and progress. A step's class only has `AttemptAsync`, and `Prepare` for anything that every retry shares. Throw to fail an attempt. To fail the last one but still save, as `http` and `check` do, check `IsRetryLeft` then call `Fail`.
 - `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `fan_out_model` and `is_model_array`. `FindFanOutModels` in `SequenceItemAbstract` chooses the list. It isn't a step, so it isn't in the tree. Everything after the fan-out runs once per item, and never joins up again.
-- `Logging/LogSequence.cs` records the run and draws the diagram. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
+- `Logging/LogSequence.cs` records the run in a `RunRecord`, which is only facts. `SequenceDiagramWriter.cs` and `HtmlWriter.cs` each draw it, so put how something looks in those, and add another writer for another kind of output. The page's styles are in `HtmlPage.html`. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
 
@@ -67,7 +68,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 ## Proposals
 
-`new-world.md` has the bigger plans: HTML output, and `python` and `browser` steps. Keep its table of what is done up to date. The smaller ones are below.
+`new-world.md` has the bigger plans: `python` and `browser` steps. Keep its table of what is done up to date. The smaller ones are below.
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
@@ -88,5 +89,6 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 - Stdout has progress, the diagram, then the result. Stderr only has errors. `--quiet` and `--progress-file` must leave only the result on stdout, ready for piping. Progress is only breadcrumbs unless `--verbose` is set, so use `VerboseLine` for details, not `ProgressLine`. Write through `IConsoleOutputter`, not `Console`.
 - Text going to or from commands, files and redirected output is UTF-8, without a byte order mark. Dotnet's defaults for these use the console's old code page on Windows, so set the encoding. Tests that start a program need to set it too.
 - Script settings are `snake_case`, and a missing one should mean the default. A blank true/false setting is a loading error, so make those `bool`, not `bool?`. Any other blank setting should mean the default.
+- Everything in the web page must go through `Hide`, then `Encode`. Hide before cutting text short, or part of a secret can be left.
 - Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the script.
 - Update `README.md` when options or script settings change.

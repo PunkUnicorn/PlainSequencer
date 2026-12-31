@@ -17,6 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Logging\HtmlPage.html" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="test1.yml">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

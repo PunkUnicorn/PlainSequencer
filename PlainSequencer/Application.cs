@@ -61,6 +61,35 @@ namespace PlainSequencer
             if (script == null)
                 return false;
 
+            if (string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile))
+                return await RunScriptAsync(startModel);
+
+            // Do this first, so that a filename it can't write to is found before the script does anything
+            var htmlFile = Path.GetFullPath(commandLineOptions.HtmlFile);
+            File.WriteAllText(htmlFile, "");
+
+            var record = logSequence.Record;
+            try
+            {
+                return record.IsSuccess = await RunScriptAsync(startModel);
+            }
+            catch (Exception e)
+            {
+                record.Error = e.GetBaseException().Message;
+                throw;
+            }
+            finally
+            {
+                record.Finished = DateTime.Now;
+                File.WriteAllText(htmlFile, HtmlWriter.Write(record, new SecretHider(commandLineOptions)));
+            }
+        }
+
+        private async Task<bool> RunScriptAsync(object startModel)
+        {
+            logSequence.Record.Name = script.name;
+            logSequence.Record.Started = DateTime.Now;
+
             if (commandLineOptions.IsStdInModel)
                 startModel = ReadStdInModel();
 
@@ -73,6 +102,7 @@ namespace PlainSequencer
 
             Script = this.script;
             RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString("N").Substring(0, 8) : script.run_id;
+            logSequence.Record.RunId = RunId;
             var workingDirectory = Scriban.ScribanUtil.ScribanParse(script.working_directory ?? "", new Dictionary<string, object>
             {
                 ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",

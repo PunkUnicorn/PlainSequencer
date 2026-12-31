@@ -20,5 +20,7 @@ namespace PlainSequencer.Options
         string ProgressFile { get; }
         bool IsErrorsToStdOut { get; }
         bool IsNoExpandable { get; }
+        string HtmlFile { get; }
+        IEnumerable<string> HtmlHide { get; }
     }
 }

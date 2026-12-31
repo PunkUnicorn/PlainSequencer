@@ -338,7 +338,17 @@ namespace PlainSequencer.SequenceItemActions
                 await retryPolicy.ExecuteAsync(async () =>
                 {
                     ++ActionExecuteCount;
-                    await AttemptAsync(cancelToken);
+                    var attemptStarted = DateTime.Now;
+                    try
+                    {
+                        await AttemptAsync(cancelToken);
+                        logProgress.FinishedAttempt(this, attemptStarted, FailMessage);
+                    }
+                    catch (Exception e)
+                    {
+                        logProgress.FinishedAttempt(this, attemptStarted, e.Message);
+                        throw;
+                    }
                 });
 
                 AddNewVariables();
