@@ -30,6 +30,18 @@ The same but with error console output turned off. It will still exit with an er
 
 HTTP responses can be saved to file for later post-mortum.
 
+## Building it
+
+It needs the .NET 10 SDK or newer. From the project's folder:
+
+```
+dotnet build PlainSequencer.sln
+```
+
+The program is then in `PlainSequencer/bin/Debug/net10.0`. Building the solution includes the optional part for `browser` steps. To leave that out, build only `PlainSequencer`.
+
+Some kinds of step need something else installed: `python` steps need [Python](#python), and `browser` steps need [Edge or Chrome](#web-browser).
+
 ## Running a script
 
 Give it a YAML or JSON file, or use `--stdin` to read the script itself from stdin, in either format:
@@ -40,6 +52,27 @@ PlainSequencer --json script.json
 make-a-script | PlainSequencer --stdin
 ```
 
+A script is a list of steps, where each gets the last one's result as its `{{model}}`:
+
+```yaml
+name: hello
+sequence:
+  - name: make a list
+    transform:
+      new_model_template: '[ "Ann", "Bob" ]'
+  - name: greet
+    is_model_array: true
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'Hello {{model}}'
+```
+
+Give a script values with `--args`, and use them as `{{args.name}}`. This is the way to pass passwords and keys too, rather than writing them in the script:
+
+```
+PlainSequencer --yaml script.yml --args city=Rome api_key=abc123
+```
+
 Use `--stdin-model` to give the first step its `{{model}}` from another program instead. JSON is loaded as data, and anything else is text:
 
 ```
@@ -47,6 +80,67 @@ get-customers | PlainSequencer --yaml script.yml --stdin-model
 ```
 
 If that's a list, the first step can use `is_model_array: true` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the script.
+
+For example, if `people.json` has `[ { "name": "Ann" }, { "name": "Bob" } ]`, this greets both of them:
+
+```yaml
+sequence:
+  - name: greet
+    is_model_array: true
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'Hello {{model.name}}'
+```
+
+```
+cat people.json | PlainSequencer --yaml greet.yml --stdin-model --quiet
+```
+
+If the list is inside something else, such as `{ "people": [...] }`, use `fan_out_model: '{{model.people}}'` instead of `is_model_array`.
+
+### Exit codes
+
+| Code | Means |
+|---|---|
+| 0 | Every step succeeded |
+| 1 | A step failed, or the script couldn't be loaded or has a [mistake](#mistakes-in-scripts), so none of it ran |
+| 2 | An option is wrong, or something went wrong outside of the steps, such as in the script's own `stderr_template` |
+
+## Kinds of step
+
+Each step has a `name`, and one of these:
+
+| Kind | What it does | Its result |
+|---|---|---|
+| `http` | Makes an http request | The reply |
+| `run` | Runs a program, which gets the model through stdin | What the program writes to stdout |
+| `python` | Runs some [Python](#python) | What the Python sets `result` to |
+| `browser` | Does things on a [web page](#web-browser) | What it read from the page, by name |
+| `load` | Loads one `csv`, `json`, `text` or `binary` file into a variable, named after which of those it is or its `variable_name` | What it was given |
+| `check` | Fails unless its `pass_template` is `true` | What it was given |
+| `transform` | Makes something new from a template | What it made |
+| `save` | Saves a file | What it was given |
+
+If a result is JSON, it becomes data, so later templates can use parts of it, such as `{{model.price}}`.
+
+## What templates can use
+
+Most settings are [Scriban](https://github.com/scriban/scriban) templates. These are the most useful things in them:
+
+| Name | What it is |
+|---|---|
+| `model` | What the step was given, which is the previous step's result |
+| `this_model` | The step's own result. Only in its `new_variables` and saves, as there isn't one before that |
+| `args` | The command line's `--args`, such as `{{args.city}}` |
+| Any variable | From the `new_variables` and loads of earlier steps, such as `{{csv}}` or `{{place.latitude}}` |
+| `read` | What earlier actions in the same `browser` step read. Only in its actions |
+| `response` | The http response, such as `{{response.StatusCode}}`. Only in the saves of an `http` step |
+| `run_id` | The script's `run_id`, or 8 random letters and numbers |
+| `peer_index` | Which item of a fan out this is, starting at 1. It is 0 without one |
+| `unique_no` | A number that goes up, for names that mustn't clash |
+| `start_directory`, `working_directory`, `command_directory` | See [Settings for longer sequences](#settings-for-longer-sequences) |
+
+The full list is in the comments of `PlainSequencer/Script/SequenceScript.cs`.
 
 ## Console output
 
@@ -105,6 +199,8 @@ PlainSequencer --yaml script.yml --args api_key=abc123 user=paul --html-file run
 
 It can't hide secrets that are written in the script itself, or that come from a reply, such as a token from logging in. Nor can it hide anything in a screenshot.
 
+The page is most use when something fails, as you can open the step that failed and see everything it had. In a scheduled run or a build, keep the page along with the exit code, and nobody needs to run it again to see why.
+
 ## Mistakes in scripts
 
 A setting that PlainSequencer doesn't know, such as a typo, stops the script before any of it runs. The error lists all of them, and where they are:
@@ -127,6 +223,28 @@ Mistakes in the script:
 
 To save a step's result, put the `save` inside its `http`, `run` or other section, not next to it.
 
+```yaml
+  # Wrong, as the step is both an http and a save
+  - name: get people
+    http:
+      method: get
+      url: https://example.com/people
+    save:
+      filename: people.json
+```
+
+```yaml
+  # Right
+  - name: get people
+    http:
+      method: get
+      url: https://example.com/people
+      save:
+        filename: people.json
+```
+
+All the mistakes are listed at once, including those in the `fail_hole`. Things that are meant to work together, such as `save` with `saves`, or a `python` step's `file` with `code`, aren't mistakes. Nor is a section with nothing in it.
+
 ## Doing something for each item of a list
 
 `fan_out_model` on a step chooses a list, and runs the step once for each item in it. Everything after the step also runs once for each item. `{{model}}` is then the item:
@@ -147,6 +265,24 @@ It can be part of the model, such as `'{{model.results}}'`. On the first step, w
 If the model is already the list, `is_model_array: true` does the same as `fan_out_model: '{{model}}'`.
 
 An empty list means there is nothing to do, so the step and everything after it is skipped. If there is no list at all, the step fails, as it does for a mistake in the template. A `load` doesn't change the model, so to fan out what it loaded, use `fan_out_model` with its variable, as above.
+
+Nothing joins up again after a fan out. To work on a whole list and then on each of its items, do the whole list first. For example, this keeps only the adults, then does the rest for each of them:
+
+```yaml
+sequence:
+  - name: load people
+    load:
+      csv: people.csv
+  - name: keep the adults
+    python:
+      code: |
+        result = [person for person in variables["csv"] if int(person["age"]) > 17]
+  - name: write letter
+    is_model_array: true
+    save:
+      filename: 'letter to {{model.name}}.txt'
+      content_template: 'Dear {{model.name}}, you are number {{peer_index}}.'
+```
 
 ## Settings for longer sequences
 
@@ -224,6 +360,29 @@ To run commands in the same folder as the saves, use `command_directory: '{{work
 
 Templates can use all three, and they are always full paths, except that `{{working_directory}}` is blank if the script doesn't have one.
 
+| Setting | Used by | If left out |
+|---|---|---|
+| `working_directory` | Saves, loads, screenshots and pictures of failed pages | Where you started PlainSequencer |
+| `command_directory` | The programs of `run` steps, and the code and files of `python` steps | Where you started PlainSequencer |
+
+This uses all three. It loads a file from where you started, saves in a new folder each run, and has its Python files in a folder called `tools`:
+
+```yaml
+working_directory: 'runoutput/{{run_id}}'
+command_directory: tools
+sequence:
+  - name: load people
+    load:
+      csv: '{{start_directory}}/people.csv'
+  - name: score people
+    python:
+      file: scoring.py
+      code: |
+        result = [{"name": person["name"], "score": score(person)} for person in variables["csv"]]
+      save:
+        filename: scores.json
+```
+
 ## Python
 
 A `python` step runs some Python. It needs Python 3.7 or later installed, and can use any packages that it has:
@@ -261,6 +420,39 @@ If both set `result`, the code's is used. With `code` as well, an `if __name__ =
 - `file` is a template, and is relative to the script's `command_directory`. `code` isn't a template, because Python uses braces itself.
 - Python is started as `python` on Windows and `python3` elsewhere. To use another, such as one in a virtual environment, set `python_exec` at the top of the script, or `exec` in the step.
 - Every step starts Python again, for each item of a fan out. For a long list, it's much quicker to loop inside one step.
+- A `python` step can have a `save`, `new_variables`, `max_retries` and everything else that other steps can.
+
+This uses everything the code has: the `model`, a number from `--args`, and what an earlier step loaded:
+
+```yaml
+sequence:
+  - name: load people
+    load:
+      csv: people.csv
+  - name: get prices
+    transform:
+      new_model_template: '{ "adult": 12, "child": 5 }'
+  - name: add up the tickets
+    python:
+      code: |
+        adult_age = int(args["adult_age"])
+        ages = [int(person["age"]) for person in variables["csv"]]
+        adults = sum(1 for age in ages if age >= adult_age)
+        result = {"adults": adults, "total": adults * model["adult"] + (len(ages) - adults) * model["child"]}
+    new_variables:
+      - key: total
+        value: '{{this_model.total}}'
+  - name: check the total
+    check:
+      pass_template: '{{total < 100}}'
+      fail_info_template: 'It costs {{total}}, which is too much'
+```
+
+```
+PlainSequencer --yaml tickets.yml --args adult_age=18
+```
+
+A `python` step or a `run` step can both run Python. Use `python` for code that is part of the script, or functions in a file. Use `run` for a program that already reads stdin and writes stdout.
 
 ## Web browser
 
@@ -328,6 +520,71 @@ For anything that a selector can't do, read the whole list and use a template. L
 
 If the template finds nothing, the option is blank, which fails the step.
 
+A dropdown that fills in after another one is chosen works the same way, as each action waits for what it needs:
+
+```yaml
+sequence:
+  - name: choose a shop
+    browser:
+      url: https://shop.example/
+      actions:
+        - select: { selector: '#country', options: [ Italy ] }
+        - read: { selector: '#city option:enabled:not([value=""]) >> nth=0', name: city }
+        - select: { selector: '#city', options: [ '{{read.city}}' ] }
+```
+
+`options` is always a list, because some dropdowns allow more than one. Choosing two in a dropdown that only allows one fails the step.
+
+`{{read.name}}` isn't only for dropdowns. This looks up an order number that is somewhere else on the same page:
+
+```yaml
+sequence:
+  - name: look up the last order
+    browser:
+      url: https://shop.example/
+      actions:
+        - read: { selector: '.order-number >> nth=0', name: order }
+        - fill: { selector: '#search', text: '{{read.order}}' }
+        - press: { selector: '#search', key: Enter }
+        - read: { selector: '#status', name: status }
+```
+
+These selectors are often useful:
+
+| To find | Selector |
+|---|---|
+| Something by its `id` | `'#basket'` |
+| Something by the words on it | `'text=Sign in'` |
+| A button by the words on it | `'button:has-text("Buy")'` |
+| The button in the row for green tea | `'tr:has-text("Green tea") button'` |
+| The first or third match | `'.price >> nth=0'` or `'.price >> nth=2'` |
+| Every option of a dropdown that can be chosen | `'#size option:enabled'` |
+| A field by its label | `'label:has-text("Email") >> input'`, if the label has the field inside it |
+
+Quote selectors, because `#` starts a comment in YAML.
+
+What a step reads is its result, so other kinds of step can use it. This reads a list from a page, then does the rest for each item in it:
+
+```yaml
+sequence:
+  - name: read the products
+    browser:
+      url: https://shop.example/
+      actions:
+        - read: { selector: h1, name: shop }
+        - read_all: { selector: '.item b', name: products }
+      save:
+        filename: products.json
+    new_variables:
+      - key: shop
+        value: '{{this_model.shop}}'
+  - name: describe
+    fan_out_model: '{{model.products}}'
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{shop}} sells {{model}}'
+```
+
 Every step, retry and item of a fan out starts with a new page, which isn't signed in. To stay signed in, save the session by name, then use it in later steps:
 
 ```yaml
@@ -392,6 +649,22 @@ fail_hole:
         filename: 'failed {{model.sequence_item_node.Name}}.txt'
         content_template: '{{model.sequence_item_run.FailMessage}}'
 ```
+
+A `browser` step can fail because a page was slow, so it can be worth a retry, with less of a wait for each try:
+
+```yaml
+sequence:
+  - name: is the shop open
+    max_retries: 2
+    browser:
+      url: https://shop.example/
+      max_wait_seconds: 10
+      actions:
+        - wait_for: 'text=Open now'
+        - read: { selector: h1, name: shop }
+```
+
+Only the last try counts as a fail, and it has the picture of the page. With `--html-file`, the page also shows why each earlier try failed.
 
 ## Sequences to try
 
