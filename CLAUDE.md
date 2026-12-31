@@ -6,7 +6,7 @@ A boutique sequencer for testers, more a piece of art than a practical tool. It 
 
 ## Build and test
 
-The projects target .NET 5, which is out of support. With a newer SDK, set `DOTNET_ROLL_FORWARD=LatestMajor` to run them.
+The projects target .NET 10, so they need its SDK or a newer one.
 
 ```
 dotnet build PlainSequencer.sln
@@ -63,6 +63,8 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 
 ## Proposals
 
+`new-world.md` has the bigger plans: a refactor of the steps, HTML output, and `python` and `browser` steps. Keep its table of what is done up to date. The smaller ones are below.
+
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
 1. The script's `working_directory` could be split into two: `temp_directory` for saves and loads, and `command_directory` for commands
@@ -80,6 +82,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 ## Conventions
 
 - Stdout has progress, the diagram, then the result. Stderr only has errors. `--quiet` and `--progress-file` must leave only the result on stdout, ready for piping. Progress is only breadcrumbs unless `--verbose` is set, so use `VerboseLine` for details, not `ProgressLine`. Write through `IConsoleOutputter`, not `Console`.
+- Text going to or from commands, files and redirected output is UTF-8, without a byte order mark. Dotnet's defaults for these use the console's old code page on Windows, so set the encoding. Tests that start a program need to set it too.
 - Script settings are `snake_case`, and a missing one should mean the default. A blank true/false setting is a loading error, so make those `bool`, not `bool?`. Any other blank setting should mean the default.
 - Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the script.
 - Update `README.md` when options or script settings change.

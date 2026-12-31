@@ -9,6 +9,7 @@ using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.IO;
+using System.Text;
 
 namespace PlainSequencer
 {
@@ -21,8 +22,27 @@ namespace PlainSequencer
             TestMalfunction = 2,
         }
 
+        /// <summary>
+        /// Keeps text that isn't in the console's own code page, which on Windows is usually an old one with few alphabets
+        /// </summary>
+        private static void KeepAllText()
+        {
+            // Dotnet writes this straight to a Windows console, without changing its code page for whatever runs in it next
+            if (OperatingSystem.IsWindows() && !(Console.IsOutputRedirected && Console.IsErrorRedirected))
+                Console.OutputEncoding = Encoding.Unicode;
+
+            // Files and other programs get utf-8, without a byte order mark
+            if (Console.IsOutputRedirected)
+                Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
+
+            if (Console.IsErrorRedirected)
+                Console.SetError(new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true });
+        }
+
         static int Main(string[] args)
         {
+            KeepAllText();
+
             using (var container = ContainerConfig.ConfigureSequenceSession(args))
             using (var scope = container?.BeginLifetimeScope())
             {
@@ -37,7 +57,7 @@ namespace PlainSequencer
                 // Only read stdin when asked to. Whatever started this may have left it open, and then it never ends.
                 // Unlike Console.In, a StreamReader copes with a byte order mark at the start
                 if (options.IsStdIn && Console.IsInputRedirected)
-                    Console.SetIn(new StreamReader(Console.OpenStandardInput(), Console.InputEncoding));
+                    Console.SetIn(new StreamReader(Console.OpenStandardInput(), Encoding.UTF8));
 
                 ILogSequence log = null;
 

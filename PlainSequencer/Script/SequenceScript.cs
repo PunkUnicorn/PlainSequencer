@@ -227,7 +227,7 @@ end{{end}}";
 	{
 		/// <summary>
 		/// The program to run. It is looked for in the script's working_directory first, then as usual, such as on the path.
-		/// It gets the model as json through stdin, and what it writes to stdout is the result
+		/// It gets the model as json through stdin, and what it writes to stdout is the result. Both are utf-8
 		/// </summary>
 		public string exec { get; set; }
 		public string args { get; set; }

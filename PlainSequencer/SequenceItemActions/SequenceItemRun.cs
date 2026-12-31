@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using static PlainSequencer.SequenceItemActions.SequenceItemStatic;
@@ -91,6 +92,11 @@ namespace PlainSequencer.SequenceItemActions
 			processStartInfo.RedirectStandardOutput = true;
 			processStartInfo.RedirectStandardInput = true;
 			processStartInfo.RedirectStandardError = true;
+
+			// Otherwise these use the console's code page, which on Windows loses most alphabets
+			processStartInfo.StandardInputEncoding = new UTF8Encoding(false);
+			processStartInfo.StandardOutputEncoding = Encoding.UTF8;
+			processStartInfo.StandardErrorEncoding = Encoding.UTF8;
 
 			processStartInfo.Arguments = workingArgs;
 			processStartInfo.FileName = workingExec;

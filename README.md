@@ -54,6 +54,8 @@ The progress is a line when each step starts and finishes. Add `--verbose` to al
 
 Use `--errors-to-stdout` to send errors to stdout instead of stderr.
 
+When output goes to a file or another program, it's UTF-8. Windows PowerShell expects an older encoding, so if letters such as `é` come out wrong there, run `[Console]::OutputEncoding = [Text.Encoding]::UTF8` first.
+
 The progress has a line when each step starts, and another when it succeeds or fails. They have the run ID, which item it is if the steps have fanned out, then the step's `breadcrumb`:
 
 ```
@@ -135,6 +137,13 @@ working_directory: 'runoutput/{{run_id}}'
 ```
 
 Full paths are left alone, so with a new folder each run, use a full path to load a file from anywhere else. Commands are looked for in this folder first, then on the path as usual. Templates can use `{{working_directory}}`, which is always a full path.
+
+## Text in commands
+
+A `run` step sends the model to its program as UTF-8, and expects UTF-8 back. A script read with `--stdin` should be UTF-8 too. Some programs on Windows use an older encoding unless you ask them not to:
+
+- Python needs `-X utf8`, as in `args: -X utf8 script.py`.
+- Commands built into `cmd.exe`, such as `dir`, need `chcp 65001` and then another `cmd`, as in `args: /c "chcp 65001 >nul && cmd /c dir"`.
 
 ## When a step fails
 
