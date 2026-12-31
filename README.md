@@ -177,13 +177,32 @@ Without a `content_template`, the whole result is saved. Templates that are used
 - `fast-backoff` starts at a tenth of a second, up to 2 seconds.
 - `auto`, or leaving it out, is slow for up to 5 retries and fast for more.
 
-`working_directory` at the top of a script is the folder that its saves, loads and commands use, instead of the one you started PlainSequencer in. It's made if it doesn't exist. A save's own `working_directory` is relative to it. Use `{{run_id}}` for a new folder each run:
+`working_directory` at the top of a script is the folder that its saves and loads use, instead of the one you started PlainSequencer in. It's made if it doesn't exist. A save's own `working_directory` is relative to it. Use `{{run_id}}` for a new folder each run:
 
 ```yaml
 working_directory: 'runoutput/{{run_id}}'
 ```
 
-Full paths are left alone, so with a new folder each run, use a full path to load a file from anywhere else. Commands are looked for in this folder first, then on the path as usual. Templates can use `{{working_directory}}`, which is always a full path.
+A new folder starts empty, so to load a file from where you started PlainSequencer, use `{{start_directory}}`. Full paths are left alone:
+
+```yaml
+  - name: load people
+    load:
+      csv: '{{start_directory}}/people.csv'
+```
+
+`command_directory` is the folder that `run` and `python` steps run in, and it's made if it doesn't exist too. Their programs and files are looked for there first, then programs are looked for on the path as usual. If you leave it out, it's the folder you started PlainSequencer in, whatever the `working_directory` is. To give a command a file that was saved earlier, use `{{working_directory}}`:
+
+```yaml
+  - name: tidy up
+    run:
+      exec: python
+      args: -X utf8 tidy.py "{{working_directory}}/people.json"
+```
+
+To run commands in the same folder as the saves, use `command_directory: '{{working_directory}}'`.
+
+Templates can use all three, and they are always full paths, except that `{{working_directory}}` is blank if the script doesn't have one.
 
 ## Python
 
@@ -219,7 +238,7 @@ Python can also be in a `file`. With both, the file runs first, then the code, w
 
 If both set `result`, the code's is used. With `code` as well, an `if __name__ == "__main__":` block in the file doesn't run, as if the file was imported.
 
-- `file` is a template, and is relative to the script's `working_directory`. `code` isn't a template, because Python uses braces itself.
+- `file` is a template, and is relative to the script's `command_directory`. `code` isn't a template, because Python uses braces itself.
 - Python is started as `python` on Windows and `python3` elsewhere. To use another, such as one in a virtual environment, set `python_exec` at the top of the script, or `exec` in the step.
 - Every step starts Python again, for each item of a fan out. For a long list, it's much quicker to loop inside one step.
 

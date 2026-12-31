@@ -16,7 +16,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
-- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
+- `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, `command_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
@@ -60,7 +60,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
 - A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
-- The script's `working_directory` applies to saves, loads and commands. With `{{run_id}}` in it the folder starts empty, so loading an input file needs a full path.
+- The script's `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run, and is the folder PlainSequencer was started in if left out. Neither changes the other.
+- With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`. Renaming a step's public properties breaks scripts.
 - `unique_no` goes up each time `MakeScribanModel` is called, so an extra call changes the numbers that scripts see.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
@@ -76,15 +77,14 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. The script's `working_directory` could be split into two: `temp_directory` for saves and loads, and `command_directory` for commands
-   - Observation: medium, and needs a decision first about loads. They are often input files, so with `{{run_id}}` in `temp_directory` they would still need full paths. Loading from the folder PlainSequencer was started in might suit better, with `{{temp_directory}}/file` to read back something saved earlier.
-2. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
+1. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough. `fan_out_model` already does.
-3. Plan and resolve the mutually exclusive clashes, such as when both `load` and `http` exist in the same step
+2. Plan and resolve the mutually exclusive clashes, such as when both `load` and `http` exist in the same step
    - Observation: a step uses only the first it finds of `http`, `run`, `check`, `load`, `transform`, `save`, `python` and `browser`, and ignores the rest without an error. `load` does the same with `csv` and `json`.
    - Observation: an error is probably best for kinds of step, found when the script loads and before anything runs. `StepType.cs` has the one list to check against. A `python` step's `file` and `code` aren't a clash, as they work together.
    - Observation: a `browser` step's actions already fail clearly if one has two things to do, in `CheckActions` in `SequenceItemBrowser.cs`.
+3. Rewrite the Pact tests to exclude Pact because Pact was a choice baseed Matthew needing Pact experience when it was first written, now no longer needed. Simpler solution is more appropriate.
 4. An async mode for steps, so that some can run at the same time (!?)
    - Observation: needs a decision first on what it means. The simplest is running a fan-out's items at the same time, with a setting such as `max_at_once: 5`, where leaving it out means one at a time, as now. It suits how a run is a tree, because each item's steps never join up with another's, and it would save the most time.
    - Observation: starting a step in the background and carrying on is much harder. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.

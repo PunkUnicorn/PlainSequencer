@@ -60,7 +60,7 @@ namespace PlainSequencer.SequenceItemActions
 		/// <returns>The contents of the executables stdout</returns>
 		private string ProcessExecute(Run run, string workingExec, string workingArgs, string inputmodel)
 		{
-			var (exitCode, output, errorDetail) = ProcessRunner.Execute(new ProcessStartInfo(workingExec, workingArgs), inputmodel, session.WorkingDirectory);
+			var (exitCode, output, errorDetail) = ProcessRunner.Execute(new ProcessStartInfo(workingExec, workingArgs), inputmodel, session.CommandDirectory);
 			var hasErrorDetail = errorDetail.Length > 0;
 
 			if (exitCode != 0 && !run.is_ignore_exitcode)

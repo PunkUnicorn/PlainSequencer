@@ -68,6 +68,8 @@ namespace PlainSequencer.SequenceItemActions
                 ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
                 ["run_id"] = session.RunId,
                 ["working_directory"] = session.WorkingDirectory,
+                ["command_directory"] = session.CommandDirectory,
+                ["start_directory"] = session.StartDirectory,
                 ["command_args"] = commandLineOptions,
                 ["args"] = GetArgs(commandLineOptions),
                 ["model"] = model,

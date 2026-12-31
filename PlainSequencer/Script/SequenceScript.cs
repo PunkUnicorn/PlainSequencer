@@ -19,11 +19,17 @@ namespace PlainSequencer.Script
         /// </summary>
         public int? client_timeout_seconds { get; set; }
 		/// <summary>
-		/// Folder that the script's saves, loads and commands use, instead of the one PlainSequencer was started in. Saves and commands make it if it doesn't exist.
+		/// Folder that the script's saves and loads use, instead of the one PlainSequencer was started in. Saves make it if it doesn't exist.
 		/// A save's own working_directory is relative to this. Full paths are left alone.
-		/// A scriban template with run_id, args, command_args and now.
+		/// A scriban template with run_id, args, command_args, start_directory and now.
 		/// </summary>
 		public string working_directory { get; set; }
+		/// <summary>
+		/// Folder that run and python steps run in, and where their programs and python files are looked for first. Made if it doesn't exist.
+		/// If left out it is the folder PlainSequencer was started in, whatever the working_directory is.
+		/// A scriban template, with the same as working_directory has, and working_directory itself
+		/// </summary>
+		public string command_directory { get; set; }
 		/// <summary>
 		/// The Python that python steps use, unless they have an exec of their own. A scriban template.
 		/// If left out it is python, or python3 on Linux and Mac
@@ -63,6 +69,8 @@ end{{end}}";
             now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
             run_id = the script's run_id, or else 8 random letters and numbers
             working_directory = the script's working_directory, as a full path, or blank if it doesn't have one
+            command_directory = the folder that commands run in, as a full path
+            start_directory = the folder PlainSequencer was started in, such as to load {{start_directory}}/people.csv
             command_args 
 				.IsStdIn
 				.IsStdInModel
@@ -263,7 +271,7 @@ end{{end}}";
 	public class Run : IStepSettingsWithSaves
 	{
 		/// <summary>
-		/// The program to run. It is looked for in the script's working_directory first, then as usual, such as on the path.
+		/// The program to run. It is looked for in the script's command_directory first, then as usual, such as on the path.
 		/// It gets the model as json through stdin, and what it writes to stdout is the result. Both are utf-8
 		/// </summary>
 		public string exec { get; set; }
@@ -297,7 +305,7 @@ end{{end}}";
 		/// </summary>
 		public string code { get; set; }
 		/// <summary>
-		/// A python file to run, relative to the script's working_directory. A scriban template.
+		/// A python file to run, relative to the script's command_directory. A scriban template.
 		/// Its __name__ is only __main__ if there is no code
 		/// </summary>
 		public string file { get; set; }

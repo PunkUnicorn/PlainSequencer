@@ -48,10 +48,10 @@ namespace PlainSequencer.SequenceItemActions
                 .Append(OperatingSystem.IsWindows() ? "python" : "python3")
                 .First(name => name.Length > 0);
 
-            // A full path, because python can be running in a different folder
+            // A full path, so that errors say exactly which file it was
             file = string.IsNullOrWhiteSpace(python.file)
                 ? null
-                : Path.GetFullPath(InWorkingDirectory(ScribanUtil.ScribanParse(python.file, scribanModel).Trim()));
+                : Path.GetFullPath(ScribanUtil.ScribanParse(python.file, scribanModel).Trim(), session.CommandDirectory);
         }
 
         protected override async Task AttemptAsync(CancellationToken cancelToken)
@@ -85,7 +85,7 @@ namespace PlainSequencer.SequenceItemActions
             ProcessRunner.Result process;
             try
             {
-                process = ProcessRunner.Execute(startInfo, input, session.WorkingDirectory);
+                process = ProcessRunner.Execute(startInfo, input, session.CommandDirectory);
             }
             catch (Win32Exception e)
             {

@@ -12,8 +12,8 @@ namespace PlainSequencer.SequenceItemActions
         public record Result(int ExitCode, string Output, string Error);
 
         /// <param name="startInfo">The program and its arguments</param>
-        /// <param name="workingDirectory">Where to run it, which is made if it doesn't exist, or blank to run it where PlainSequencer is running</param>
-        public static Result Execute(ProcessStartInfo startInfo, string input, string workingDirectory)
+        /// <param name="directory">Where to run it, which is made if it doesn't exist</param>
+        public static Result Execute(ProcessStartInfo startInfo, string input, string directory)
         {
             var outputLines = new List<string>();
             var errorOutputLines = new List<string>();
@@ -28,16 +28,13 @@ namespace PlainSequencer.SequenceItemActions
             startInfo.StandardOutputEncoding = Encoding.UTF8;
             startInfo.StandardErrorEncoding = Encoding.UTF8;
 
-            if (!string.IsNullOrEmpty(workingDirectory))
-            {
-                Directory.CreateDirectory(workingDirectory);
-                startInfo.WorkingDirectory = workingDirectory;
+            Directory.CreateDirectory(directory);
+            startInfo.WorkingDirectory = directory;
 
-                // A process isn't looked for in its own working directory, so do that here. Otherwise it is found as usual, such as from the path
-                var inWorkingDirectory = Path.Combine(workingDirectory, startInfo.FileName);
-                if (File.Exists(inWorkingDirectory))
-                    startInfo.FileName = inWorkingDirectory;
-            }
+            // A process isn't looked for in the folder it will run in, so do that here. Otherwise it is found as usual, such as from the path
+            var inDirectory = Path.Combine(directory, startInfo.FileName);
+            if (File.Exists(inDirectory))
+                startInfo.FileName = inDirectory;
 
             using var process = new Process { StartInfo = startInfo };
             process.OutputDataReceived += (sender, e) => { if (e.Data != null) outputLines.Add(e.Data); };

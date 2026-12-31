@@ -45,9 +45,12 @@ namespace PlainSequencer
         }
 
         private int uniqueNo = 0;
+        private string commandDirectory;
 
         public string RunId { get; set; }
         public string WorkingDirectory { get; set; }
+        public string CommandDirectory { get => commandDirectory ?? StartDirectory; set => commandDirectory = value; }
+        public string StartDirectory { get; } = Directory.GetCurrentDirectory();
         public ISequenceItemActionHierarchy Top { get; set; }
 
         public int UniqueNo => ++uniqueNo;
@@ -114,14 +117,18 @@ namespace PlainSequencer
             Script = this.script;
             RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString("N").Substring(0, 8) : script.run_id;
             logSequence.Record.RunId = RunId;
-            var workingDirectory = Scriban.ScribanUtil.ScribanParse(script.working_directory ?? "", new Dictionary<string, object>
+            var directoryModel = new Dictionary<string, object>
             {
                 ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
                 ["run_id"] = RunId,
                 ["command_args"] = commandLineOptions,
-                ["args"] = SequenceItemStatic.GetArgs(commandLineOptions)
-            }).Trim();
-            WorkingDirectory = workingDirectory.Length == 0 ? "" : Path.GetFullPath(workingDirectory);
+                ["args"] = SequenceItemStatic.GetArgs(commandLineOptions),
+                ["start_directory"] = StartDirectory
+            };
+            WorkingDirectory = FindDirectory(script.working_directory, directoryModel, "");
+
+            directoryModel["working_directory"] = WorkingDirectory;
+            CommandDirectory = FindDirectory(script.command_directory, directoryModel, null);
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
             Top = runItem as ISequenceItemActionHierarchy;
 
@@ -157,6 +164,12 @@ namespace PlainSequencer
                 }
             }
             return !runItem.IsFail;
+        }
+
+        private string FindDirectory(string template, object scribanModel, string defaultDirectory)
+        {
+            var directory = Scriban.ScribanUtil.ScribanParse(template ?? "", scribanModel).Trim();
+            return directory.Length == 0 ? defaultDirectory : Path.GetFullPath(directory, StartDirectory);
         }
 
         /// <summary>Data if stdin is json, otherwise its text. Null if there is nothing there, the same as not having a model</summary>
