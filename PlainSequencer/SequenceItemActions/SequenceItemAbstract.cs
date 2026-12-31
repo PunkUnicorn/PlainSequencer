@@ -195,9 +195,7 @@ namespace PlainSequencer.SequenceItemActions
             var saveTo = ScribanUtil.ScribanParse(save.working_directory ?? "", scribanModel);
             var filename = InWorkingDirectory(Path.Combine(saveTo, ScribanUtil.ScribanParse(save.filename, scribanModel)));
 
-            var folder = Path.GetDirectoryName(filename);
-            if (!string.IsNullOrEmpty(folder))
-                Directory.CreateDirectory(folder);
+            MakeFolderFor(filename);
 
             if (save.is_content_binary)
                 await File.WriteAllBytesAsync(filename, bytes);
@@ -205,6 +203,13 @@ namespace PlainSequencer.SequenceItemActions
                 await File.WriteAllTextAsync(filename, content as string ?? JsonConvert.SerializeObject(content, Formatting.Indented));
 
             return filename;
+        }
+
+        protected static void MakeFolderFor(string filename)
+        {
+            var folder = Path.GetDirectoryName(filename);
+            if (!string.IsNullOrEmpty(folder))
+                Directory.CreateDirectory(folder);
         }
 
         /// <summary>A filename relative to the script's working_directory, unless it is already a full path</summary>

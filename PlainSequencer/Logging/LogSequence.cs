@@ -61,6 +61,12 @@ namespace PlainSequencer.Logging
 
         public void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level) => Progress(item, message, level);
 
+        public void Picture(ISequenceItemAction item, string name, byte[] png)
+        {
+            if (isResultKept)
+                steps[item].Pictures.Add(new PictureRecord(name, png));
+        }
+
         public void FinishedAttempt(ISequenceItemAction item, DateTime started, string failMessage)
             => steps[item].Attempts.Add(new AttemptRecord(started, DateTime.Now, failMessage));
 

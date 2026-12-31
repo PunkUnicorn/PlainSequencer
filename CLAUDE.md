@@ -19,6 +19,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
+- `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_FanOut.cs` covers `fan_out_model`, `is_model_array`, and having nothing to fan out.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
@@ -49,6 +50,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
+- `PlainSequencer.JitBrowserStep` is the half of the `browser` step that uses Playwright, and is optional because of its size. It builds into PlainSequencer's `jit_browser_step` folder, and `Browser/JitBrowserStep.cs` loads it from there the first time it's needed. `Browser/IBrowser.cs` is all that the two share, so only use types there that are in .NET itself. PlainSequencer must never reference that project or Playwright.
 
 To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, including its breadcrumb, comes from that list. A test checks that nothing is missing from it.
 
@@ -63,14 +65,14 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `unique_no` goes up each time `MakeScribanModel` is called, so an extra call changes the numbers that scripts see.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
-- If a step has more than one of `http`, `run`, `check`, `load`, `transform`, `save` and `python`, only the first in that order runs, and the others are ignored without an error.
+- If a step has more than one of `http`, `run`, `check`, `load`, `transform`, `save`, `python` and `browser`, only the first in that order runs, and the others are ignored without an error.
 - Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those limits off, so a template that loops forever will hang.
 - JSON nested more than 64 levels deep is treated as text, without an error. That is Newtonsoft.Json's protection against a crash, so leave it on.
 - In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
 
 ## Proposals
 
-`new-world.md` has the bigger plans, of which the `browser` step is left. Keep its table of what is done up to date. The smaller ones are below.
+`new-world.md` has the bigger plans, which are all done, and why they were done that way. The smaller ones are below.
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
@@ -80,8 +82,9 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough. `fan_out_model` already does.
 3. Plan and resolve the mutually exclusive clashes, such as when both `load` and `http` exist in the same step
-   - Observation: a step uses only the first it finds of `http`, `run`, `check`, `load`, `transform`, `save` and `python`, and ignores the rest without an error. `load` does the same with `csv` and `json`.
+   - Observation: a step uses only the first it finds of `http`, `run`, `check`, `load`, `transform`, `save`, `python` and `browser`, and ignores the rest without an error. `load` does the same with `csv` and `json`.
    - Observation: an error is probably best for kinds of step, found when the script loads and before anything runs. `StepType.cs` has the one list to check against. A `python` step's `file` and `code` aren't a clash, as they work together.
+   - Observation: a `browser` step's actions already fail clearly if one has two things to do, in `CheckActions` in `SequenceItemBrowser.cs`.
 
 ## Previous trip-over points, now resolved
 
@@ -95,5 +98,6 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 - Text going to or from commands, files and redirected output is UTF-8, without a byte order mark. Dotnet's defaults for these use the console's old code page on Windows, so set the encoding. Tests that start a program need to set it too.
 - Script settings are `snake_case`, and a missing one should mean the default. A blank true/false setting is a loading error, so make those `bool`, not `bool?`. Any other blank setting should mean the default.
 - Everything in the web page must go through `Hide`, then `Encode`. Hide before cutting text short, or part of a secret can be left.
+- A `browser` step must never show what it typed, or a session's cookies. Playwright's own errors can have what was typed, so `FillAsync` leaves those lines out.
 - Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the script.
 - Update `README.md` when options or script settings change.

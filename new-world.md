@@ -9,7 +9,7 @@ Where PlainSequencer could go next, from a review in December 2026. The steps ar
 | 3. Refactor the steps | Done |
 | 4. HTML output, next to the diagram | Done |
 | 5. `python` step | Done |
-| 6. `browser` step | To do |
+| 6. `browser` step | Done |
 
 The refactor comes before the features because HTML output needs the run recorded differently, and each new kind of step is easier to add after it. The browser comes last so that its screenshots can go in the HTML.
 
@@ -77,19 +77,16 @@ What was decided:
 
 ## 6. `browser` step
 
-Use [Playwright](https://www.nuget.org/packages/Microsoft.Playwright). It [waits for elements to be ready](https://betterstack.com/community/guides/scaling-nodejs/playwright-vs-selenium/) by itself, and can [use an installed Edge or Chrome](https://playwright.dev/dotnet/docs/browsers) instead of downloading a browser. Selenium mainly makes sense for using its existing grids or drivers. Playwright hasn't been tried here yet, so start with a small experiment.
+Uses [Playwright](https://www.nuget.org/packages/Microsoft.Playwright) with the Edge or Chrome that is already installed. Selenium mainly makes sense for using its existing grids or drivers.
 
-It would be one step with a short list of actions, not a step for each click:
+It is one step with a short list of actions, not a step for each click. The README has examples.
 
-```yaml
-  - name: search the shop
-    browser:
-      url: https://example.com
-      actions:
-        - fill: { selector: '#search', text: '{{model.product}}' }
-        - click: '#go'
-        - read: { selector: '.price', variable: price }
-        - screenshot: 'price of {{model.product}}.png'
-```
+What was decided:
 
-The names are only a sketch. Each step gets its own page, because sharing one between steps clashes with fan-out: each item runs all its later steps before the next item starts, so item 2 would get the page as item 1 left it. Staying signed in between steps would need the cookies saving and loading instead.
+- **Optional:** Playwright's driver is about 110 MB, against 3 MB for PlainSequencer. So the half that uses it is a project of its own, `PlainSequencer.JitBrowserStep`, which is loaded just in time from the `jit_browser_step` folder. The settings and the step itself are always there, so scripts are still checked for typos.
+- **Its name:** it isn't called an add-on, because that suggests something more general. It is one half of a built-in step.
+- **MEF:** tried, and it works. But it is for finding parts that aren't known about, and here there is one, in a known place. It would suit letting people add their own kinds of step, which would also need the list of settings to be less fixed.
+- **Only from its own folder:** a script can't choose what is loaded, because it has code to run.
+- **A new page each time:** sharing one between steps clashes with fan-out, as each item runs all its later steps before the next item starts. A failed page also got in the way of a retry. The browser itself is shared, because starting one takes over a second.
+- **Sessions:** kept in memory for one run, because the cookies are as good as a password.
+- **Left out for now:** pop-ups, downloads and embedded frames.

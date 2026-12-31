@@ -14,6 +14,8 @@ namespace PlainSequencer.Logging
         void Progress(ISequenceItemAction sequenceItemCheck, string v, SequenceProgressLogLevel level);
         void DataOutProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level);
         void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level);
+        /// <summary>A picture that a step made, such as a screenshot</summary>
+        void Picture(ISequenceItemAction item, string name, byte[] png);
         /// <param name="failMessage">Null if it succeeded</param>
         void FinishedAttempt(ISequenceItemAction item, DateTime started, string failMessage);
         void Fail(ISequenceItemAction item, string message);

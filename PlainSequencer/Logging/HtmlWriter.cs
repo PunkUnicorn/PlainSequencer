@@ -164,6 +164,12 @@ namespace PlainSequencer.Logging
             if (step.Notes.Any())
                 WriteText("What it did", string.Join("\n", step.Notes.Select(note => note.Text.Trim('\r', '\n'))));
 
+            foreach (var picture in step.Pictures)
+            {
+                var name = Encode(Hide(picture.Name));
+                html.Append($"<h3>{name}</h3><img alt=\"{name}\" src=\"data:image/png;base64,{Convert.ToBase64String(picture.Png)}\">");
+            }
+
             if (step.Result is not null)
                 WriteData("Result", step.Result);
 

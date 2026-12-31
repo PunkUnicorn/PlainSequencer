@@ -1,0 +1,100 @@
+﻿using Microsoft.Playwright;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+
+namespace PlainSequencer.JitBrowserStep
+{
+    /// <summary>Runs the browsers that are already installed, through Playwright</summary>
+    public class PlaywrightBrowser : Browser.IBrowser
+    {
+        private readonly Dictionary<(string Channel, bool IsVisible), IBrowser> browsers = new Dictionary<(string, bool), IBrowser>();
+        private IPlaywright playwright;
+
+        public async Task<Browser.IBrowserPage> OpenPageAsync(Browser.BrowserPageOptions options)
+        {
+            var browser = await GetBrowserAsync(options.Channel, options.IsVisible);
+            var context = await browser.NewContextAsync(new BrowserNewContextOptions { StorageState = options.Session });
+            context.SetDefaultTimeout((float)options.MaxWait.TotalMilliseconds);
+
+            return new PlaywrightPage(context, await context.NewPageAsync());
+        }
+
+        /// <summary>Starting one is slow, so they are kept for the rest of the run</summary>
+        private async Task<IBrowser> GetBrowserAsync(string channel, bool isVisible)
+        {
+            // It could have crashed, or been closed by whoever is watching it
+            if (browsers.TryGetValue((channel, isVisible), out var browser) && browser.IsConnected)
+                return browser;
+
+            playwright ??= await Playwright.CreateAsync();
+            try
+            {
+                return browsers[(channel, isVisible)] = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = channel, Headless = !isVisible });
+            }
+            catch (PlaywrightException e)
+            {
+                throw new InvalidOperationException($"Couldn't start the browser '{channel}'. To use another that is installed, set the script's browser_channel, such as msedge or chrome\n{e.Message}", e);
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var browser in browsers.Values)
+                await browser.DisposeAsync();
+
+            playwright?.Dispose();
+        }
+    }
+
+    internal class PlaywrightPage : Browser.IBrowserPage
+    {
+        // An input's text is in its value instead
+        private const string ReadScript = "e => /^(input|textarea|select)$/i.test(e.tagName) ? e.value : e.innerText ?? e.textContent";
+
+        private readonly IBrowserContext context;
+        private readonly IPage page;
+
+        public PlaywrightPage(IBrowserContext context, IPage page)
+        {
+            this.context = context;
+            this.page = page;
+        }
+
+        public async Task<int?> GoToAsync(string url) => (await page.GotoAsync(url))?.Status;
+
+        public async Task FillAsync(string selector, string text)
+        {
+            try
+            {
+                await page.Locator(selector).FillAsync(text);
+            }
+            catch (Exception e)
+            {
+                // Its log can have what was being typed, which could be a password
+                var lines = e.Message.Split('\n').Where(line => !line.Contains("fill(", StringComparison.OrdinalIgnoreCase));
+                throw new InvalidOperationException(string.Join("\n", lines));
+            }
+        }
+
+        public Task ClickAsync(string selector) => page.Locator(selector).ClickAsync();
+
+        public Task WaitForAsync(string selector) => page.Locator(selector).First.WaitForAsync();
+
+        public Task<string> ReadAsync(string selector) => page.Locator(selector).EvaluateAsync<string>(ReadScript);
+
+        public async Task<IReadOnlyList<string>> ReadAllAsync(string selector)
+        {
+            // Reading a list doesn't wait by itself
+            await page.Locator(selector).First.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached });
+            return await page.Locator(selector).EvaluateAllAsync<string[]>($"all => all.map({ReadScript})");
+        }
+
+        public Task<byte[]> ScreenshotAsync() => page.ScreenshotAsync();
+
+        public Task<string> GetSessionAsync() => context.StorageStateAsync();
+
+        public async ValueTask DisposeAsync() => await context.DisposeAsync();
+    }
+}

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The part of the browser step that needs Playwright. PlainSequencer loads it from its jit_browser_step folder if a script has a browser step, and works without it otherwise -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <OutputPath>..\PlainSequencer\bin\$(Configuration)\net10.0\jit_browser_step\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" Version="1.66.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Not copied, because it has to use the PlainSequencer that loads it -->
+    <ProjectReference Include="..\PlainSequencer\PlainSequencer.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+</Project>

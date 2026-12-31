@@ -29,6 +29,11 @@ namespace PlainSequencer.Script
 		/// If left out it is python, or python3 on Linux and Mac
 		/// </summary>
 		public string python_exec { get; set; }
+		/// <summary>
+		/// The installed browser that browser steps use, such as msedge or chrome. A scriban template.
+		/// If left out it is msedge on Windows, and chrome on Linux and Mac
+		/// </summary>
+		public string browser_channel { get; set; }
 
 		public class FailHole
 		{
@@ -76,7 +81,7 @@ end{{end}}";
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.sequence_item_run.FailMessage
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
-                of an http, run, load, check, transform or python, as the other templates are used before there is a result
+                of an http, run, load, check, transform, python or browser, as the other templates are used before there is a result
             response = the http response. Only in the save and saves of an http, see there
             sequence_item = this yaml sequence item
             sequence_item_run = this step as it runs, such as .Model (what it was given), .FailMessage, .Started
@@ -169,6 +174,7 @@ end{{end}}";
 		public Transform transform { get; set; }
 		public Save save { get; set; }
 		public Python python { get; set; }
+		public Browser browser { get; set; }
 		//public Fork fork { get; set; }
 		/* Mutually exclusive group end */
 
@@ -302,6 +308,89 @@ end{{end}}";
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.python.file}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
+	}
+
+	/// <summary>
+	/// Does things in a web browser that is already installed. Its result has everything that its actions read, by name.
+	/// It needs an optional part of PlainSequencer, which is built by the PlainSequencer.JitBrowserStep project.
+	/// Each attempt has a new page, which starts signed out unless there is a session.
+	/// If it fails, how the page was is saved as a picture in the script's working_directory
+	/// </summary>
+	public class Browser : IStepSettingsWithSaves
+	{
+		/// <summary>
+		/// The page to start at. A scriban template, as is everything else here that is text, except for names
+		/// </summary>
+		public string url { get; set; }
+		/// <summary>
+		/// What to do on the page, in order
+		/// </summary>
+		public List<BrowserAction> actions { get; set; }
+		/// <summary>
+		/// How long to wait for the page, and for each action. 30 seconds if left out
+		/// </summary>
+		public int? max_wait_seconds { get; set; }
+		/// <summary>
+		/// True to show the browser while it works
+		/// </summary>
+		public bool is_visible { get; set; }
+		/// <summary>
+		/// Start with the cookies and local storage of an earlier step's save_session, such as to still be signed in
+		/// </summary>
+		public string session { get; set; }
+		/// <summary>
+		/// A name to keep this step's cookies and local storage as, for later steps in this run. They are never saved to a file
+		/// </summary>
+		public string save_session { get; set; }
+		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.browser.url}}";
+		public Save save { get; set; }
+		public List<Save> saves { get; set; }
+	}
+
+	/// <summary>
+	/// Each has one of these. They all wait for what they need to be on the page. Selectors are css, or any other that Playwright has, such as text=Sign in
+	/// </summary>
+	public class BrowserAction
+	{
+		/// <summary>
+		/// Replaces what is typed in something
+		/// </summary>
+		public BrowserFill fill { get; set; }
+		/// <summary>
+		/// A selector
+		/// </summary>
+		public string click { get; set; }
+		/// <summary>
+		/// A selector to wait for, until it can be seen
+		/// </summary>
+		public string wait_for { get; set; }
+		/// <summary>
+		/// Reads the text of one thing, or what is typed in it. It fails if there is more than one
+		/// </summary>
+		public BrowserRead read { get; set; }
+		/// <summary>
+		/// Reads a list, from everything that matches. It fails if there are none
+		/// </summary>
+		public BrowserRead read_all { get; set; }
+		/// <summary>
+		/// A filename to save what can be seen of the page, as a png, relative to the script's working_directory
+		/// </summary>
+		public string screenshot { get; set; }
+	}
+
+	public class BrowserFill
+	{
+		public string selector { get; set; }
+		public string text { get; set; }
+	}
+
+	public class BrowserRead
+	{
+		public string selector { get; set; }
+		/// <summary>
+		/// What to call it in the step's result
+		/// </summary>
+		public string name { get; set; }
 	}
 
 	public class Load : IStepSettingsWithSaves

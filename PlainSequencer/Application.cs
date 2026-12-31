@@ -1,4 +1,5 @@
 ﻿using Newtonsoft.Json;
+using PlainSequencer.Browser;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Script;
@@ -23,6 +24,7 @@ namespace PlainSequencer
         private readonly IHttpClientProvider httpClientProvider;
         private readonly IConsoleOutputter outputter;
         private readonly ILogSequence logSequence;
+        private readonly JitBrowserStep jitBrowserStep;
         private SequenceScript script;
 
         public Application(ICommandLineOptions commandLineOptions, 
@@ -30,7 +32,8 @@ namespace PlainSequencer
             ISequenceItemActionBuilderFactory itemActionBuilderFactory, 
             IHttpClientProvider httpClientProvider, 
             IConsoleOutputter outputter,
-            ILogSequence logSequence)
+            ILogSequence logSequence,
+            JitBrowserStep jitBrowserStep)
         {
             this.commandLineOptions = commandLineOptions;
             this.scriptLoader = scriptLoader;
@@ -38,6 +41,7 @@ namespace PlainSequencer
             this.httpClientProvider = httpClientProvider;
             this.outputter = outputter;
             this.logSequence = logSequence;
+            this.jitBrowserStep = jitBrowserStep;
         }
 
         private int uniqueNo = 0;
@@ -60,6 +64,13 @@ namespace PlainSequencer
 
             if (script == null)
                 return false;
+
+            // Rather than getting halfway through the script first
+            if (jitBrowserStep.FindProblem(script) is string problem)
+            {
+                outputter.ErrorLine(problem);
+                return false;
+            }
 
             if (string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile))
                 return await RunScriptAsync(startModel);
@@ -114,7 +125,15 @@ namespace PlainSequencer
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
             Top = runItem as ISequenceItemActionHierarchy;
 
-            var model = await runItem.ActionAsync(AddToFailHoleAsync, cancellationToken);
+            object model;
+            try
+            {
+                model = await runItem.ActionAsync(AddToFailHoleAsync, cancellationToken);
+            }
+            finally
+            {
+                await jitBrowserStep.CloseAsync();
+            }
 
             var isOutput = runItem.IsFail
                 ? script.is_output_after_failure

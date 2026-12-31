@@ -1,5 +1,6 @@
 ﻿using Autofac;
 using PlainSequencer.Autofac;
+using PlainSequencer.Browser;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.SequenceItemSupport;
@@ -130,6 +131,8 @@ namespace PlainSequencer
 
             public static void RegisterSequenceItemActions(ContainerBuilder builder)
             {
+                builder.RegisterInstance(new JitBrowserStep());
+
                 foreach (var stepType in StepType.All)
                     builder.RegisterType(stepType.StepClass)
                         .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)

@@ -20,7 +20,8 @@ namespace PlainSequencer.SequenceItemSupport
             Make<Load, SequenceItemLoad>(nameof(SequenceItem.load), item => item.load),
             Make<Transform, SequenceItemTransform>(nameof(SequenceItem.transform), item => item.transform),
             Make<Save, SequenceItemSave>(nameof(SequenceItem.save), item => item.save),
-            Make<Python, SequenceItemPython>(nameof(SequenceItem.python), item => item.python)
+            Make<Python, SequenceItemPython>(nameof(SequenceItem.python), item => item.python),
+            Make<Script.Browser, SequenceItemBrowser>(nameof(SequenceItem.browser), item => item.browser)
         };
 
         private readonly Func<SequenceItem, IStepSettings> getSettings;

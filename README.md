@@ -71,7 +71,7 @@ The progress has a line when each step starts, and another when it succeeds or f
 3f9a1c07 - [2 of 3] get cat fact https://catfact.ninja/fact - Success
 ```
 
-`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform`, `save` or `python` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb` or `fail_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
+`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform`, `save`, `python` or `browser` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb` or `fail_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
 
 ```yaml
   - name: get pokemon
@@ -103,7 +103,7 @@ It draws the run as a railway line. Each step is a stop, which opens to show wha
 PlainSequencer --yaml script.yml --args api_key=abc123 user=paul --html-file run.html --html-hide user
 ```
 
-It can't hide secrets that are written in the script itself, or that come from a reply, such as a token from logging in.
+It can't hide secrets that are written in the script itself, or that come from a reply, such as a token from logging in. Nor can it hide anything in a screenshot.
 
 ## Mistakes in scripts
 
@@ -155,7 +155,7 @@ An empty list means there is nothing to do, so the step and everything after it 
 
 Later steps can then use `{{place.latitude}}`. In `new_variables`, `this_model` is the step's result, and `model` is still what the step was given. A value that is a single expression, like this one, keeps its type, so lists and objects stay usable. Anything else is text. Variables are only set if the step succeeds, and each one can use those above it.
 
-`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check`, `transform` or `python` step, for the filename, folder and content. The next step gets the same result as its `model`:
+`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check`, `transform`, `python` or `browser` step, for the filename, folder and content. The next step gets the same result as its `model`:
 
 ```yaml
   - name: get cat fact
@@ -222,6 +222,67 @@ If both set `result`, the code's is used. With `code` as well, an `if __name__ =
 - `file` is a template, and is relative to the script's `working_directory`. `code` isn't a template, because Python uses braces itself.
 - Python is started as `python` on Windows and `python3` elsewhere. To use another, such as one in a virtual environment, set `python_exec` at the top of the script, or `exec` in the step.
 - Every step starts Python again, for each item of a fan out. For a long list, it's much quicker to loop inside one step.
+
+## Web browser
+
+A `browser` step does things on a web page, in a browser that you already have. It needs an optional part of PlainSequencer, which adds about 110 MB. To make it, run this from the project's folder:
+
+```
+dotnet build PlainSequencer.JitBrowserStep
+```
+
+That puts it in a `jit_browser_step` folder next to PlainSequencer, where it's loaded just in time, when a script first needs it. Building the whole solution makes it too. To do without it, delete that folder. Everything but `browser` steps still works.
+
+```yaml
+  - name: search the shop
+    browser:
+      url: https://shop.example/
+      actions:
+        - fill: { selector: '#search', text: '{{model.product}}' }
+        - click: '#go'
+        - read: { selector: '.price >> nth=0', name: price }
+        - read_all: { selector: '.item b', name: products }
+        - screenshot: '{{model.product}}.png'
+```
+
+The actions are done in order, and the step's result is whatever they read, such as `{ "price": "£4.50", "products": [ "small", "large" ] }`. Each one waits for what it needs to be on the page, for up to 30 seconds or the step's `max_wait_seconds`:
+
+- `fill` replaces what is typed in something. What was typed isn't shown in the progress or diagram, as it could be a password.
+- `click` clicks something.
+- `wait_for` waits until something can be seen.
+- `read` reads one thing's text, or what is typed in it. It fails if the selector matches more than one, so use `>> nth=0` for the first.
+- `read_all` reads a list, which can be used with `fan_out_model`. It waits for the first one, and fails if there are none.
+- `screenshot` saves what can be seen of the page as a png, which is also shown in the `--html-file` page.
+
+Selectors are CSS, or [any other that Playwright has](https://playwright.dev/dotnet/docs/other-locators), such as `text=Sign in`.
+
+Every step, retry and item of a fan out starts with a new page, which isn't signed in. To stay signed in, save the session by name, then use it in later steps:
+
+```yaml
+  - name: sign in
+    browser:
+      url: https://shop.example/sign-in
+      actions:
+        - fill: { selector: '#user', text: '{{args.user}}' }
+        - fill: { selector: '#password', text: '{{args.password}}' }
+        - click: '#sign-in'
+        - wait_for: '#account'
+      save_session: shop
+  - name: look in the basket
+    browser:
+      session: shop
+      url: https://shop.example/basket
+      actions:
+        - read: { selector: h1, name: heading }
+```
+
+Wait for something that is only there once signed in, as above, or the session could be saved too soon. Sessions are only kept in memory, until the end of the run.
+
+- If the step fails, how the page was is saved in the script's `working_directory`, such as `failed 1a2b3c4d search the shop.png`.
+- A page with an http status code of 400 or more, such as not found, fails the step.
+- `is_visible: true` shows the browser while it works.
+- It uses Edge on Windows, and Chrome elsewhere. For another, set `browser_channel` at the top of the script, such as `browser_channel: chrome`.
+- Pop-ups, downloads and embedded frames aren't supported yet.
 
 ## Text in commands
 

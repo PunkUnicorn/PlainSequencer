@@ -58,6 +58,8 @@ namespace PlainSequencer.Logging
         public Dictionary<string, DataSnapshot> NewVariables { get; } = new Dictionary<string, DataSnapshot>();
 
         public List<NoteRecord> Notes { get; } = new List<NoteRecord>();
+        /// <summary>None unless something is going to use them, the same as the result</summary>
+        public List<PictureRecord> Pictures { get; } = new List<PictureRecord>();
         public List<AttemptRecord> Attempts { get; } = new List<AttemptRecord>();
 
         public bool IsFail { get; set; }
@@ -65,6 +67,8 @@ namespace PlainSequencer.Logging
     }
 
     public record NoteRecord(SequenceProgressLogLevel Level, string Text);
+
+    public record PictureRecord(string Name, byte[] Png);
 
     /// <param name="FailMessage">Null if it succeeded</param>
     public record AttemptRecord(DateTime Started, DateTime Finished, string FailMessage);
