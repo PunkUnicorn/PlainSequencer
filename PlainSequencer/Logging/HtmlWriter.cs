@@ -1,39 +1,26 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
-using System.Net;
-using System.Text;
 
 namespace PlainSequencer.Logging
 {
     /// <summary>
     /// Draws a run as a web page, in one file that needs nothing else. How it looks is in HtmlPage.html
     /// </summary>
-    public class HtmlWriter
+    public class HtmlWriter : HtmlDetailsWriter
     {
-        /// <summary>More than this of any one thing is left out, with a note to say so, as browsers struggle with very big pages</summary>
-        private const int MostCharacters = 200_000;
-
-        private const int MostTryCharacters = 500;
-
         /// <summary>A fan out with more items than this starts with them closed, except for any that failed</summary>
         private const int MostOpenItems = 3;
 
         private const int LineColours = 6;
 
-        private readonly RunRecord run;
-        private readonly SecretHider secrets;
         private readonly ILookup<StepRecord, StepRecord> nextSteps;
         private readonly HashSet<StepRecord> leadToFail = new HashSet<StepRecord>();
-        private readonly StringBuilder html = new StringBuilder();
         private int lastColour;
 
-        private HtmlWriter(RunRecord run, SecretHider secrets)
+        private HtmlWriter(RunRecord run, SecretHider secrets) : base(run, secrets)
         {
-            this.run = run;
-            this.secrets = secrets;
             nextSteps = run.Steps.ToLookup(step => step.Parent);
 
             foreach (var fail in run.Steps.Where(step => step.IsFail))
@@ -44,11 +31,10 @@ namespace PlainSequencer.Logging
 
         private string Write()
         {
-            using var stream = typeof(HtmlWriter).Assembly.GetManifestResourceStream("PlainSequencer.Logging.HtmlPage.html");
-            using var reader = new StreamReader(stream);
-            var page = reader.ReadToEnd().Split(new[] { "<!--title-->", "<!--body-->" }, StringSplitOptions.None);
+            var page = ReadResource("PlainSequencer.Logging.HtmlPage.html").Split(new[] { "<!--title-->", "<!--body-->" }, StringSplitOptions.None);
 
             WriteHeading();
+            WriteTools();
             WriteLines(run.Steps.Where(step => step.Parent is null && !step.IsInFailHole).ToArray(), isMain: true);
 
             var failHole = run.Steps.Where(step => step.Parent is null && step.IsInFailHole).ToArray();
@@ -59,26 +45,11 @@ namespace PlainSequencer.Logging
                     WriteLines(first, isMain: false);
             }
 
-            return page[0] + Encode(Title) + page[1] + html + page[2];
+            return page[0] + Encode(Hide(Title)) + page[1] + html + page[2];
         }
 
-        private string Title => string.IsNullOrWhiteSpace(run.Name) ? "PlainSequencer run" : run.Name;
-
-        private void WriteHeading()
+        private void WriteTools()
         {
-            var steps = run.Steps.Where(step => !step.IsInFailHole).ToArray();
-            var fails = steps.Count(step => step.IsFail);
-            var took = Duration(run.Finished - run.Started);
-
-            html.Append($"<h1>{Encode(Title)}</h1>");
-            html.Append(run.IsSuccess
-                ? $"<p class=\"outcome\">Succeeded in {took}, after {Count(steps.Length, "step")}</p>"
-                : $"<p class=\"outcome\"><span class=\"fail-text\">Failed</span> after {took}. {fails} of {Count(steps.Length, "step")} failed</p>");
-            html.Append($"<p class=\"when\">Run {Encode(run.RunId)}, started {run.Started.ToString("d MMMM yyyy 'at' HH:mm:ss", CultureInfo.InvariantCulture)}</p>");
-
-            if (run.Error is not null)
-                WriteText("What stopped it", run.Error, "error");
-
             html.Append("<div class=\"tools\"><button type=\"button\" id=\"open\">Open all</button><button type=\"button\" id=\"close\">Close all</button>");
             if (run.Steps.Any(step => step.IsFail))
                 html.Append("<button type=\"button\" id=\"fail\">Show next fail</button>");
@@ -155,48 +126,9 @@ namespace PlainSequencer.Logging
             html.Append($"<span class=\"name\"><b>{Encode(Hide(step.Name))}</b><span>{Encode(step.Kind)}{Tries(step)}</span>{fail}</span>");
             html.Append($"<span class=\"time\">{Duration(finished - step.Started)}</span>{TimeSpanBar(step.Started, finished)}</summary><div class=\"inside\">");
 
-            if (step.IsFail)
-                WriteText("Why it failed", step.FailMessage, "error");
-
-            WriteTries(step);
-            WriteData("Given", step.Model);
-
-            if (step.Notes.Any())
-                WriteText("What it did", string.Join("\n", step.Notes.Select(note => note.Text.Trim('\r', '\n'))));
-
-            foreach (var picture in step.Pictures)
-            {
-                var name = Encode(Hide(picture.Name));
-                html.Append($"<h3>{name}</h3><img alt=\"{name}\" src=\"data:image/png;base64,{Convert.ToBase64String(picture.Png)}\">");
-            }
-
-            if (step.Result is not null)
-                WriteData("Result", step.Result);
-
-            foreach (var variable in step.NewVariables)
-                WriteData($"New variable {variable.Key}", variable.Value);
+            WriteStepDetails(step);
 
             html.Append("</div></details></li>");
-        }
-
-        private static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
-
-        private void WriteTries(StepRecord step)
-        {
-            if (step.Attempts.Count < 2)
-                return;
-
-            html.Append("<h3>Tries</h3><ol class=\"tries\">");
-            foreach (var attempt in step.Attempts)
-            {
-                // A template's error has all of its data, which the last one shows in full above
-                var outcome = Hide(attempt.FailMessage ?? "Succeeded").Trim();
-                if (outcome.Length > MostTryCharacters)
-                    outcome = $"{outcome[..MostTryCharacters]}...";
-
-                html.Append($"<li>{Encode(outcome)} ({Duration(attempt.Finished - attempt.Started)})</li>");
-            }
-            html.Append("</ol>");
         }
 
         private void WriteResult()
@@ -204,28 +136,9 @@ namespace PlainSequencer.Logging
             var isFail = !run.IsSuccess;
             html.Append($"<li class=\"stop end{(isFail ? " failed" : "")}\"><details open><summary><span class=\"name\"><b>Result</b></span></summary><div class=\"inside\">");
 
-            if (run.Result is not null)
-                WriteText(null, run.Result.Data.Text);
-            else
-                html.Append("<p>There is no result, because the run failed. To have whatever it got to, set is_output_after_failure in the script</p>");
+            WriteResultDetails();
 
             html.Append("</div></details></li>");
-        }
-
-        private void WriteData(string heading, DataSnapshot data) => WriteText(heading, data.Text);
-
-        private void WriteText(string heading, string text, string cssClass = "")
-        {
-            // Hidden first, as cutting it short could leave part of a secret
-            text = Hide(text ?? "");
-
-            if (heading is not null)
-                html.Append($"<h3>{Encode(Hide(heading))}</h3>");
-
-            html.Append($"<pre class=\"{cssClass}\" tabindex=\"0\">\n{Encode(text.Length > MostCharacters ? text[..MostCharacters] : text)}</pre>");
-
-            if (text.Length > MostCharacters)
-                html.Append($"<p class=\"cut\">This is the first {MostCharacters:N0} of {text.Length:N0} characters. Use a save in the script to get all of it</p>");
         }
 
         /// <summary>When a step ran, as part of the whole run</summary>
@@ -236,18 +149,5 @@ namespace PlainSequencer.Logging
 
             return $"<span class=\"span\"><i style=\"left: min({Percent(started - run.Started)}%, 100% - 3px); width: {Percent(finished - started)}%\"></i></span>";
         }
-
-        internal static string Duration(TimeSpan time) => time.TotalSeconds switch
-        {
-            < 1 => $"{Math.Max(0, (int)time.TotalMilliseconds)} ms",
-            < 60 => $"{time.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s",
-            _ => $"{(int)time.TotalMinutes} min {time.Seconds} s"
-        };
-
-        internal static string Count(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
-
-        private string Hide(string text) => secrets.Hide(text);
-
-        private static string Encode(string text) => WebUtility.HtmlEncode(text);
     }
 }

@@ -1,4 +1,5 @@
-﻿using PlainSequencer.Options;
+﻿using PlainSequencer.Graphs;
+using PlainSequencer.Options;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff.Interfaces;
@@ -20,7 +21,7 @@ namespace PlainSequencer.Logging
         public LogSequence(IConsoleOutputter outputter = null, ICommandLineOptions options = null)
         {
             this.outputter = outputter;
-            isPictureKept = !string.IsNullOrWhiteSpace(options?.HtmlFile);
+            isPictureKept = !string.IsNullOrWhiteSpace(options?.HtmlFile) || (options?.GraphFiles?.Any(GraphDrawer.IsPage) ?? false);
             isResultKept = isPictureKept || (options?.GraphFiles?.Any() ?? false);
         }
 

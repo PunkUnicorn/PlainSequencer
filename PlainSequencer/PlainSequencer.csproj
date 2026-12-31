@@ -17,7 +17,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Graphs\d3-graphviz\d3.min.js" LogicalName="PlainSequencer.Graphs.d3-graphviz.d3.min.js" />
+    <EmbeddedResource Include="Graphs\d3-graphviz\d3-graphviz.min.js" LogicalName="PlainSequencer.Graphs.d3-graphviz.d3-graphviz.min.js" />
+    <EmbeddedResource Include="Graphs\d3-graphviz\LICENSES.txt" LogicalName="PlainSequencer.Graphs.d3-graphviz.LICENSES.txt" />
     <EmbeddedResource Include="Graphs\wasm-graphviz\index.js" LogicalName="PlainSequencer.Graphs.wasm-graphviz.index.js" />
+    <EmbeddedResource Include="Logging\GraphPage.html" />
     <EmbeddedResource Include="Logging\HtmlPage.html" />
     <EmbeddedResource Include="SequenceItemActions\PythonWrapper.py" />
   </ItemGroup>

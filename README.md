@@ -206,19 +206,24 @@ The page is most use when something fails, as you can open the step that failed 
 Use `--graph-file` to also write the run as a graph, whether or not it succeeds. The end of the filename is its format, and you can give several:
 
 ```
-PlainSequencer --yaml script.yml --graph-file run.svg
+PlainSequencer --yaml script.yml --graph-file run.html
 PlainSequencer --yaml script.yml --graph-file run.dot run.svg run.png
 ```
 
 | Ending | What it is | What it needs |
 |---|---|---|
+| `.html` | An interactive web page, to open in any browser | Nothing |
 | `.svg` | An image that stays sharp at any size | Graphviz, Edge or Chrome |
 | `.png` | An image that can be used anywhere | Graphviz, Edge or Chrome |
 | `.dot` or `.gv` | DOT notation, which many editors and wikis can draw | Nothing |
 
 It's an overview of the run's shape. Each step is a box with its name, its kind, how long it took and how many tries it needed. The arrows have a short title of the data that went along them. A fan out splits into a branch for each item, and they meet again at the result. Steps that failed are red and say why, with a dashed arrow to the steps that the fail hole ran for them.
 
-Data and errors are cut short to fit, so use the web page to see all of them. You can write both in the same run. Secrets are hidden in the same way, including any named with `--hide`, but **check it before you share it** too.
+Data and errors are cut short to fit. In the `.html` page, click a step to see all of them: what it was given, what it did, its result, and why it failed. Drag to move around, and scroll to zoom. Tab and Enter work too.
+
+The page is one file that needs nothing else, so it works offline and you can send it to someone. It draws the graph itself when it's opened, so even a computer with no screen or browser can write it. That makes each page about 1 MB. For the same details as a line of steps, use `--html-file`. You can write both in the same run.
+
+Secrets are hidden in the same way, including any named with `--hide`, but **check it before you share it** too.
 
 Images are drawn by [Graphviz](https://graphviz.org) if its `dot` program is in the path. Otherwise an installed Edge or Chrome draws them, with a small copy of Graphviz that comes with PlainSequencer. The two can look slightly different. On Windows there is usually nothing to install. On a computer without a browser, such as a server or a Raspberry Pi, install Graphviz:
 
@@ -515,7 +520,7 @@ The actions are done in order, and the step's result is whatever they read, such
 - `wait_for` waits until something can be seen.
 - `read` reads one thing's text, or what is typed in it. A check box gives `true` or `false`, and a dropdown gives the text of what is chosen. It fails if the selector matches more than one, so use `>> nth=0` for the first.
 - `read_all` reads a list, which can be used with `fan_out_model`. It waits for the first one, and fails if there are none.
-- `screenshot` saves what can be seen of the page as a png, which is also shown in the `--html-file` page.
+- `screenshot` saves what can be seen of the page as a png, which is also shown in the `--html-file` page and the `.html` graph.
 
 Selectors are CSS, or [any other that Playwright has](https://playwright.dev/dotnet/docs/other-locators), such as `text=Sign in`. For example:
 

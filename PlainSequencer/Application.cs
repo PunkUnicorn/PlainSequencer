@@ -109,17 +109,17 @@ namespace PlainSequencer
                 if (htmlFile is not null)
                     File.WriteAllText(htmlFile, HtmlWriter.Write(record, secrets));
 
-                isDrawn = await TryDrawGraphAsync(DotWriter.Write(record, secrets), graphFiles);
+                isDrawn = await TryDrawGraphAsync(DotWriter.Write(record, secrets), dot => GraphPageWriter.Write(record, secrets, dot), graphFiles);
             }
             return record.IsSuccess && isDrawn;
         }
 
         /// <summary>The script has already run by now, so this shouldn't hide how that went</summary>
-        private async Task<bool> TryDrawGraphAsync(string dot, string[] graphFiles)
+        private async Task<bool> TryDrawGraphAsync(string dot, Func<string, string> writePage, string[] graphFiles)
         {
             try
             {
-                await graphDrawer.WriteAsync(dot, graphFiles);
+                await graphDrawer.WriteAsync(dot, writePage, graphFiles);
                 return true;
             }
             catch (Exception e)

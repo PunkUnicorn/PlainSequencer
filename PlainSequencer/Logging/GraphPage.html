@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'">
+<title><!--title--></title>
+<style>
+/* The graph fills the page, and what is known about the chosen step opens beside it. The colours and text are the same as the railway line's, in HtmlPage.html */
+:root {
+  color-scheme: light dark;
+  --paper: #ffffff; --ink: #16243d; --quiet: #5a6880; --well: #eef2f7; --rule: #cbd4e1; --fail: #c8102e; --fail-well: #fdecee;
+  --step: #0b5cad; --focus: #a86400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17202f; --ink: #e8edf5; --quiet: #a3b0c5; --well: #212d40; --rule: #3a4961; --fail: #ff7d8a; --fail-well: #42232d;
+    --step: #65a9f2; --focus: #e3a548;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); font: 1rem/1.5 "Gill Sans", "Gill Sans MT", "Gill Sans Nova", Calibri, "Trebuchet MS", sans-serif; }
+header { max-height: 45%; overflow: auto; padding: 1rem 1.5rem; border-bottom: 1px solid var(--rule); }
+h1 { margin: 0; font-size: 1.75rem; font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; }
+h2 { margin: 0; padding-right: 5rem; font-size: 1.5rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+h2:focus { outline: none; }
+h3 { margin: 1rem 0 .25rem; font-size: 1rem; font-weight: 600; }
+p { margin: .25rem 0 0; }
+.when, .cut { color: var(--quiet); }
+.fail-text, .failed h2 { color: var(--fail); font-weight: 600; }
+.tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+button { font: inherit; color: inherit; background: var(--well); border: 1px solid var(--rule); border-radius: .25rem; padding: .25rem .875rem; cursor: pointer; }
+button:hover { border-color: currentColor; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+main { flex: 1; min-height: 0; display: flex; }
+#graph { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+#graph > svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#graph > svg:active { cursor: grabbing; }
+#message { padding: 1.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+aside { position: relative; width: min(34rem, 45%); overflow: auto; padding: 1.25rem 1.5rem 2rem; border-left: 1px solid var(--rule); }
+section + section { margin-top: 2.5rem; }
+#close { position: absolute; top: 1rem; right: 1.5rem; }
+pre { margin: 0; max-height: 28rem; overflow: auto; padding: .75rem; background: var(--well); border-radius: .25rem; font: .875rem/1.5 Consolas, "Cascadia Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+pre.error { background: var(--fail-well); }
+img { display: block; max-width: 100%; border: 1px solid var(--rule); border-radius: .25rem; }
+.tries { margin: 0; padding-left: 1.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Graphviz's own background, and the title that the heading already has */
+.graph > polygon, .graph > text { display: none; }
+.graph text { fill: var(--ink); }
+.cluster polygon, .cluster path { stroke: var(--quiet); }
+.node { cursor: pointer; }
+.node :is(path, polygon) { fill: var(--well); stroke: var(--step); }
+.node.failed :is(path, polygon) { fill: var(--fail-well); stroke: var(--fail); }
+.node:hover :is(path, polygon) { stroke-width: 2.5; }
+.node.chosen :is(path, polygon) { stroke-width: 4; }
+.node:focus { outline: none; }
+.node:focus-visible :is(path, polygon) { stroke: var(--focus); stroke-width: 4; }
+/* These are red in DotWriter.cs if they lead from a fail */
+.edge path { stroke: var(--quiet); }
+.edge polygon { stroke: var(--quiet); fill: var(--quiet); }
+.edge.failed path { stroke: var(--fail); }
+.edge.failed polygon { stroke: var(--fail); fill: var(--fail); }
+
+@media (max-width: 48rem) {
+  header { padding: .75rem 1rem; }
+  h1 { font-size: 1.375rem; }
+  main { flex-direction: column; }
+  aside { width: auto; height: 55%; padding: 1rem 1rem 2rem; border-left: 0; border-top: 1px solid var(--rule); }
+  #close { right: 1rem; }
+}
+</style>
+</head>
+<body>
+<header>
+<!--heading-->
+<div class="tools"><button type="button" id="whole">Whole graph</button><button type="button" id="in">Zoom in</button><button type="button" id="out">Zoom out</button><button type="button" id="fail" hidden>Show next fail</button></div>
+</header>
+<main>
+<div id="graph"><div id="message">Drawing the graph. It needs JavaScript</div></div>
+<aside id="about" aria-label="About the chosen step" hidden><button type="button" id="close">Close</button>
+<!--details-->
+</aside>
+</main>
+<pre id="dot" hidden>
+<!--dot--></pre>
+<script type="text/plain" id="licences">
+<!--licences--></script>
+<script><!--d3--></script>
+<script><!--d3-graphviz--></script>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const graph = byId("graph"), about = byId("about"), message = byId("message");
+const longest = 300;
+let nodes = new Map(), chosen, svg, drawing, behavior, isWhole = true, lastFail = -1;
+
+// Without the graph, everything about each step is still worth having
+const showProblem = problem => {
+  if (svg) return;
+  graph.replaceChildren(message);
+  message.className = "fail-text";
+  message.textContent = `The graph couldn't be drawn, so here are its steps instead. ${problem?.message ?? problem}`;
+  about.hidden = false;
+  byId("close").hidden = true;
+  document.querySelector(".tools").hidden = true;
+  about.querySelectorAll("section").forEach(section => section.hidden = false);
+};
+addEventListener("error", event => showProblem(event.message));
+addEventListener("unhandledrejection", event => showProblem(event.reason));
+
+const smoothly = () => svg.transition().duration(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : longest);
+
+const showWhole = (target = smoothly()) => {
+  const box = drawing.getBBox(), margin = 24;
+  const scale = Math.min(4 / 3, (graph.clientWidth - 2 * margin) / box.width, (graph.clientHeight - 2 * margin) / box.height);
+  if (!(scale > 0)) return;
+  isWhole = true;
+  behavior.transform(target, d3.zoomIdentity
+    .translate(graph.clientWidth / 2, graph.clientHeight / 2).scale(scale)
+    .translate(-box.x - box.width / 2, -box.y - box.height / 2));
+};
+
+const showStep = (id, scale) => {
+  const box = nodes.get(id).getBBox();
+  isWhole = false;
+  behavior.transform(smoothly(), d3.zoomIdentity
+    .translate(graph.clientWidth / 2, graph.clientHeight / 2).scale(scale)
+    .translate(-box.x - box.width / 2, -box.y - box.height / 2));
+};
+
+/** Moves the graph only if it has been zoomed into, and the step's middle isn't in what can be seen */
+const keepInView = id => {
+  if (isWhole) return;
+  const space = graph.getBoundingClientRect(), node = nodes.get(id).getBoundingClientRect();
+  const x = node.x + node.width / 2, y = node.y + node.height / 2;
+  if (x < space.left || x > space.right || y < space.top || y > space.bottom) showStep(id, currentScale());
+};
+
+const currentScale = () => d3.zoomTransform(svg.node()).k;
+
+const choose = id => {
+  nodes.get(chosen)?.classList.remove("chosen");
+  if (chosen) byId(`about-${chosen}`).hidden = true;
+  chosen = id;
+  about.hidden = !id;
+  if (!id) return;
+  nodes.get(id).classList.add("chosen");
+  const section = byId(`about-${id}`);
+  section.hidden = false;
+  about.scrollTop = 0;
+  section.querySelector("h2").focus({ preventScroll: true });
+  keepInView(id);
+};
+
+const close = () => {
+  const node = nodes.get(chosen);
+  choose();
+  node?.focus({ preventScroll: true });
+};
+
+const drawn = () => {
+  message.remove();
+  svg = d3.select(graph).select("svg");
+  drawing = svg.node().querySelector("g");
+  // Then the graph's sizes are the page's, however the window changes
+  svg.attr("viewBox", null).attr("width", null).attr("height", null).attr("role", "group").attr("aria-label", "Graph of the run");
+  behavior = renderer.zoomBehavior();
+  // A click only starts and ends, without a zoom between them
+  behavior.on("zoom.isWhole", event => { if (event.sourceEvent) isWhole = false; });
+
+  for (const node of graph.querySelectorAll(".node")) {
+    const id = node.querySelector("title").textContent, section = byId(`about-${id}`);
+    // Otherwise it is shown when the mouse is over it, and says nothing useful
+    node.querySelector("title").remove();
+    nodes.set(id, node);
+    node.classList.toggle("failed", section.classList.contains("failed"));
+    node.setAttribute("tabindex", "0");
+    node.setAttribute("role", "button");
+    node.setAttribute("aria-label", [...node.querySelectorAll("text")].map(text => text.textContent).join(", "));
+    node.addEventListener("click", () => choose(id));
+    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) keepInView(id); });
+    node.addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      choose(id);
+    });
+  }
+  for (const edge of graph.querySelectorAll(".edge")) {
+    const title = edge.querySelector("title");
+    const [from, to] = title.textContent.split("->");
+    const isToFailHole = edge.querySelector("path").hasAttribute("stroke-dasharray");
+    edge.classList.toggle("failed", isToFailHole || (to === "result" && nodes.get(from).classList.contains("failed")));
+    title.remove();
+  }
+  graph.querySelectorAll("title").forEach(title => title.remove());
+
+  const fails = [...nodes.keys()].filter(id => nodes.get(id).classList.contains("failed")).sort((a, b) => a.slice(4) - b.slice(4));
+  byId("fail").hidden = !fails.length;
+  byId("fail").addEventListener("click", () => {
+    const id = fails[lastFail = (lastFail + 1) % fails.length];
+    choose(id);
+    showStep(id, Math.max(1, currentScale()));
+  });
+
+  const zoomBy = scale => { isWhole = false; behavior.scaleBy(smoothly(), scale); };
+  byId("whole").addEventListener("click", () => showWhole());
+  byId("in").addEventListener("click", () => zoomBy(1.5));
+  byId("out").addEventListener("click", () => zoomBy(1 / 1.5));
+  byId("close").addEventListener("click", close);
+  addEventListener("keydown", event => { if (event.key === "Escape" && chosen) close(); });
+
+  // Until it has been moved, keep all of it in view as the space for it changes
+  new ResizeObserver(() => { if (isWhole) showWhole(svg); }).observe(graph);
+  showWhole(svg);
+};
+
+// Not in a web worker, as that needs Graphviz to be in a file of its own
+const renderer = d3.select(graph).graphviz({ useWorker: false, zoomScaleExtent: [0.01, 8] })
+  .onerror(showProblem)
+  .on("end", () => { if (!svg) drawn(); })
+  .renderDot(byId("dot").textContent);
+</script>
+</body>
+</html>

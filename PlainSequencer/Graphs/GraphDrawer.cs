@@ -7,11 +7,12 @@ using System.Threading.Tasks;
 namespace PlainSequencer.Graphs
 {
     /// <summary>
-    /// Writes the --graph-file files, where a filename's ending is its format. Images need Graphviz, or a browser to run the copy of it that is in here
+    /// Writes the --graph-file files, where a filename's ending is its format. Images need Graphviz, or a browser to run the copy of it that is in here. A web page has its own copy, so writing one needs neither
     /// </summary>
     public class GraphDrawer
     {
         private static readonly string[] textFormats = { "dot", "gv" };
+        private const string pageFormat = "html";
         private static readonly string[] imageFormats = { "svg", "png" };
 
         private readonly Lazy<IGraphviz> graphviz;
@@ -23,21 +24,22 @@ namespace PlainSequencer.Graphs
         /// <summary>What would stop these files from being written, or null</summary>
         public string FindProblem(IEnumerable<string> filenames)
         {
-            var unknown = filenames.Where(filename => !textFormats.Concat(imageFormats).Contains(Format(filename))).ToArray();
+            var unknown = filenames.Where(filename => !textFormats.Concat(imageFormats).Append(pageFormat).Contains(Format(filename))).ToArray();
             if (unknown.Any())
-                return $"--graph-file can't write {string.Join(", ", unknown)}. The end of the filename is its format, which can be .dot, .gv, .svg or .png";
+                return $"--graph-file can't write {string.Join(", ", unknown)}. The end of the filename is its format, which can be .dot, .gv, .html, .svg or .png";
 
             var images = filenames.Where(IsImage).ToArray();
             return images.Any() && graphviz.Value is null
-                ? $"--graph-file can't draw {string.Join(", ", images)}, because it needs Graphviz, Edge or Chrome. Install one of them, or use a filename ending in .dot"
+                ? $"--graph-file can't draw {string.Join(", ", images)}, because it needs Graphviz, Edge or Chrome. Install one of them, or use a filename ending in .html or .dot"
                 : null;
         }
 
         /// <summary>The text files are written first, so that they are there even if the images can't be drawn</summary>
-        public async Task WriteAsync(string dot, IReadOnlyCollection<string> filenames)
+        /// <param name="writePage">Makes the web page from the notation. Only used if one is wanted, as it is big</param>
+        public async Task WriteAsync(string dot, Func<string, string> writePage, IReadOnlyCollection<string> filenames)
         {
             foreach (var filename in filenames.Where(filename => !IsImage(filename)))
-                File.WriteAllText(filename, dot);
+                File.WriteAllText(filename, IsPage(filename) ? writePage(dot) : dot);
 
             var images = filenames.Where(IsImage).ToArray();
             if (!images.Any())
@@ -74,6 +76,9 @@ namespace PlainSequencer.Graphs
             Directory.CreateDirectory(folder);
             return folder;
         }
+
+        /// <summary>Whether it is the interactive web page, which shows the most about each step</summary>
+        internal static bool IsPage(string filename) => Format(filename) == pageFormat;
 
         private static bool IsImage(string filename) => imageFormats.Contains(Format(filename));
 

@@ -1,2 +1,3 @@
 # Kept exactly as published
 PlainSequencer/Graphs/wasm-graphviz/* -text
+PlainSequencer/Graphs/d3-graphviz/* -text

@@ -89,7 +89,7 @@ namespace PlainSequencer.Options
         [Option("html-file", Required = false, HelpText = "Also write the run to this file as a web page, whether or not it succeeds. Replaces the file if it exists")]
         public string HtmlFile { get; set; }
 
-        [Option("graph-file", Required = false, HelpText = "Also write the run to these files as a graph, whether or not it succeeds. The end of each filename is its format: .dot or .gv for DOT notation, or .svg or .png for an image, which needs Graphviz, Edge or Chrome. Replaces the files if they exist")]
+        [Option("graph-file", Required = false, HelpText = "Also write the run to these files as a graph, whether or not it succeeds. The end of each filename is its format: .html for an interactive web page, .dot or .gv for DOT notation, or .svg or .png for an image, which needs Graphviz, Edge or Chrome. Replaces the files if they exist")]
         public IEnumerable<string> GraphFiles { get; set; }
 
         [Option("hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file and --graph-file. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
