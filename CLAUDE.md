@@ -85,6 +85,11 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: a step uses only the first it finds of `http`, `run`, `check`, `load`, `transform`, `save`, `python` and `browser`, and ignores the rest without an error. `load` does the same with `csv` and `json`.
    - Observation: an error is probably best for kinds of step, found when the script loads and before anything runs. `StepType.cs` has the one list to check against. A `python` step's `file` and `code` aren't a clash, as they work together.
    - Observation: a `browser` step's actions already fail clearly if one has two things to do, in `CheckActions` in `SequenceItemBrowser.cs`.
+4. Create Markdown or HTML documentation of the steps, with examples
+   - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
+   - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
+   - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.
+   - Observation: best done after the changes above, as they change settings that it would describe.
 
 ## Previous trip-over points, now resolved
 
