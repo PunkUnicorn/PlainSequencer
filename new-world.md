@@ -17,7 +17,7 @@ The refactor comes before the features because HTML output needs the run recorde
 
 Only the target framework needed to change. .NET 10 was picked over .NET 11 because [both lose support on the same day](https://dotnet.microsoft.com/platform/support/policy/dotnet-core), 14 November 2028, and 10 is the long-term release.
 
-The test packages, such as PactNet 2.5.5, are old but still work, so they were left alone.
+The test packages, such as PactNet 2.5.5, are old but still work, so they were left alone. PactNet has since been removed.
 
 ## 2. Stop losing non-English text
 

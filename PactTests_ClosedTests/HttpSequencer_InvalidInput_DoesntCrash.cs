@@ -1,5 +1,4 @@
 ﻿using Autofac;
-using PactNet.Mocks.MockHttpService.Models;
 using PactTests;
 using PactTests_Shared;
 using PlainSequencer;
@@ -8,9 +7,9 @@ using PlainSequencer.Options;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceScriptLoader;
 using PlainSequencer.Stuff;
-using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace PactTests_ClosedTests
@@ -27,9 +26,6 @@ namespace PactTests_ClosedTests
     /// </summary>
     public class HttpSequencer_InvalidInput_DoesntCrash
     {
-        private readonly PortAllocationFixture mrPorty = new PortAllocationFixture(2000);
-        public Func<int> GetAvailablePort => mrPorty.GetAvailablePort;
-
         [Fact]
         public void NoYaml()
         {
@@ -38,7 +34,7 @@ namespace PactTests_ClosedTests
 
             /* Act */
             var provider = new Application(testOptions, null, null, null, new ConsoleOutputter(), new LogSequence(), new PlainSequencer.Browser.JitBrowserStep(), new PlainSequencer.Graphs.GraphDrawer());
-            var result = provider.RunAsync(null).Result;
+            var result = Task.Run(() => provider.RunAsync(null)).Result;
 
             /* Assert */
             Assert.False(result);
@@ -72,7 +68,7 @@ namespace PactTests_ClosedTests
                 var provider = scope.Resolve<IApplication>();
 
                 /* Act */
-                var result = provider.RunAsync(null).Result;
+                var result = Task.Run(() => provider.RunAsync(null)).Result;
 
                 /* Assert */
                 Assert.False(result);
@@ -82,75 +78,53 @@ namespace PactTests_ClosedTests
         [Fact]
         public void InvalidUrlForSecondSequenceItem()
         {
-            int testPort = GetAvailablePort();
+            /* 𝓐𝓻𝓻𝓪𝓷𝓰𝓮 */
+            var api = new ExpectedRequests()
+                .ExpectGetJson("/first", new { Id = "00000001" })
+                .ExpectGetFromMissingServer("http://doesnt-even-exist-7djemd/totally-invalid-url/00000001", "application/json");
 
-            using (var ConsumeTestYamlPact = new ConsumeHttpSequencerPact("FirstConsumer", testPort))
+            var testYamlSequence = new SequenceScript
             {
-                ConsumeTestYamlPact.MockProviderService.ClearInteractions();
-
-
-                /* 𝓐𝓻𝓻𝓪𝓷𝓰𝓮 */
-                const string expectedMoreDetailString = nameof(expectedMoreDetailString);
-
-                ConsumeTestYamlPact.MockProviderService
-                    .Given("There is an active endpoint that provides a list of ids")
-                    .UponReceiving("A GET request to retrieve the list")
-                    .With(new ProviderServiceRequest
+                sequence = new List<SequenceItem> {
+                    /* First */
+                    new SequenceItem
                     {
-                        Method = HttpVerb.Get,
-                        Path = "/first",
-                        Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                    })
-                    .WillRespondWith(new ProviderServiceResponse
+                        name = "one-of-two-url-ok",
+                        http = new Http
+                        {
+                            header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
+                            method = "GET",
+                            url = $"{ExpectedRequests.Url}/first"
+                        }
+                    },
+                    /* Second */
+                    new SequenceItem
                     {
-                        Status = 200,
-                        Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                        Body = new Dictionary<string, object> { { "Id", "00000001" } }
-                    });
-
-                var testYamlSequence = new SequenceScript
-                {
-                    sequence = new List<SequenceItem> {
-                        /* First */
-                        new SequenceItem
+                        name = "two-of-two-url-doesnt-exist",
+                        http = new Http
                         {
-                            name = "one-of-two-url-ok",
-                            http = new Http
-                            {
-                                header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
-                                method = "GET",
-                                url = $"http://localhost:{testPort}/first"
-                            }
-                        },
-                        /* Second */
-                        new SequenceItem
-                        {
-                            name = "two-of-two-url-doesnt-exist",
-                            http = new Http
-                            {
-                                header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
-                                method = "GET",
-                                url = "http://doesnt-even-exist-7djemd/totally-invalid-url/{{model.Id}}"
-                            }
+                            header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
+                            method = "GET",
+                            url = "http://doesnt-even-exist-7djemd/totally-invalid-url/{{model.Id}}"
                         }
                     }
-                };
-
-                var testOptions = new CommandLineOptions { Direct = testYamlSequence };
-
-                using (var container = AutofacTestSession.ConfigureTestSession(testOptions))
-                using (var scope = container?.BeginLifetimeScope())
-                {
-                    Assert.NotNull(scope); // "Test malfunction: can't create DI scope"
-                    var provider = scope.Resolve<IApplication>();
-
-                    /* 𝓐𝓬𝓽 */
-                    var result = provider.RunAsync(null).Result;
-
-                    /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
-                    Assert.False(result);
-                    ConsumeTestYamlPact.MockProviderService.VerifyInteractions();
                 }
+            };
+
+            var testOptions = new CommandLineOptions { Direct = testYamlSequence };
+
+            using (var container = AutofacTestSession.ConfigureTestSession(testOptions, api))
+            using (var scope = container?.BeginLifetimeScope())
+            {
+                Assert.NotNull(scope); // "Test malfunction: can't create DI scope"
+                var provider = scope.Resolve<IApplication>();
+
+                /* 𝓐𝓬𝓽 */
+                var result = Task.Run(() => provider.RunAsync(null)).Result;
+
+                /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
+                Assert.False(result);
+                api.Verify();
             }
         }
 
@@ -171,7 +145,7 @@ sequence_items:
 
                 /* 𝓐𝓬𝓽 */
                 var provider = new Application(testOptions, new LoadScript(), null, null, new ConsoleOutputter(), new LogSequence(), new PlainSequencer.Browser.JitBrowserStep(), new PlainSequencer.Graphs.GraphDrawer());
-                var result = provider.RunAsync(null).Result;
+                var result = Task.Run(() => provider.RunAsync(null)).Result;
 
                 /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
                 Assert.False(result);

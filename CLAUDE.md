@@ -15,7 +15,7 @@ dotnet test PactTests_ClosedTests
 dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
-- `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
+- `HttpSequencer_BugHunt.cs` runs whole scripts. Put new regression tests there, one per bug.
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph and its images, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
@@ -27,15 +27,10 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
 - `ScriptRunner.Run` skips `Program.cs`. To test options, exit codes or stdin, start the real program, as `RunProgram` does in `HttpSequencer_BugHunt.cs`.
 - `HttpSequencer_SequenceItemDispatcher.cs` and `HttpSequencer_SequenceItemRetryDispatcher.cs` are entirely commented out, so they test nothing.
+- `PactTests_ClosedTests` checks every request that is sent, with `ExpectedRequests`, which stands in for an API without a server. `CannedApis` is simpler, for when only the replies matter. The projects are named after Pact, which they used to use.
 - `UnitTests_ClosedTests` is an empty placeholder.
 
 ### On Linux
-
-The projects only reference `PactNet.Windows`, so every Pact test fails asking for `PactNet.Linux.x64`. To run them, add an uncommitted `Directory.Build.targets` in the root:
-
-```xml
-<Project><ItemGroup Condition="$(MSBuildProjectName.StartsWith('PactTests'))"><PackageReference Include="PactNet.Linux.x64" Version="2.5.5" /></ItemGroup></Project>
-```
 
 Command steps start programs differently on Windows and Linux, and their tests have a command for each. If you touch them, ask for a run on the one you aren't using.
 
@@ -78,22 +73,21 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Rewrite the Pact tests to exclude Pact because Pact was a choice at the time because Matthew needed Pact experience when it was first written, now no longer needed. Simpler solution is more appropriate.
-2. Draw the graph as an interactive web page, for `--graph-file run.html`, with [d3-graphviz](https://github.com/magjac/d3-graphviz)
+1. Draw the graph as an interactive web page, for `--graph-file run.html`, with [d3-graphviz](https://github.com/magjac/d3-graphviz)
    - Observation: it draws DOT in the browser, with panning and zooming, so it can use what `DotWriter` makes. Clicking a step could show its data, as the railway line does, but we would have to write that.
    - Observation: the page should still be one file that needs nothing else, so the scripts have to go inside it, which adds about 1 MB to each page. `Graphs/wasm-graphviz` already has the biggest part, which is Graphviz itself. They also need their licences kept, and the page's content security policy has to allow WebAssembly.
    - Observation: the page could have the finished svg inside it instead, from `GraphDrawer`, with a little script of our own to zoom and to open steps. That is much smaller, but loses d3-graphviz's animations, and needs Graphviz or a browser when the script runs. With d3-graphviz, a computer with neither can still write the page. Try both before choosing.
-3. An async mode for steps, so that some can run at the same time (!?)
+2. An async mode for steps, so that some can run at the same time (!?)
    - Observation: needs a decision first on what it means. The simplest is running a fan-out's items at the same time, with a setting such as `max_at_once: 5`, where leaving it out means one at a time, as now. It suits how a run is a tree, because each item's steps never join up with another's, and it would save the most time.
    - Observation: starting a step in the background and carrying on is much harder. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
    - Observation: for a fan-out, `CompositeSequenceItemAction` is the only loop to change, and the results should stay in the list's order. But what the items share isn't safe to use at the same time: `LogSequence`, `UniqueNo`, `JitBrowserStep`, `PlaywrightBrowser` and the progress file. `ProcessRunner` also blocks a thread while its program runs.
    - Observation: `unique_no` and the order of the progress, fails and diagram would change from run to run. The diagram and web page could be sorted by item. Items that save to the same filename would clash, as would the `browser` step's choice of name for a fail's picture.
    - Observation: many requests at once can overload or be refused by an API, so it should never be on by default.
-4. Investigate letting a script customise its sequence diagram, web page and graph
+3. Investigate letting a script customise its sequence diagram, web page and graph
    - Observation: start with what someone would want to change. Likely ones are a step's title or colour, the text on an arrow, and leaving out steps that aren't interesting, such as transforms.
    - Observation: a setting that means the same in all three is best, such as a step's `title`, put in the `RunRecord` for each writer to use. Templates for a whole output would tie scripts to how the writers work inside.
    - Observation: `breadcrumb` and `stderr_template` are already customised with templates, so follow how they work. A mistake in one should fall back to the default, and never fail the step. What they make must still go through `Hide`.
-5. Create Markdown or HTML documentation of the steps, with examples
+4. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.

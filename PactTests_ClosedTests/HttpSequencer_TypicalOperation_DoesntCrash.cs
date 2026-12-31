@@ -1,7 +1,6 @@
 ﻿using Autofac;
 using FluentAssertions;
 using Newtonsoft.Json;
-using PactNet.Mocks.MockHttpService.Models;
 using PactTests;
 using PactTests_Shared;
 using PlainSequencer;
@@ -14,6 +13,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -31,62 +31,34 @@ namespace PactTests_ClosedTests
     /// </summary>
     public class HttpSequencer_TypicalOperation_DoesntCrash
     {
-        private readonly PortAllocationFixture mrPorty = new PortAllocationFixture(1000);
+        private readonly ExpectedRequests api = new ExpectedRequests();
         private readonly ITestOutputHelper mrOutput;
-
-        public Func<int> GetAvailablePort => mrPorty.GetAvailablePort;
-
-        public ConsumeHttpSequencerPact ConsumeTestYamlPact { get; }
-        public int Port { get; }
 
         public HttpSequencer_TypicalOperation_DoesntCrash(ITestOutputHelper output)
         {
-            Port = GetAvailablePort();
-            var consumerName = $"{nameof(HttpSequencer_TypicalOperation_DoesntCrash)}Consumer";
-            ConsumeTestYamlPact = new ConsumeHttpSequencerPact(consumerName, Port);
-            ConsumeTestYamlPact.MockProviderService.ClearInteractions();
             mrOutput = output;
         }
 
         [Fact]
         public void LoadYaml_ExpectSuccess()
         {
-            int testPort = GetAvailablePort();
-
             string yamlContents = $@"---
 sequence:
   - name: load-yaml-expect-success
     http:
       method: GET
-      url: http://localhost:{testPort}";
+      url: {ExpectedRequests.Url}";
 
-            using (var consumeTestYamlPact = new ConsumeHttpSequencerPact("FirstConsumer", testPort))
             using (var t = new TempFile())
             {
-                consumeTestYamlPact.MockProviderService.ClearInteractions();
-
                 /* 𝓐𝓻𝓻𝓪𝓷𝓰𝓮 */
                 File.WriteAllText(t.Filename, yamlContents);
 
-                consumeTestYamlPact.MockProviderService
-                    .Given("There is an active endpoint")
-                    .UponReceiving("A GET request to touch the endpoint")
-                    .With(new ProviderServiceRequest
-                    {
-                        Method = HttpVerb.Get,
-                        Path = "/",
-                        Headers = new Dictionary<string, object> { { "Accept", "text/plain" } },
-                    })
-                    .WillRespondWith(new ProviderServiceResponse
-                    {
-                        Status = 200,
-                        Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                        Body = { }
-                    });
+                api.ExpectGet("/", "text/plain", "", "application/json; charset=utf-8");
 
                 var testOptions = new CommandLineOptions { YamlFile = t.Filename };
 
-                using var container = AutofacTestSession.ConfigureTestSession(testOptions);
+                using var container = AutofacTestSession.ConfigureTestSession(testOptions, api);
                 using var scope = container?.BeginLifetimeScope();
 
                 scope.Should().NotBeNull("Test malfunction: can't create DI scope");
@@ -94,11 +66,11 @@ sequence:
                 var consumer = scope.Resolve<IApplication>();
 
                 /* 𝓐𝓬𝓽 */
-                var result = consumer.RunAsync(null).Result;
+                var result = Task.Run(() => consumer.RunAsync(null)).Result;
 
                 /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
                 result.Should().BeTrue();
-                consumeTestYamlPact.MockProviderService.VerifyInteractions();
+                api.Verify();
 
                 var sequenceNotation = container.Resolve<ILogSequence>().GetSequenceDiagramNotation(MethodBase.GetCurrentMethod().Name);
                 mrOutput.WriteLine(sequenceNotation);
@@ -110,21 +82,7 @@ sequence:
         {
             /* 𝓐𝓻𝓻𝓪𝓷𝓰𝓮 */
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("There is an active endpoint")
-                .UponReceiving("A GET request to the endpoint")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/",
-                    Headers = new Dictionary<string, object> { { "Accept", "text/plain" } },
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "text/plain" } },
-                    Body = ""
-                });
+            api.ExpectGet("/", "text/plain", "", "text/plain");
 
             /*
             * One sequence, the simplest GET with no params
@@ -138,14 +96,14 @@ sequence:
                         http = new Http
                         {
                             method = "GET",
-                            url = $"http://localhost:{Port}"
+                            url = $"{ExpectedRequests.Url}"
                         }
                     }
                 }
             };
 
             var testOptions = new CommandLineOptions { Direct = testYamlSequence };
-            using var container = AutofacTestSession.ConfigureTestSession(testOptions);
+            using var container = AutofacTestSession.ConfigureTestSession(testOptions, api);
             using var scope = container?.BeginLifetimeScope();
 
             scope.Should().NotBeNull("Test malfunction: can't create DI scope");
@@ -153,13 +111,13 @@ sequence:
 
             /* 𝓐𝓬𝓽 */
 
-            var result = consumer.RunAsync(null).Result;
+            var result = Task.Run(() => consumer.RunAsync(null)).Result;
 
 
             /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
 
             result.Should().BeTrue();
-            ConsumeTestYamlPact.MockProviderService.VerifyInteractions();
+            api.Verify();
 
             var sequenceNotation = container.Resolve<ILogSequence>().GetSequenceDiagramNotation(MethodBase.GetCurrentMethod().Name);
             mrOutput.WriteLine(sequenceNotation);
@@ -172,38 +130,9 @@ sequence:
 
             const string expectedMoreDetailString = nameof(expectedMoreDetailString);
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("There is an active endpoint that provides a list of ids")
-                .UponReceiving("A GET request to retrieve the list")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/first",
-                    Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                    Body = new List<object> { new { Id = "00000001" } }
-                });
+            api.ExpectGetJson("/first", new List<object> { new { Id = "00000001" } });
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("Given there is more detail for item id 00000001")
-                .UponReceiving("A GET request for more detail for item id 00000001")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/second/00000001",
-                    Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                    Body = { }
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                    Body = new { detail = expectedMoreDetailString }
-                });
+            api.ExpectGetJson("/second/00000001", new { detail = expectedMoreDetailString });
 
             var testYamlSequence = new SequenceScript
             {
@@ -218,7 +147,7 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/first"
+                            url = $"{ExpectedRequests.Url}/first"
                         }
                     },
                     /* Second */
@@ -230,14 +159,14 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/second/" + "{{model.Id}}"
+                            url = $"{ExpectedRequests.Url}/second/" + "{{model.Id}}"
                         }
                     }
                 }
             };
 
             var testOptions = new CommandLineOptions { Direct = testYamlSequence };
-            using var container = AutofacTestSession.ConfigureTestSession(testOptions);
+            using var container = AutofacTestSession.ConfigureTestSession(testOptions, api);
             using var scope = container?.BeginLifetimeScope();
 
             scope.Should().NotBeNull("Test malfunction: can't create DI scope");
@@ -245,7 +174,7 @@ sequence:
 
             /* 𝓐𝓬𝓽 */
 
-            var result = consumer.RunAsync(null).Result;
+            var result = Task.Run(() => consumer.RunAsync(null)).Result;
 
 
             /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
@@ -254,7 +183,7 @@ sequence:
             mrOutput.WriteLine(sequenceNotation);
 
             result.Should().BeTrue();
-            ConsumeTestYamlPact.MockProviderService.VerifyInteractions();
+            api.Verify();
         }
 
         [Fact]
@@ -266,43 +195,14 @@ sequence:
             const string expectedMoreDetailForItem2 = nameof(expectedMoreDetailForItem2);
             const string expectedMoreDetailForItem3 = nameof(expectedMoreDetailForItem3);
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("There is an active endpoint that provides a response of a single complex object")
-                .UponReceiving("A GET request to retrieve the complex object")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/get-complex-object",
-                    Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                    Body = new { 
-                        Id = "00000001", 
-                        NestedArray = new [] { "Item1", "Item2", "Item3" } 
-                    }
-                });
+            api.ExpectGetJson("/get-complex-object", new { 
+                Id = "00000001", 
+                NestedArray = new [] { "Item1", "Item2", "Item3" } 
+            });
 
             void local_MakeMockProviderFor(string keyName, string expectedMoreDetailstring)
             { 
-                ConsumeTestYamlPact.MockProviderService
-                    .Given($"Given there is more detail for {keyName}")
-                    .UponReceiving($"A GET request for more detail for {keyName}")
-                    .With(new ProviderServiceRequest
-                    {
-                        Method = HttpVerb.Get,
-                        Path = $"/detail/{keyName}",
-                        Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                        Body = { }
-                    })
-                    .WillRespondWith(new ProviderServiceResponse
-                    {
-                        Status = 200,
-                        Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                        Body = new { detail = expectedMoreDetailstring }
-                    });
+                api.ExpectGetJson($"/detail/{keyName}", new { detail = expectedMoreDetailstring });
             }
             local_MakeMockProviderFor("Item1", expectedMoreDetailForItem1);
             local_MakeMockProviderFor("Item2", expectedMoreDetailForItem2);
@@ -320,7 +220,7 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/get-complex-object"
+                            url = $"{ExpectedRequests.Url}/get-complex-object"
                         },
                     },
                     /* Second, transform the model so property 'NestedItem' is now the whole model */
@@ -348,14 +248,14 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/detail/" + "{{model}}"
+                            url = $"{ExpectedRequests.Url}/detail/" + "{{model}}"
                         }
                     }
                 }
             };
 
             var testOptions = new CommandLineOptions { Direct = testYamlSequence };
-            using var container = AutofacTestSession.ConfigureTestSession(testOptions);
+            using var container = AutofacTestSession.ConfigureTestSession(testOptions, api);
             using var scope = container?.BeginLifetimeScope();
 
             scope.Should().NotBeNull("Test malfunction: can't create DI scope");
@@ -363,7 +263,7 @@ sequence:
 
             /* 𝓐𝓬𝓽 */
 
-            var result = consumer.RunAsync(null).Result;
+            var result = Task.Run(() => consumer.RunAsync(null)).Result;
 
 
             /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
@@ -372,7 +272,7 @@ sequence:
             mrOutput.WriteLine(sequenceNotation);
 
             result.Should().BeTrue();
-            ConsumeTestYamlPact.MockProviderService.VerifyInteractions();
+            api.Verify();
         }
 
         [Fact]
@@ -382,38 +282,9 @@ sequence:
 
             const string expectedMoreDetailString = nameof(expectedMoreDetailString);
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("There is an active endpoint that provides a list of one id")
-                .UponReceiving("A GET request to retrieve the list of one id")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/first",
-                    Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                    Body = new List<object> { new { Id = "00000001" } }
-                });
+            api.ExpectGetJson("/first", new List<object> { new { Id = "00000001" } });
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("Given there is more detail for item id 00000001")
-                .UponReceiving("A GET request for more detail for item id 00000001")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/second/00000001",
-                    Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                    Body = { }
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                    Body = new { detail = expectedMoreDetailString }
-                });
+            api.ExpectGetJson("/second/00000001", new { detail = expectedMoreDetailString });
 
             var testYamlSequence = new SequenceScript
             {
@@ -426,7 +297,7 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/first"
+                            url = $"{ExpectedRequests.Url}/first"
                         }
                     },
                     /* Second */
@@ -438,7 +309,7 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/second/" + "{{model.Id}}"
+                            url = $"{ExpectedRequests.Url}/second/" + "{{model.Id}}"
                         }
                     },
                     /* Check */
@@ -455,18 +326,18 @@ sequence:
             };
 
             var testOptions = new CommandLineOptions { Direct = testYamlSequence };
-            using var container = AutofacTestSession.ConfigureTestSession(testOptions);
+            using var container = AutofacTestSession.ConfigureTestSession(testOptions, api);
             using var scope = container?.BeginLifetimeScope();
 
             scope.Should().NotBeNull("Test malfunction: can't create DI scope");
             var consumer = scope.Resolve<IApplication>();
 
             /* 𝓐𝓬𝓽 */
-            var result = consumer.RunAsync(null).Result;
+            var result = Task.Run(() => consumer.RunAsync(null)).Result;
 
 
             /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
-            ConsumeTestYamlPact.MockProviderService.VerifyInteractions();
+            api.Verify();
 
             result.Should().BeTrue();
 
@@ -483,38 +354,9 @@ sequence:
 
             const string expectedMoreDetailString = nameof(expectedMoreDetailString);
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("There is an active endpoint that provides a complex object that contains an id")
-                .UponReceiving("A GET request to retrieve the object")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/first",
-                    Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                    Body =  new { Id = "00000001" }
-                });
+            api.ExpectGetJson("/first", new { Id = "00000001" });
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("Given there is more detail for item id 00000001")
-                .UponReceiving("A GET request for more detail for item id 00000001")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/second/00000001",
-                    Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                    Body = { }
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                    Body = new { detail = expectedMoreDetailString }
-                });
+            api.ExpectGetJson("/second/00000001", new { detail = expectedMoreDetailString });
 
             var testYamlSequence = new SequenceScript
             {
@@ -528,7 +370,7 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/first"
+                            url = $"{ExpectedRequests.Url}/first"
                         }
                     },
                     /* Second */
@@ -539,7 +381,7 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/second/" + "{{model.Id}}"
+                            url = $"{ExpectedRequests.Url}/second/" + "{{model.Id}}"
                         }
                     },
                     /* Check */
@@ -556,7 +398,7 @@ sequence:
             };
 
             var testOptions = new CommandLineOptions { Direct = testYamlSequence };
-            using var container = AutofacTestSession.ConfigureTestSession(testOptions);
+            using var container = AutofacTestSession.ConfigureTestSession(testOptions, api);
             using var scope = container?.BeginLifetimeScope();
 
             scope.Should().NotBeNull("Test malfunction: can't create DI scope");
@@ -565,13 +407,13 @@ sequence:
 
             /* 𝓐𝓬𝓽 */
 
-            var result = consumer.RunAsync(null).Result;
+            var result = Task.Run(() => consumer.RunAsync(null)).Result;
 
 
             /* 𝓐𝓼𝓼𝓮𝓻𝓽 */
 
             result.Should().BeFalse();
-            ConsumeTestYamlPact.MockProviderService.VerifyInteractions();
+            api.Verify();
 
             var output = container.Resolve<ConsoleOutputterTest>();
             var actual = output.Output.Length == 0
@@ -610,21 +452,7 @@ sequence:
         {
             /* 𝓐𝓻𝓻𝓪𝓷𝓰𝓮 */
 
-            ConsumeTestYamlPact.MockProviderService
-                .Given("There is an active endpoint that provides a list of ids")
-                .UponReceiving("A GET request to retrieve the list")
-                .With(new ProviderServiceRequest
-                {
-                    Method = HttpVerb.Get,
-                    Path = "/first",
-                    Headers = new Dictionary<string, object> { { "Accept", "application/json" } },
-                })
-                .WillRespondWith(new ProviderServiceResponse
-                {
-                    Status = 200,
-                    Headers = new Dictionary<string, object> { { "Content-Type", "application/json; charset=utf-8" } },
-                    Body = new[] { new { Id = "00000001" }, new { Id = "00000002" }, new { Id = "00000003" } }
-                });
+            api.ExpectGetJson("/first", new[] { new { Id = "00000001" }, new { Id = "00000002" }, new { Id = "00000003" } });
 
             using var t = new TempFile();
             File.WriteAllText(t.Filename, "colA,colB,colC\nrow1a,row1b,row1c\nrow2a,row2b,row2c");
@@ -639,7 +467,7 @@ sequence:
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
                             method = "GET",
-                            url = $"http://localhost:{Port}/first"
+                            url = $"{ExpectedRequests.Url}/first"
                         }
                     },
                     /* Second - csv */
@@ -710,7 +538,7 @@ sequence:
             };
 
             var testOptions = new CommandLineOptions { Direct = testYamlSequence };
-            using var container = AutofacTestSession.ConfigureTestSession(testOptions);
+            using var container = AutofacTestSession.ConfigureTestSession(testOptions, api);
             using var scope = container?.BeginLifetimeScope();
 
             scope.Should().NotBeNull("Test malfunction: can't create DI scope");
@@ -719,7 +547,7 @@ sequence:
 
             /* 𝓐𝓬𝓽 */
 
-            var result = consumer.RunAsync(null).Result;
+            var result = Task.Run(() => consumer.RunAsync(null)).Result;
 
 
             /* 𝓢𝓮𝓺𝓾𝓮𝓷𝓬𝓮 𝓓𝓲𝓪𝓰𝓻𝓪𝓶 */
@@ -735,7 +563,7 @@ sequence:
 
             output.Error.Should().BeEmpty();
 
-            ConsumeTestYamlPact.MockProviderService.VerifyInteractions();
+            api.Verify();
 
             JsonConvert.DeserializeObject<string[]>(output.Output)
                 .Should()
