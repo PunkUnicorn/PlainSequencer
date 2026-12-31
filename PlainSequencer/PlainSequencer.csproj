@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Graphs\wasm-graphviz\index.js" LogicalName="PlainSequencer.Graphs.wasm-graphviz.index.js" />
     <EmbeddedResource Include="Logging\HtmlPage.html" />
     <EmbeddedResource Include="SequenceItemActions\PythonWrapper.py" />
   </ItemGroup>

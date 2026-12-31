@@ -1,0 +1,1 @@
+Graphviz 16.1.3 built for WebAssembly, for `BrowserGraphviz.cs`. `index.js` is the unchanged `dist/index.js` of [@hpcc-js/wasm-graphviz](https://www.npmjs.com/package/@hpcc-js/wasm-graphviz) 1.32.2. To update it, replace all three files with those from a newer version.

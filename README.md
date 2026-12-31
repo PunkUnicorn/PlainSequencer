@@ -191,10 +191,10 @@ PlainSequencer --yaml script.yml --html-file run.html
 
 It draws the run as a railway line. Each step is a stop, which opens to show what it was given, what it did and its result. A fan out splits into a line for each item, and the result is at the end. It also has things that the diagram doesn't, such as how long each step took, and why each try failed before a retry. It's a single file that needs nothing else, and the other output stays the same.
 
-**Check it before you share it.** The page has all of the run's data. It hides the values of any `--args` with names ending in `key`, `token`, `secret`, `password`, `pwd`, `auth` or `credentials`, and you can name others with `--html-hide`:
+**Check it before you share it.** The page has all of the run's data. It hides the values of any `--args` with names ending in `key`, `token`, `secret`, `password`, `pwd`, `auth` or `credentials`, and you can name others with `--hide`:
 
 ```
-PlainSequencer --yaml script.yml --args api_key=abc123 user=paul --html-file run.html --html-hide user
+PlainSequencer --yaml script.yml --args api_key=abc123 user=paul --html-file run.html --hide user
 ```
 
 It can't hide secrets that are written in the script itself, or that come from a reply, such as a token from logging in. Nor can it hide anything in a screenshot.
@@ -203,16 +203,30 @@ The page is most use when something fails, as you can open the step that failed 
 
 ## The run as a graph
 
-Use `--dot-file` to also write the run as DOT notation, whether or not it succeeds. [Graphviz](https://graphviz.org) turns that into a picture, as do many editors and wikis:
+Use `--graph-file` to also write the run as a graph, whether or not it succeeds. The end of the filename is its format, and you can give several:
 
 ```
-PlainSequencer --yaml script.yml --dot-file run.dot
-dot -Tsvg run.dot -o run.svg
+PlainSequencer --yaml script.yml --graph-file run.svg
+PlainSequencer --yaml script.yml --graph-file run.dot run.svg run.png
 ```
+
+| Ending | What it is | What it needs |
+|---|---|---|
+| `.svg` | An image that stays sharp at any size | Graphviz, Edge or Chrome |
+| `.png` | An image that can be used anywhere | Graphviz, Edge or Chrome |
+| `.dot` or `.gv` | DOT notation, which many editors and wikis can draw | Nothing |
 
 It's an overview of the run's shape. Each step is a box with its name, its kind, how long it took and how many tries it needed. The arrows have a short title of the data that went along them. A fan out splits into a branch for each item, and they meet again at the result. Steps that failed are red and say why, with a dashed arrow to the steps that the fail hole ran for them.
 
-Data and errors are cut short to fit, so use the web page to see all of them. You can write both in the same run. Secrets are hidden in the same way, including any named with `--html-hide`, but **check it before you share it** too.
+Data and errors are cut short to fit, so use the web page to see all of them. You can write both in the same run. Secrets are hidden in the same way, including any named with `--hide`, but **check it before you share it** too.
+
+Images are drawn by [Graphviz](https://graphviz.org) if its `dot` program is in the path. Otherwise an installed Edge or Chrome draws them, with a small copy of Graphviz that comes with PlainSequencer. The two can look slightly different. On Windows there is usually nothing to install. On a computer without a browser, such as a server or a Raspberry Pi, install Graphviz:
+
+```
+sudo apt install graphviz
+```
+
+If there is nothing to draw an image with, that's an error before the script runs. If the drawing itself goes wrong, the script has already run, so its result is still there, but the exit code is 1.
 
 ## Mistakes in scripts
 

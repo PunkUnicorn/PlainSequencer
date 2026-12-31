@@ -1,5 +1,6 @@
 ﻿using Newtonsoft.Json;
 using PlainSequencer.Browser;
+using PlainSequencer.Graphs;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Script;
@@ -25,6 +26,7 @@ namespace PlainSequencer
         private readonly IConsoleOutputter outputter;
         private readonly ILogSequence logSequence;
         private readonly JitBrowserStep jitBrowserStep;
+        private readonly GraphDrawer graphDrawer;
         private SequenceScript script;
 
         public Application(ICommandLineOptions commandLineOptions, 
@@ -33,7 +35,8 @@ namespace PlainSequencer
             IHttpClientProvider httpClientProvider, 
             IConsoleOutputter outputter,
             ILogSequence logSequence,
-            JitBrowserStep jitBrowserStep)
+            JitBrowserStep jitBrowserStep,
+            GraphDrawer graphDrawer)
         {
             this.commandLineOptions = commandLineOptions;
             this.scriptLoader = scriptLoader;
@@ -42,6 +45,7 @@ namespace PlainSequencer
             this.outputter = outputter;
             this.logSequence = logSequence;
             this.jitBrowserStep = jitBrowserStep;
+            this.graphDrawer = graphDrawer;
         }
 
         private int uniqueNo = 0;
@@ -69,32 +73,28 @@ namespace PlainSequencer
                 return false;
 
             // Rather than getting halfway through the script first
-            if ((ScriptChecker.FindProblems(script) ?? jitBrowserStep.FindProblem(script)) is string problem)
+            var graphFiles = commandLineOptions.GraphFiles?.ToArray() ?? Array.Empty<string>();
+            if ((ScriptChecker.FindProblems(script) ?? jitBrowserStep.FindProblem(script) ?? graphDrawer.FindProblem(graphFiles)) is string problem)
             {
                 outputter.ErrorLine(problem);
                 return false;
             }
 
-            var drawings = new (string Filename, Func<RunRecord, SecretHider, string> Write)[]
-                {
-                    (commandLineOptions.HtmlFile, HtmlWriter.Write),
-                    (commandLineOptions.DotFile, DotWriter.Write)
-                }
-                .Where(drawing => !string.IsNullOrWhiteSpace(drawing.Filename))
-                .Select(drawing => (Filename: Path.GetFullPath(drawing.Filename), drawing.Write))
-                .ToArray();
+            var htmlFile = string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile) ? null : Path.GetFullPath(commandLineOptions.HtmlFile);
+            graphFiles = graphFiles.Select(Path.GetFullPath).ToArray();
 
-            if (!drawings.Any())
+            if (htmlFile is null && !graphFiles.Any())
                 return await RunScriptAsync(startModel);
 
             // Do this first, so that a filename it can't write to is found before the script does anything
-            foreach (var drawing in drawings)
-                File.WriteAllText(drawing.Filename, "");
+            foreach (var filename in graphFiles.Append(htmlFile).Where(filename => filename is not null))
+                File.WriteAllText(filename, "");
 
             var record = logSequence.Record;
+            var isDrawn = false;
             try
             {
-                return record.IsSuccess = await RunScriptAsync(startModel);
+                record.IsSuccess = await RunScriptAsync(startModel);
             }
             catch (Exception e)
             {
@@ -104,8 +104,28 @@ namespace PlainSequencer
             finally
             {
                 record.Finished = DateTime.Now;
-                foreach (var drawing in drawings)
-                    File.WriteAllText(drawing.Filename, drawing.Write(record, new SecretHider(commandLineOptions)));
+
+                var secrets = new SecretHider(commandLineOptions);
+                if (htmlFile is not null)
+                    File.WriteAllText(htmlFile, HtmlWriter.Write(record, secrets));
+
+                isDrawn = await TryDrawGraphAsync(DotWriter.Write(record, secrets), graphFiles);
+            }
+            return record.IsSuccess && isDrawn;
+        }
+
+        /// <summary>The script has already run by now, so this shouldn't hide how that went</summary>
+        private async Task<bool> TryDrawGraphAsync(string dot, string[] graphFiles)
+        {
+            try
+            {
+                await graphDrawer.WriteAsync(dot, graphFiles);
+                return true;
+            }
+            catch (Exception e)
+            {
+                outputter.ErrorLine($"Couldn't draw the --graph-file: {e.GetBaseException().Message}");
+                return false;
             }
         }
 

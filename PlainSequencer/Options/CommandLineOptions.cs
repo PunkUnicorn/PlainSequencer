@@ -42,11 +42,11 @@ namespace PlainSequencer.Options
                 return null;
             }
 
-            var unknownNames = options?.HtmlHide?.Except(SequenceItemStatic.GetArgs(options)?.Keys ?? Enumerable.Empty<string>()).ToArray();
+            var unknownNames = options?.Hide?.Except(SequenceItemStatic.GetArgs(options)?.Keys ?? Enumerable.Empty<string>()).ToArray();
             if (unknownNames?.Length > 0)
             {
                 // Otherwise a typo would leave a secret in the file
-                Console.Error.WriteLine($"--html-hide has names that aren't in --args: {string.Join(", ", unknownNames)}");
+                Console.Error.WriteLine($"--hide has names that aren't in --args: {string.Join(", ", unknownNames)}");
                 return null;
             }
 
@@ -89,11 +89,11 @@ namespace PlainSequencer.Options
         [Option("html-file", Required = false, HelpText = "Also write the run to this file as a web page, whether or not it succeeds. Replaces the file if it exists")]
         public string HtmlFile { get; set; }
 
-        [Option("dot-file", Required = false, HelpText = "Also write the run to this file as DOT notation for Graphviz, whether or not it succeeds. Replaces the file if it exists")]
-        public string DotFile { get; set; }
+        [Option("graph-file", Required = false, HelpText = "Also write the run to these files as a graph, whether or not it succeeds. The end of each filename is its format: .dot or .gv for DOT notation, or .svg or .png for an image, which needs Graphviz, Edge or Chrome. Replaces the files if they exist")]
+        public IEnumerable<string> GraphFiles { get; set; }
 
-        [Option("html-hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file and --dot-file. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
-        public IEnumerable<string> HtmlHide { get; set; }
+        [Option("hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file and --graph-file. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
+        public IEnumerable<string> Hide { get; set; }
 
         public static IEnumerable<string> GetCommands()
         {

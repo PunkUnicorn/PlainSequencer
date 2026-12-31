@@ -45,7 +45,7 @@ The fail hole is still passed from step to step, which the plan was to stop. Ste
 
 What was decided:
 
-- **Secrets:** the values of `--args` with names like `api_key` are hidden, and `--html-hide` names others. It can't hide what is written in the script, or comes from a reply.
+- **Secrets:** the values of `--args` with names like `api_key` are hidden, and `--hide` names others. It can't hide what is written in the script, or comes from a reply.
 - **Very large data:** each piece is cut at 200,000 characters, with a note to say so.
 - **The fail hole:** its steps are on the page, below the main line. Its `stderr_template` still only has the diagram.
 

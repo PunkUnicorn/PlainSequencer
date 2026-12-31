@@ -23,7 +23,7 @@ namespace PlainSequencer.Logging
         {
             var args = SequenceItemStatic.GetArgs(options) ?? new Dictionary<string, string>();
             secrets = args
-                .Where(arg => IsSecret(arg.Key) || (options.HtmlHide?.Contains(arg.Key) ?? false))
+                .Where(arg => IsSecret(arg.Key) || (options.Hide?.Contains(arg.Key) ?? false))
                 .Select(arg => arg.Value)
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 // How it looks in a url, and in json, which can itself be inside json

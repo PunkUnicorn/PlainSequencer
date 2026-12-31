@@ -1,6 +1,7 @@
 ﻿using Autofac;
 using PlainSequencer;
 using PlainSequencer.Browser;
+using PlainSequencer.Graphs;
 using PlainSequencer.Autofac;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
@@ -17,7 +18,7 @@ namespace PactTests_Shared
         private static ConsoleOutputterTest testOutput => new ConsoleOutputterTest();
         public static string TestOutput => testOutput.Output;
 
-        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null)
+        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null)
         {
             var builder = new ContainerBuilder();
 
@@ -61,6 +62,9 @@ namespace PactTests_Shared
 
             if (jitBrowserStep != null)
                 builder.RegisterInstance(jitBrowserStep);
+
+            if (graphDrawer != null)
+                builder.RegisterInstance(graphDrawer);
 
             return builder.Build();
         }

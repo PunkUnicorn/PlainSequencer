@@ -21,7 +21,7 @@ namespace PlainSequencer.Logging
         {
             this.outputter = outputter;
             isPictureKept = !string.IsNullOrWhiteSpace(options?.HtmlFile);
-            isResultKept = isPictureKept || !string.IsNullOrWhiteSpace(options?.DotFile);
+            isResultKept = isPictureKept || (options?.GraphFiles?.Any() ?? false);
         }
 
         public RunRecord Record { get; } = new RunRecord();

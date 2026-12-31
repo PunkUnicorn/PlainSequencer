@@ -1,6 +1,7 @@
 ﻿using Autofac;
 using PlainSequencer.Autofac;
 using PlainSequencer.Browser;
+using PlainSequencer.Graphs;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.SequenceItemSupport;
@@ -132,6 +133,7 @@ namespace PlainSequencer
             public static void RegisterSequenceItemActions(ContainerBuilder builder)
             {
                 builder.RegisterInstance(new JitBrowserStep());
+                builder.RegisterInstance(new GraphDrawer());
 
                 foreach (var stepType in StepType.All)
                     builder.RegisterType(stepType.StepClass)
