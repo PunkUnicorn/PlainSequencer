@@ -5,10 +5,7 @@ using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
-using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using static PlainSequencer.SequenceItemActions.SequenceItemStatic;
@@ -63,68 +60,7 @@ namespace PlainSequencer.SequenceItemActions
 		/// <returns>The contents of the executables stdout</returns>
 		private string ProcessExecute(Run run, string workingExec, string workingArgs, string inputmodel)
 		{
-			var outputLines = new List<string>();
-			var errorOutputLines = new List<string>();
-
-			var processStartInfo = new ProcessStartInfo();
-			processStartInfo.CreateNoWindow = true;
-			processStartInfo.RedirectStandardOutput = true;
-			processStartInfo.RedirectStandardInput = true;
-			processStartInfo.RedirectStandardError = true;
-
-			// Otherwise these use the console's code page, which on Windows loses most alphabets
-			processStartInfo.StandardInputEncoding = new UTF8Encoding(false);
-			processStartInfo.StandardOutputEncoding = Encoding.UTF8;
-			processStartInfo.StandardErrorEncoding = Encoding.UTF8;
-
-			processStartInfo.Arguments = workingArgs;
-			processStartInfo.FileName = workingExec;
-
-			if (!string.IsNullOrEmpty(session.WorkingDirectory))
-			{
-				Directory.CreateDirectory(session.WorkingDirectory);
-				processStartInfo.WorkingDirectory = session.WorkingDirectory;
-
-				// A process isn't looked for in its own working directory, so do that here. Otherwise it is found as usual, such as from the path
-				if (File.Exists(InWorkingDirectory(workingExec)))
-					processStartInfo.FileName = InWorkingDirectory(workingExec);
-			}
-
-			using var process = new Process();
-			process.StartInfo = processStartInfo;
-			process.EnableRaisingEvents = true;
-			process.OutputDataReceived += new DataReceivedEventHandler
-			(
-				delegate (object sender, DataReceivedEventArgs e) { if (e.Data != null) outputLines.Add(e.Data); }
-			);
-			process.ErrorDataReceived += new DataReceivedEventHandler
-			(
-				delegate (object sender, DataReceivedEventArgs e) { if (e.Data != null) errorOutputLines.Add(e.Data); }
-			);
-
-			process.Start();
-
-			process.BeginOutputReadLine();
-			process.BeginErrorReadLine();
-
-			try
-			{
-				using (var myStreamWriter = process.StandardInput)
-					myStreamWriter.Write(inputmodel);
-			}
-			catch (IOException)
-			{
-				// The program finished without reading all of its stdin, which it is free to do
-			}
-
-			process.WaitForExit();
-			process.CancelOutputRead();
-			process.CancelErrorRead();
-
-			var exitCode = process.ExitCode;
-
-			string output = string.Join(Environment.NewLine, outputLines);
-			var errorDetail = string.Join(Environment.NewLine, errorOutputLines);
+			var (exitCode, output, errorDetail) = ProcessRunner.Execute(new ProcessStartInfo(workingExec, workingArgs), inputmodel, session.WorkingDirectory);
 			var hasErrorDetail = errorDetail.Length > 0;
 
 			if (exitCode != 0 && !run.is_ignore_exitcode)

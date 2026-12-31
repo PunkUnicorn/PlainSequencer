@@ -24,6 +24,11 @@ namespace PlainSequencer.Script
 		/// A scriban template with run_id, args, command_args and now.
 		/// </summary>
 		public string working_directory { get; set; }
+		/// <summary>
+		/// The Python that python steps use, unless they have an exec of their own. A scriban template.
+		/// If left out it is python, or python3 on Linux and Mac
+		/// </summary>
+		public string python_exec { get; set; }
 
 		public class FailHole
 		{
@@ -71,7 +76,7 @@ end{{end}}";
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.sequence_item_run.FailMessage
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
-                of an http, run, load, check or transform, as the other templates are used before there is a result
+                of an http, run, load, check, transform or python, as the other templates are used before there is a result
             response = the http response. Only in the save and saves of an http, see there
             sequence_item = this yaml sequence item
             sequence_item_run = this step as it runs, such as .Model (what it was given), .FailMessage, .Started
@@ -163,6 +168,7 @@ end{{end}}";
 		public Load load { get; set; }
 		public Transform transform { get; set; }
 		public Save save { get; set; }
+		public Python python { get; set; }
 		//public Fork fork { get; set; }
 		/* Mutually exclusive group end */
 
@@ -265,6 +271,35 @@ end{{end}}";
 		/// True to fail if anything is written to stderr, whatever the exit code
 		/// </summary>
 		public bool is_fail_on_stderr { get; set; }
+		public Save save { get; set; }
+		public List<Save> saves { get; set; }
+	}
+
+	/// <summary>
+	/// Python to run, in a process of its own. If there is both a file and code, the file runs first, and the code can use everything in it.
+	/// They have:
+	///   model, the same as in templates
+	///   args, the command line's --args, by name, such as args["output"]. These are always text
+	///   variables, from the new_variables and loads of earlier steps, by name, such as variables["csv"]
+	/// They must set result, which is this step's result. It has to be something that json can hold, such as a list, a dictionary, text or a number.
+	/// Anything printed goes in the step's notes, and an error fails the step
+	/// </summary>
+	public class Python : IStepSettingsWithSaves
+	{
+		/// <summary>
+		/// Python to run. It isn't a template, because python uses braces itself
+		/// </summary>
+		public string code { get; set; }
+		/// <summary>
+		/// A python file to run, relative to the script's working_directory. A scriban template.
+		/// Its __name__ is only __main__ if there is no code
+		/// </summary>
+		public string file { get; set; }
+		/// <summary>
+		/// The Python to use, such as one in a virtual environment. A scriban template. By default it is the script's python_exec
+		/// </summary>
+		public string exec { get; set; }
+		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.python.file}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}

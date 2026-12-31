@@ -8,7 +8,7 @@ Where PlainSequencer could go next, from a review in December 2026. The steps ar
 | 2. Stop losing non-English text | Done |
 | 3. Refactor the steps | Done |
 | 4. HTML output, next to the diagram | Done |
-| 5. `python` step | To do |
+| 5. `python` step | Done |
 | 6. `browser` step | To do |
 
 The refactor comes before the features because HTML output needs the run recorded differently, and each new kind of step is easier to add after it. The browser comes last so that its screenshots can go in the HTML.
@@ -59,14 +59,21 @@ Run the Python that is already installed, as a separate process.
 | [IronPython](https://github.com/IronLanguages/ironpython3/releases) | Supports .NET 10, but is based on Python 3.4 and can't use packages like NumPy |
 | [Python.NET](https://www.nuget.org/packages/pythonnet), [CSnakes](https://www-1.nuget.org/packages/CSnakes.Runtime) | Run Python inside PlainSequencer, which is more setup than small scripts need |
 
-A `run` step can already do it, with `exec: python` and `args: -X utf8 script.py`. A step of its own would add:
+A `run` step could already do it, with `exec: python` and `args: -X utf8 script.py`. A step of its own adds:
 
 - code written in the script itself, or a filename
 - `model` ready to use, and a simple way to give a result
 - UTF-8 without having to ask for it
 - a setting for which Python to use, such as one in a virtual environment
 
-It should share its process code with `run`. The code shouldn't be a Scriban template, because Python's own braces would clash. Pass values in as data instead.
+It shares its process code with `run`. The code isn't a Scriban template, because Python's own braces would clash. Values are passed in as data instead.
+
+What was decided:
+
+- **`file` and `code` together:** the file runs first, then the code can use what's in it.
+- **Not setting `result`:** this fails the step, so that a typo can't pass unnoticed.
+- **Printing:** this goes in the step's notes, and can't get mixed up with the result.
+- **A time limit:** left out, as `run` doesn't have one either.
 
 ## 6. `browser` step
 

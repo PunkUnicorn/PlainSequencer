@@ -18,6 +18,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_BugHunt.cs` runs whole scripts and needs no Pact server. Put new regression tests there, one per bug.
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, what fails a command, and unknown settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
+- `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_FanOut.cs` covers `fan_out_model`, `is_model_array`, and having nothing to fan out.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
@@ -47,6 +48,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `Logging/LogSequence.cs` records the run in a `RunRecord`, which is only facts. `SequenceDiagramWriter.cs` and `HtmlWriter.cs` each draw it, so put how something looks in those, and add another writer for another kind of output. The page's styles are in `HtmlPage.html`. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
+- `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
 
 To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, including its breadcrumb, comes from that list. A test checks that nothing is missing from it.
 
@@ -61,14 +63,14 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `unique_no` goes up each time `MakeScribanModel` is called, so an extra call changes the numbers that scripts see.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
-- If a step has more than one of `http`, `run`, `check`, `load`, `transform` and `save`, only the first in that order runs, and the others are ignored without an error.
+- If a step has more than one of `http`, `run`, `check`, `load`, `transform`, `save` and `python`, only the first in that order runs, and the others are ignored without an error.
 - Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those limits off, so a template that loops forever will hang.
 - JSON nested more than 64 levels deep is treated as text, without an error. That is Newtonsoft.Json's protection against a crash, so leave it on.
 - In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
 
 ## Proposals
 
-`new-world.md` has the bigger plans: `python` and `browser` steps. Keep its table of what is done up to date. The smaller ones are below.
+`new-world.md` has the bigger plans, of which the `browser` step is left. Keep its table of what is done up to date. The smaller ones are below.
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
@@ -77,6 +79,9 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 2. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough. `fan_out_model` already does.
+3. Plan and resolve the mutually exclusive clashes, such as when both `load` and `http` exist in the same step
+   - Observation: a step uses only the first it finds of `http`, `run`, `check`, `load`, `transform`, `save` and `python`, and ignores the rest without an error. `load` does the same with `csv` and `json`.
+   - Observation: an error is probably best for kinds of step, found when the script loads and before anything runs. `StepType.cs` has the one list to check against. A `python` step's `file` and `code` aren't a clash, as they work together.
 
 ## Previous trip-over points, now resolved
 

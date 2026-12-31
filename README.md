@@ -71,7 +71,7 @@ The progress has a line when each step starts, and another when it succeeds or f
 3f9a1c07 - [2 of 3] get cat fact https://catfact.ninja/fact - Success
 ```
 
-`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform` or `save` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb` or `fail_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
+`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform`, `save` or `python` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb` or `fail_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
 
 ```yaml
   - name: get pokemon
@@ -155,7 +155,7 @@ An empty list means there is nothing to do, so the step and everything after it 
 
 Later steps can then use `{{place.latitude}}`. In `new_variables`, `this_model` is the step's result, and `model` is still what the step was given. A value that is a single expression, like this one, keeps its type, so lists and objects stay usable. Anything else is text. Variables are only set if the step succeeds, and each one can use those above it.
 
-`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check` or `transform` step, for the filename, folder and content. The next step gets the same result as its `model`:
+`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check`, `transform` or `python` step, for the filename, folder and content. The next step gets the same result as its `model`:
 
 ```yaml
   - name: get cat fact
@@ -185,11 +185,49 @@ working_directory: 'runoutput/{{run_id}}'
 
 Full paths are left alone, so with a new folder each run, use a full path to load a file from anywhere else. Commands are looked for in this folder first, then on the path as usual. Templates can use `{{working_directory}}`, which is always a full path.
 
+## Python
+
+A `python` step runs some Python. It needs Python 3.7 or later installed, and can use any packages that it has:
+
+```yaml
+  - name: average age
+    python:
+      code: |
+        ages = [person["age"] for person in model]
+        print("looking at", len(ages), "people")
+        result = sum(ages) / len(ages)
+```
+
+The code must set `result`, which is the step's result. It can be anything that fits in JSON, such as a list, a dictionary, text or a number. To pass on what the step was given, use `result = model`. The code can use:
+
+- `model`, the same as in templates
+- `args`, the command line's `--args`, such as `args["min_age"]`. These are always text, so use `int(args["min_age"])` for a number.
+- `variables`, from the `new_variables` and loads of earlier steps, such as `variables["place"]`
+
+Anything it prints goes in the diagram, and in the progress with `--verbose`, but never in the result. An error fails the step, and says which line it was on.
+
+Python can also be in a `file`. With both, the file runs first, then the code, which can use everything in the file:
+
+```yaml
+  - name: score customers
+    fan_out_model: '{{csv}}'
+    python:
+      file: scoring.py
+      code: |
+        result = {"name": model["name"], "score": score(model)}
+```
+
+If both set `result`, the code's is used. With `code` as well, an `if __name__ == "__main__":` block in the file doesn't run, as if the file was imported.
+
+- `file` is a template, and is relative to the script's `working_directory`. `code` isn't a template, because Python uses braces itself.
+- Python is started as `python` on Windows and `python3` elsewhere. To use another, such as one in a virtual environment, set `python_exec` at the top of the script, or `exec` in the step.
+- Every step starts Python again, for each item of a fan out. For a long list, it's much quicker to loop inside one step.
+
 ## Text in commands
 
 A `run` step sends the model to its program as UTF-8, and expects UTF-8 back. What `--stdin` and `--stdin-model` read should be UTF-8 too. Some programs on Windows use an older encoding unless you ask them not to:
 
-- Python needs `-X utf8`, as in `args: -X utf8 script.py`.
+- Python needs `-X utf8`, as in `args: -X utf8 script.py`. A `python` step does this for you.
 - Commands built into `cmd.exe`, such as `dir`, need `chcp 65001` and then another `cmd`, as in `args: /c "chcp 65001 >nul && cmd /c dir"`.
 
 ## When a step fails

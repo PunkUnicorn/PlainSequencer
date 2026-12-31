@@ -83,6 +83,15 @@ namespace PlainSequencer.SequenceItemActions
                 ["unique_no"] = uniqueNo ?? session.UniqueNo
             };
 
+            foreach (var variable in GetVariables())
+                retval[variable.Key] = variable.Value;
+
+            return retval;
+        }
+
+        /// <summary>Variables from the new_variables and loads of the steps so far</summary>
+        protected Dictionary<string, object> GetVariables()
+        {
             // Furthest back first, so that newer variables replace older ones with the same name.
             // Steps in the fail hole have different parents, but can still use the variables of the script's first step
             var variableLayers = new List<ISequenceItemActionHierarchy> { this };
@@ -91,6 +100,7 @@ namespace PlainSequencer.SequenceItemActions
                 variableLayers.Add(session.Top);
             variableLayers.Reverse();
 
+            var retval = new Dictionary<string, object>();
             foreach (var newVariable in variableLayers.OfType<ISequenceItemResult>().SelectMany(layer => layer.NewVariables))
                 retval[newVariable.Key] = newVariable.Value;
 
