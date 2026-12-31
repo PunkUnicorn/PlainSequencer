@@ -59,7 +59,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
 - An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
-- A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
+- A `new_variables` value only keeps its type if it is one `{{expression}}`, ignoring any spaces around it. Anything else is text, even `value: 5`. There's no setting for a type, because an expression can already give any of them, as the README shows.
 - The script's `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run, and is the folder PlainSequencer was started in if left out. Neither changes the other.
 - With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`. Renaming a step's public properties breaks scripts.
@@ -77,21 +77,18 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
-   - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
-   - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough. `fan_out_model` already does.
-2. Plan and resolve the mutually exclusive clashes, such as when both `load` and `http` exist in the same step
+1. Plan and resolve the mutually exclusive clashes, such as when both `load` and `http` exist in the same step
    - Observation: a step uses only the first it finds of `http`, `run`, `check`, `load`, `transform`, `save`, `python` and `browser`, and ignores the rest without an error. `load` does the same with `csv` and `json`.
    - Observation: an error is probably best for kinds of step, found when the script loads and before anything runs. `StepType.cs` has the one list to check against. A `python` step's `file` and `code` aren't a clash, as they work together.
    - Observation: a `browser` step's actions already fail clearly if one has two things to do, in `CheckActions` in `SequenceItemBrowser.cs`.
-3. Rewrite the Pact tests to exclude Pact because Pact was a choice baseed Matthew needing Pact experience when it was first written, now no longer needed. Simpler solution is more appropriate.
-4. An async mode for steps, so that some can run at the same time (!?)
+2. Rewrite the Pact tests to exclude Pact because Pact was a choice at the time because Matthew needed Pact experience when it was first written, now no longer needed. Simpler solution is more appropriate.
+3. An async mode for steps, so that some can run at the same time (!?)
    - Observation: needs a decision first on what it means. The simplest is running a fan-out's items at the same time, with a setting such as `max_at_once: 5`, where leaving it out means one at a time, as now. It suits how a run is a tree, because each item's steps never join up with another's, and it would save the most time.
    - Observation: starting a step in the background and carrying on is much harder. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
    - Observation: for a fan-out, `CompositeSequenceItemAction` is the only loop to change, and the results should stay in the list's order. But what the items share isn't safe to use at the same time: `LogSequence`, `UniqueNo`, `JitBrowserStep`, `PlaywrightBrowser` and the progress file. `ProcessRunner` also blocks a thread while its program runs.
    - Observation: `unique_no` and the order of the progress, fails and diagram would change from run to run. The diagram and web page could be sorted by item. Items that save to the same filename would clash, as would the `browser` step's choice of name for a fail's picture.
    - Observation: many requests at once can overload or be refused by an API, so it should never be on by default.
-5. Create Markdown or HTML documentation of the steps, with examples
+4. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.

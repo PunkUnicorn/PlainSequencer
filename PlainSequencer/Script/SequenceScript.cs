@@ -191,7 +191,8 @@ end{{end}}";
 		/// Scriban parsed name and value to add new variables after this step.
 		/// Existing variables of the same name are overwritten.
 		/// Only set if the step succeeds. In these templates this_model is this step's result, and model is what the step was given.
-		/// A value that is a single expression, like {{this_model.items}}, keeps its type. Anything else is text.
+		/// A value that is a single expression, like {{this_model.items}}, keeps its type, whatever spaces or new lines are around it.
+		/// Anything else is text, even a number such as 5, which would need to be {{5}}.
 		/// </summary>
 		public NamedStringList new_variables { get; set;}
 	}

@@ -133,7 +133,7 @@ namespace PlainSequencer.SequenceItemActions
 
         private object EvaluateFanOutModel()
         {
-            // Without the trim, a space outside the braces would make it text. It isn't a step yet, so it shouldn't use up a unique_no
+            // Trimmed because text can be an item too, and a yaml block ends with a new line. It isn't a step yet, so it shouldn't use up a unique_no
             var models = ScribanUtil.ScribanEvaluate(sequenceItem.fan_out_model.Trim(), MakeScribanModel(session.NextUniqueNo))
                 ?? throw new InvalidOperationException($"'{Name}' can't fan out, because its fan_out_model gave null: {sequenceItem.fan_out_model.Trim()}");
 

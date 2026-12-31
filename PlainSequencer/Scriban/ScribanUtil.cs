@@ -35,11 +35,12 @@ namespace PlainSequencer.Scriban
 
 		/// <summary>
 		/// Like <see cref="ScribanParse"/>, except that a template which is one expression, such as {{model.items}}, gives
-		/// the actual value, so lists, objects and numbers stay as they are. Anything else gives text
+		/// the actual value, so lists, objects and numbers stay as they are. Spaces and new lines around it are ignored, as they are easy to add
+		/// without noticing, such as the new line at the end of a yaml block. Anything else gives text, exactly as written
 		/// </summary>
 		public static object ScribanEvaluate(string template, object model)
 		{
-			var parsed = Template.Parse(template);
+			var parsed = Template.Parse(template.Trim());
 			if (parsed.HasErrors)
 				return ScribanParse(template, model);
 

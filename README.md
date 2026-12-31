@@ -153,7 +153,18 @@ An empty list means there is nothing to do, so the step and everything after it 
         value: '{{this_model.results[0]}}'
 ```
 
-Later steps can then use `{{place.latitude}}`. In `new_variables`, `this_model` is the step's result, and `model` is still what the step was given. A value that is a single expression, like this one, keeps its type, so lists and objects stay usable. Anything else is text. Variables are only set if the step succeeds, and each one can use those above it.
+Later steps can then use `{{place.latitude}}`. In `new_variables`, `this_model` is the step's result, and `model` is still what the step was given. Variables are only set if the step succeeds, and each one can use those above it.
+
+A value that is a single expression, like this one, keeps its type, so lists and objects stay usable. Anything else is text, even a number such as `value: 5`. To get another type, use an expression for it:
+
+| For | Use |
+|---|---|
+| A number | `'{{5}}'` |
+| A number from text, such as an `--args` | `'{{args.min_age \| string.to_int}}'` |
+| A list | `'{{["x", "y"]}}'` |
+| An object | `'{{ {name: "Ann", age: 3} }}'` |
+| True or false | `'{{this_model.age > 17}}'` |
+| Data from text that is JSON | `'{{some_text \| object.from_json}}'` |
 
 `this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check`, `transform`, `python` or `browser` step, for the filename, folder and content. The next step gets the same result as its `model`:
 
