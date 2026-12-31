@@ -26,7 +26,6 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
 - Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
 - `ScriptRunner.Run` skips `Program.cs`. To test options, exit codes or stdin, start the real program, as `RunProgram` does in `HttpSequencer_BugHunt.cs`.
-- `HttpSequencer_SequenceItemDispatcher.cs` and `HttpSequencer_SequenceItemRetryDispatcher.cs` are entirely commented out, so they test nothing.
 - `PactTests_ClosedTests` checks every request that is sent, with `ExpectedRequests`, which stands in for an API without a server. `CannedApis` is simpler, for when only the replies matter. The projects are named after Pact, which they used to use.
 - `UnitTests_ClosedTests` is an empty placeholder.
 
