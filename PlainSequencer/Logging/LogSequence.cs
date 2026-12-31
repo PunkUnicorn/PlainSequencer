@@ -13,13 +13,15 @@ namespace PlainSequencer.Logging
     {
         private readonly IConsoleOutputter outputter;
         private readonly bool isResultKept;
+        private readonly bool isPictureKept;
         private readonly Dictionary<ISequenceItemAction, StepRecord> steps = new Dictionary<ISequenceItemAction, StepRecord>();
 
         /// <param name="outputter">Where to show progress as it happens, or null to only record it</param>
         public LogSequence(IConsoleOutputter outputter = null, ICommandLineOptions options = null)
         {
             this.outputter = outputter;
-            isResultKept = !string.IsNullOrWhiteSpace(options?.HtmlFile);
+            isPictureKept = !string.IsNullOrWhiteSpace(options?.HtmlFile);
+            isResultKept = isPictureKept || !string.IsNullOrWhiteSpace(options?.DotFile);
         }
 
         public RunRecord Record { get; } = new RunRecord();
@@ -63,7 +65,7 @@ namespace PlainSequencer.Logging
 
         public void Picture(ISequenceItemAction item, string name, byte[] png)
         {
-            if (isResultKept)
+            if (isPictureKept)
                 steps[item].Pictures.Add(new PictureRecord(name, png));
         }
 

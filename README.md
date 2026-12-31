@@ -201,6 +201,19 @@ It can't hide secrets that are written in the script itself, or that come from a
 
 The page is most use when something fails, as you can open the step that failed and see everything it had. In a scheduled run or a build, keep the page along with the exit code, and nobody needs to run it again to see why.
 
+## The run as a graph
+
+Use `--dot-file` to also write the run as DOT notation, whether or not it succeeds. [Graphviz](https://graphviz.org) turns that into a picture, as do many editors and wikis:
+
+```
+PlainSequencer --yaml script.yml --dot-file run.dot
+dot -Tsvg run.dot -o run.svg
+```
+
+It's an overview of the run's shape. Each step is a box with its name, its kind, how long it took and how many tries it needed. The arrows have a short title of the data that went along them. A fan out splits into a branch for each item, and they meet again at the result. Steps that failed are red and say why, with a dashed arrow to the steps that the fail hole ran for them.
+
+Data and errors are cut short to fit, so use the web page to see all of them. You can write both in the same run. Secrets are hidden in the same way, including any named with `--html-hide`, but **check it before you share it** too.
+
 ## Mistakes in scripts
 
 A setting that PlainSequencer doesn't know, such as a typo, stops the script before any of it runs. The error lists all of them, and where they are:

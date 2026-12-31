@@ -89,7 +89,10 @@ namespace PlainSequencer.Options
         [Option("html-file", Required = false, HelpText = "Also write the run to this file as a web page, whether or not it succeeds. Replaces the file if it exists")]
         public string HtmlFile { get; set; }
 
-        [Option("html-hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
+        [Option("dot-file", Required = false, HelpText = "Also write the run to this file as DOT notation for Graphviz, whether or not it succeeds. Replaces the file if it exists")]
+        public string DotFile { get; set; }
+
+        [Option("html-hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file and --dot-file. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
         public IEnumerable<string> HtmlHide { get; set; }
 
         public static IEnumerable<string> GetCommands()

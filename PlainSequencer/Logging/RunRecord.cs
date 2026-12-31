@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace PlainSequencer.Logging
 {
     /// <summary>
-    /// What happened in a run. It is only facts, and how they look is up to what reads it, such as <see cref="SequenceDiagramWriter"/> and <see cref="HtmlWriter"/>
+    /// What happened in a run. It is only facts, and how they look is up to what reads it, such as <see cref="SequenceDiagramWriter"/>, <see cref="HtmlWriter"/> and <see cref="DotWriter"/>
     /// </summary>
     public class RunRecord
     {

@@ -21,6 +21,7 @@ namespace PlainSequencer.Options
         bool IsErrorsToStdOut { get; }
         bool IsNoExpandable { get; }
         string HtmlFile { get; }
+        string DotFile { get; }
         IEnumerable<string> HtmlHide { get; }
     }
 }

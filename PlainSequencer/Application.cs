@@ -75,12 +75,21 @@ namespace PlainSequencer
                 return false;
             }
 
-            if (string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile))
+            var drawings = new (string Filename, Func<RunRecord, SecretHider, string> Write)[]
+                {
+                    (commandLineOptions.HtmlFile, HtmlWriter.Write),
+                    (commandLineOptions.DotFile, DotWriter.Write)
+                }
+                .Where(drawing => !string.IsNullOrWhiteSpace(drawing.Filename))
+                .Select(drawing => (Filename: Path.GetFullPath(drawing.Filename), drawing.Write))
+                .ToArray();
+
+            if (!drawings.Any())
                 return await RunScriptAsync(startModel);
 
             // Do this first, so that a filename it can't write to is found before the script does anything
-            var htmlFile = Path.GetFullPath(commandLineOptions.HtmlFile);
-            File.WriteAllText(htmlFile, "");
+            foreach (var drawing in drawings)
+                File.WriteAllText(drawing.Filename, "");
 
             var record = logSequence.Record;
             try
@@ -95,7 +104,8 @@ namespace PlainSequencer
             finally
             {
                 record.Finished = DateTime.Now;
-                File.WriteAllText(htmlFile, HtmlWriter.Write(record, new SecretHider(commandLineOptions)));
+                foreach (var drawing in drawings)
+                    File.WriteAllText(drawing.Filename, drawing.Write(record, new SecretHider(commandLineOptions)));
             }
         }
 

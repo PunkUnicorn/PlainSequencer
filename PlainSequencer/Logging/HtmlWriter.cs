@@ -237,14 +237,14 @@ namespace PlainSequencer.Logging
             return $"<span class=\"span\"><i style=\"left: min({Percent(started - run.Started)}%, 100% - 3px); width: {Percent(finished - started)}%\"></i></span>";
         }
 
-        private static string Duration(TimeSpan time) => time.TotalSeconds switch
+        internal static string Duration(TimeSpan time) => time.TotalSeconds switch
         {
             < 1 => $"{Math.Max(0, (int)time.TotalMilliseconds)} ms",
             < 60 => $"{time.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s",
             _ => $"{(int)time.TotalMinutes} min {time.Seconds} s"
         };
 
-        private static string Count(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
+        internal static string Count(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
 
         private string Hide(string text) => secrets.Hide(text);
 
