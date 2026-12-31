@@ -2,7 +2,6 @@
 using PlainSequencer.Autofac;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.SequenceScriptLoader;
 using PlainSequencer.Stuff;
@@ -131,29 +130,10 @@ namespace PlainSequencer
 
             public static void RegisterSequenceItemActions(ContainerBuilder builder)
             {
-                builder.RegisterType<SequenceItemSave>()
-                    .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)
-                    .InstancePerDependency();
-
-                builder.RegisterType<SequenceItemCheck>()
-                    .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)
-                    .InstancePerDependency();
-
-                builder.RegisterType<SequenceItemTransform>()
-                    .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)
-                    .InstancePerDependency();
-
-                builder.RegisterType<SequenceItemHttp>()
-                    .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)
-                    .InstancePerDependency();
-
-                builder.RegisterType<SequenceItemLoad>()
-                    .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)
-                    .InstancePerDependency();
-
-                builder.RegisterType<SequenceItemRun>()
-                    .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)
-                    .InstancePerDependency();
+                foreach (var stepType in StepType.All)
+                    builder.RegisterType(stepType.StepClass)
+                        .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)
+                        .InstancePerDependency();
             }
         }
     }

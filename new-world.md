@@ -6,7 +6,7 @@ Where PlainSequencer could go next, from a review in December 2026. The steps ar
 |---|---|
 | 1. Move to .NET 10 | Done |
 | 2. Stop losing non-English text | Done |
-| 3. Refactor the steps | To do |
+| 3. Refactor the steps | Done |
 | 4. HTML output, next to the diagram | To do |
 | 5. `python` step | To do |
 | 6. `browser` step | To do |
@@ -25,19 +25,14 @@ On Windows, text went to and from commands in the console's old code page, and s
 
 ## 3. Refactor the steps
 
-What is wrong now:
+- **Shared code:** all six step classes repeated the same fail wrapper, retry policy and attempt counter. `SequenceItemAbstract` now does these, leaving each step with only what one attempt does.
+- **One list of step types:** `StepType.cs` replaces the four places that each kind of step had to be added to. A test checks that none are missing.
+- **Fan-out isn't a step:** `CompositeSequenceItemAction` no longer pretends to be one, so it has no members that throw.
+- **Dead code:** removed from the steps, their builder and `Application.cs`.
 
-- **Repeated code:** all six step classes repeat the same fail wrapper (`FailableRun`), retry policy, attempt counter and missing-section check. `SequenceItemAbstract` should do these, leaving each step with only what one attempt does.
-- **Step types listed in many places:** each is in `Program.cs`, `AutofacSequenceItemActionFactory.cs`, and twice in `Breadcrumb.cs`. One list should replace them, which removes the trap of a wrong breadcrumb without any error. A shared interface for the settings that every kind of step has (`breadcrumb`, `save`, `saves`) would help.
-- **Fan-out pretends to be a step:** `CompositeSequenceItemAction` throws on seven members it can't support, so its interfaces need splitting.
-- **The fail hole is passed through every step:** `AddToFailHoleAsync` is a delegate handed down the whole tree, only for the step that fails to call.
-- **Dead code:** the `Compile` methods, `WithTemplateCompiling`, `GetCallGraph`, the unreachable part of `Clone`, and the blocks that are commented out.
+Scripts run as before. 20 scripts, with retries, fails, fan-outs and saves, gave the same output, requests and files with the old and new versions.
 
-What to be careful of:
-
-- `http` and `check` don't throw on their last failed attempt. They call `Fail` and carry on, so that the result is still saved. The shared code has to allow for that.
-- Templates use the C# names, such as `.FailMessage`, `.Model`, `.PeerIndex` and `.SequenceDiagramNotation`, so renaming those breaks scripts.
-- Scripts should run exactly as before. The existing tests run whole scripts, so they should pass without being changed.
+The fail hole is still passed from step to step, which the plan was to stop. Steps inside the fail hole need a different one, so that their own fails don't go back into it, and passing it along is the simplest way to do that.
 
 ## 4. HTML output, next to the diagram
 

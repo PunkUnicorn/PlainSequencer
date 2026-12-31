@@ -1,15 +1,11 @@
 ﻿using Microsoft.AspNetCore.WebUtilities;
-using Newtonsoft.Json;
 using PlainSequencer.Autofac;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Scriban;
-using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff.Interfaces;
 using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -20,8 +16,11 @@ using static PlainSequencer.SequenceItemActions.SequenceItemStatic;
 
 namespace PlainSequencer.SequenceItemActions
 {
-    public class SequenceItemHttp : SequenceItemAbstract, ISequenceItemAction, ISequenceItemActionRun, ISequenceItemActionHierarchy
+    public class SequenceItemHttp : SequenceItemAbstract
     {
+        /// <summary>For the url, query and body, so that every retry sends the same request</summary>
+        private object requestModel;
+
         public string WorkingMethod { get; private set; }
         public string WorkingUri { get; private set; }
         public string WorkingBody { get; private set; }
@@ -32,177 +31,108 @@ namespace PlainSequencer.SequenceItemActions
         public SequenceItemHttp(ILogSequence logProgress, ISequenceSession session, ICommandLineOptions commandLineOptions, ISequenceItemActionBuilderFactory itemActionBuilderFactory, SequenceItemCreateParams @params)
             : base(logProgress, session, commandLineOptions, itemActionBuilderFactory, @params) { }
 
-        public IEnumerable<string> Compile(SequenceItem sequenceItem)
-        {
-            return new string[] { };
-        }
+        protected override void Prepare() => requestModel = MakeScribanModel();
 
-        protected override async Task<object> ActionAsyncInternal(CancellationToken cancelToken)
+        protected override async Task AttemptAsync(CancellationToken cancelToken)
         {
-            return await FailableRun<object>(logProgress, this, async delegate 
+            // Every attempt needs its own request, a HttpRequestMessage can only be sent once
+            var httpResponse = await HttpClientProvider.Client.SendAsync(MakeRequest(), cancelToken);
+            if (!httpResponse.IsSuccessStatusCode)
             {
-                var w = MakeRetryPolicy();
+                var failMessage = $"Http response status code: {httpResponse.StatusCode}";
+                if (IsRetryLeft)
+                    throw new HttpRequestException(failMessage);
 
-                if (this.sequenceItem.http == null)
-                    throw new NullReferenceException($"{nameof(this.sequenceItem)}.{nameof(this.sequenceItem.http)} missing");
-
-                var scribanModel = this.MakeScribanModel();
-
-                return await w.ExecuteAsync(async () =>
-                {
-                    ++this.ActionExecuteCount;
-
-                    // Every attempt needs its own request, a HttpRequestMessage can only be sent once
-                    this.WorkingUri = ScribanUtil.ScribanParse(this.sequenceItem.http.url, scribanModel);
-                    var request = MakeRequestWithHeaders(this.commandLineOptions, this.session.Script, this.sequenceItem);
-
-                    var http_response = await DoHttpActionAsync(request, scribanModel);
-                    var statusCodeFail = !http_response.IsSuccessStatusCode;
-                    if (statusCodeFail)
-                    {
-                        var failMessage = $"Http response status code: {http_response.StatusCode}";
-                        if (IsRetryLeft)
-                            throw new HttpRequestException(failMessage);
-
-                        Fail(failMessage);
-                    }
-
-                    var responseContentLength = http_response?.Content?.Headers?.ContentLength ?? 0;
-                    var responseContent = responseContentLength > 0
-                        ? (await http_response?.Content?.ReadAsStringAsync())
-                        : string.Empty;
-
-                    TextResponse = responseContent;
-                    BytesResponse = await http_response?.Content?.ReadAsByteArrayAsync();
-
-                    this.logProgress?.DataInProgress(this, $" received {responseContentLength} bytes...", SequenceProgressLogLevel.Diagnostic);
-                    dynamic responseModel = SequenceItemStatic.GetResponseItems(this.logProgress, this, responseContent);
-
-                    ActionResult = responseModel;
-
-                    await SaveResponseContentsEtcAsync(responseModel, http_response, responseContentLength, responseContent);
-
-                    return ActionResult;
-                });
-            });
-        }
-
-        private async Task<HttpResponseMessage> DoHttpActionAsync(HttpRequestMessage request, object scribanModel)
-        {
-            this.WorkingMethod = this.sequenceItem.http.method;
-
-            if (this.sequenceItem.http.query != null)
-                WorkingUri = AppendQuery(this.WorkingUri, scribanModel);
-
-            if (this.sequenceItem.http?.body != null)
-            {
-                this.WorkingBody = ScribanUtil.ScribanParse(this.sequenceItem.http.body, scribanModel);
+                // Doesn't throw, so that the reply is still saved
+                Fail(failMessage);
             }
 
-            var contentType = this.sequenceItem.http.content_type ?? request.Headers.Accept.First().MediaType;
-            return await SortOutHttpMethodAndReturnResultAsync(this.sequenceItem.max_retries, request, this.WorkingMethod, contentType, WorkingBody);
+            var contentLength = httpResponse.Content.Headers.ContentLength ?? 0;
+            TextResponse = contentLength > 0
+                ? await httpResponse.Content.ReadAsStringAsync()
+                : string.Empty;
+            BytesResponse = await httpResponse.Content.ReadAsByteArrayAsync();
+
+            logProgress.DataInProgress(this, $" received {contentLength} bytes...", SequenceProgressLogLevel.Diagnostic);
+            ActionResult = GetResponseItems(logProgress, this, TextResponse);
+
+            await SaveResponseAsync(httpResponse, contentLength);
         }
 
-        private string AppendQuery(string workingUri, object scribanModel)
+        private HttpRequestMessage MakeRequest()
         {
-            foreach (var query in this.sequenceItem.http.query)
+            var http = sequenceItem.http;
+
+            WorkingUri = ScribanUtil.ScribanParse(http.url, requestModel);
+            var request = MakeRequestWithHeaders();
+
+            WorkingMethod = http.method;
+
+            foreach (var query in http.query ?? new())
+                WorkingUri = QueryHelpers.AddQueryString(WorkingUri, query.Key, ScribanUtil.ScribanParse(query.Value, requestModel));
+
+            if (http.body != null)
+                WorkingBody = ScribanUtil.ScribanParse(http.body, requestModel);
+
+            var contentType = http.content_type ?? request.Headers.Accept.First().MediaType;
+
+            request.Method = new HttpMethod(WorkingMethod);
+            request.RequestUri = new Uri(WorkingUri);
+
+            if (request.Method != HttpMethod.Get)
             {
-                var templatedValue = ScribanUtil.ScribanParse(query.Value, scribanModel);
-                workingUri = QueryHelpers.AddQueryString(workingUri, query.Key, templatedValue);
+                var contentHeader = MediaTypeHeaderValue.Parse(contentType);
+                contentHeader.CharSet ??= Encoding.UTF8.WebName;
+                request.Content = new StringContent(WorkingBody ?? "", Encoding.UTF8);
+                request.Content.Headers.ContentType = contentHeader;
             }
 
-            return workingUri;
+            var attemptDescription = ActionExecuteCount == 1
+                ? ""
+                : $" (retry {ActionExecuteCount - 1})";
+
+            logProgress.DataOutProgress(this, $"HTTP {WorkingMethod} {WorkingUri}{attemptDescription}...", SequenceProgressLogLevel.Brief);
+            if (http.body != null)
+                logProgress.DataOutProgress(this, $" using content body \n'{WorkingBody}'\n...", SequenceProgressLogLevel.Diagnostic);
+
+            return request;
         }
 
-        private async Task SaveResponseContentsEtcAsync(dynamic content, HttpResponseMessage httpResponse, long responseContentLength, string responseContent)
+        private HttpRequestMessage MakeRequestWithHeaders()
+        {
+            var request = new HttpRequestMessage();
+            var scribanModel = MakeScribanModel();
+
+            foreach (var header in sequenceItem.http.header ?? new())
+            {
+                var value = ScribanUtil.ScribanParse(header.Value, scribanModel);
+                if (header.Key.Equals("accept", StringComparison.InvariantCultureIgnoreCase))
+                    request.Headers.Accept.ParseAdd(value);
+                else
+                    request.Headers.Add(header.Key, value);
+            }
+
+            if (request.Headers.Accept.Count == 0)
+                request.Headers.Add("accept", MediaTypeHeaderValue.Parse(sequenceItem.http.content_type ?? "text/plain").MediaType);
+
+            return request;
+        }
+
+        private async Task SaveResponseAsync(HttpResponseMessage httpResponse, long contentLength)
         {
             var saveModel = MakeScribanModel();
-            var saveModelDict = (IDictionary<string, object>)saveModel;
-            var responseModel = new
+            saveModel.Add("response", new
             {
                 httpResponse.StatusCode,
                 httpResponse.Headers,
                 httpResponse.ReasonPhrase,
                 httpResponse.IsSuccessStatusCode,
-                //httpResponse.TrailingHeaders,
                 httpResponse.RequestMessage,
-                ContentLength = responseContentLength,
-                Content = content
-            };
-            saveModelDict.Add("response", responseModel);
-            //saveModelDict.Add("unique_string", Guid.NewGuid().ToString());
+                ContentLength = contentLength,
+                Content = ActionResult
+            });
 
-            await DoInlineSaveAsync(responseContent, BytesResponse, saveModel, sequenceItem.http.save, sequenceItem.http.saves);
-        }
-
-        private async Task<HttpResponseMessage> SortOutHttpMethodAndReturnResultAsync(int? instantRetryCount, HttpRequestMessage request, string method, string mediaType, string workingBody)
-        {
-            // Need to change this to use a HttpRequestMessage instead of relying on the default headers.. :/
-            // and clear the default request headers in the provider
-            try
-            {
-                request.Method = new HttpMethod(method);
-                request.RequestUri = new Uri(this.WorkingUri);
-
-                if (request.Method != new HttpMethod("get"))
-                {
-                    var contentHeader = MediaTypeHeaderValue.Parse(mediaType);
-                    contentHeader.CharSet ??= Encoding.UTF8.WebName;
-                    request.Content = new StringContent(workingBody ?? "", Encoding.UTF8);
-                    request.Content.Headers.ContentType = contentHeader;
-                }
-
-                var attemptDescription = ActionExecuteCount == 1
-                    ? ""
-                    : $" (retry {ActionExecuteCount-1})";
-
-                logProgress?.DataOutProgress(this, $"HTTP {method} {WorkingUri}{attemptDescription}...", SequenceProgressLogLevel.Brief);
-                if (this.SequenceItem.http.body != null)
-                    logProgress?.DataOutProgress(this, $" using content body \n'{WorkingBody}'\n...", SequenceProgressLogLevel.Diagnostic);
-
-                return await HttpClientProvider.Client.SendAsync(request);
-
-            }
-            catch (Exception e)
-            {
-                throw;
-            }
-        }
-
-        private HttpRequestMessage MakeRequestWithHeaders(ICommandLineOptions o, SequenceScript yaml, SequenceItem entry = null)
-        {
-            var retval = new HttpRequestMessage();
-            //var client = new HttpClient(); //HttpClientProvider.Client;
-
-            //const int defaultClientTimeoutSeconds = 90;
-            //client.Timeout = TimeSpan.FromSeconds(yaml.client_timeout_seconds ?? defaultClientTimeoutSeconds);
-
-            var scribanModel = MakeScribanModel();
-
-            //client.DefaultRequestHeaders.Accept.Clear();
-            if (entry?.http?.header != null)
-            {
-
-                /* UN TESTED  - for POST*/
-
-                //Add customer headers
-                foreach (var addHeader in entry.http.header)
-                    if (addHeader.Key.Equals("accept", StringComparison.InvariantCultureIgnoreCase))
-                    {                        
-                        retval.Headers.Accept.ParseAdd(ScribanUtil.ScribanParse(addHeader.Value, scribanModel));
-                    }
-                    else
-                    {
-                        retval.Headers.Add(addHeader.Key, ScribanUtil.ScribanParse(addHeader.Value, scribanModel));
-                    }
-            }
-
-            var contentType = entry.http.content_type ?? "text/plain";
-
-            if (retval.Headers.Accept.Count == 0)
-                retval.Headers.Add("accept", MediaTypeHeaderValue.Parse(contentType).MediaType);
-
-            return retval;
+            await DoInlineSavesAsync(sequenceItem.http, TextResponse, BytesResponse, saveModel);
         }
     }
 }

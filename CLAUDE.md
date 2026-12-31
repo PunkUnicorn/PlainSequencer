@@ -40,12 +40,13 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `Program.cs` wires everything up with Autofac. `Application.cs` loads the script, runs it, prints the result and handles the fail hole.
 - `Script/SequenceScript.cs` is the script format: every setting a script can use is here, and so is the list of what templates can use. Explain new ones in the comments there.
 - `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
-- `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_model_array`. Everything after the fan-out runs once per item, and never joins up again.
+- `SequenceItemAbstract` does the retries, failing, new variables and progress. A step's class only has `AttemptAsync`, and `Prepare` for anything that every retry shares. Throw to fail an attempt. To fail the last one but still save, as `http` and `check` do, check `IsRetryLeft` then call `Fail`.
+- `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_model_array`. It isn't a step, so it isn't in the tree. Everything after the fan-out runs once per item, and never joins up again.
 - `Logging/LogSequence.cs` records the run and draws the diagram. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
 
-To add a kind of step: add its settings to `SequenceItem`, write its class, then register it in `Program.cs` and choose it in `AutofacSequenceItemActionFactory.cs`. Add it to `GetTemplate` and `FilledIn.From` in `Breadcrumb.cs` too, or its breadcrumb will be wrong without any error.
+To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, including its breadcrumb, comes from that list. A test checks that nothing is missing from it.
 
 ## Easy to trip over
 
@@ -53,7 +54,8 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
 - A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
 - The script's `working_directory` applies to saves, loads and commands. With `{{run_id}}` in it the folder starts empty, so loading an input file needs a full path.
-- .NET properties keep their C# names in templates, so it is `.Model`, not `.model`.
+- .NET properties keep their C# names in templates, so it is `.Model`, not `.model`. Renaming a step's public properties breaks scripts.
+- `unique_no` goes up each time `MakeScribanModel` is called, so an extra call changes the numbers that scripts see.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
 - If a step has more than one of `http`, `run`, `check`, `load`, `transform` and `save`, only the first in that order runs, and the others are ignored without an error.
@@ -63,7 +65,7 @@ To add a kind of step: add its settings to `SequenceItem`, write its class, then
 
 ## Proposals
 
-`new-world.md` has the bigger plans: a refactor of the steps, HTML output, and `python` and `browser` steps. Keep its table of what is done up to date. The smaller ones are below.
+`new-world.md` has the bigger plans: HTML output, and `python` and `browser` steps. Keep its table of what is done up to date. The smaller ones are below.
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 

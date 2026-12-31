@@ -82,7 +82,7 @@ namespace PlainSequencer
             if (runItem is null)
                 throw new InvalidOperationException(firstSequenceItem.name);
 
-            Top = (ISequenceItemActionHierarchy)runItem;
+            Top = runItem as ISequenceItemActionHierarchy;
 
             var model = await runItem.ActionAsync(AddToFailHoleAsync, cancellationToken);
 
@@ -109,36 +109,6 @@ namespace PlainSequencer
             }
             return !runItem.IsFail;
         }
-
-        //public static object TurnStringResponseIntoModel(string content)
-        //{
-        //    object responseModel = null;
-        //    bool resolved = false;
-        //    try
-        //    {
-        //        try
-        //        {
-        //            responseModel = JsonConvert.DeserializeObject<List<IDictionary<string, object>>>(content);
-        //            resolved = true;
-        //        }
-        //        catch { }
-
-        //        if (!resolved) try
-        //            {
-        //                responseModel = JsonConvert.DeserializeObject<List<object>>(content);
-        //                resolved = true;
-        //            }
-        //            catch { }
-
-        //        if (!resolved)
-        //            responseModel = JsonConvert.DeserializeObject<object>(content);
-        //    }
-        //    catch
-        //    {
-        //        responseModel = content;
-        //    }
-        //    return responseModel;
-        //}
 
         private SequenceScript LoadScript()
         {

@@ -21,56 +21,35 @@ namespace PlainSequencer.SequenceItemActions
 		public SequenceItemRunException(string message, Exception innerException) : base(message, innerException) { }
 	}
 
-	public class SequenceItemRun : SequenceItemAbstract, ISequenceItemAction, ISequenceItemActionRun, ISequenceItemActionHierarchy
+	public class SequenceItemRun : SequenceItemAbstract
 	{
 		public SequenceItemRun(ILogSequence logProgress, ISequenceSession session, ICommandLineOptions commandLineOptions, ISequenceItemActionBuilderFactory itemActionBuilderFactory, SequenceItemCreateParams @params)
 			: base(logProgress, session, commandLineOptions, itemActionBuilderFactory, @params) { }
 
-		//public IEnumerable<string> Compile(SequenceItem sequenceItem)
-		//{
-		//	return new string[] { };
-		//}
+		private string workingExec;
+		private string workingArgs;
+		private object scribanModel;
 
-		protected override async Task<object> ActionAsyncInternal(CancellationToken cancelToken)
-        {
-			return await FailableRun<object>(logProgress, this, async delegate 
-			{
-				var w = MakeRetryPolicy();
+		protected override void Prepare()
+		{
+			scribanModel = MakeScribanModel();
+			workingExec = ScribanUtil.ScribanParse(sequenceItem.run.exec ?? "", scribanModel);
+			workingArgs = ScribanUtil.ScribanParse(sequenceItem.run.args ?? "", scribanModel);
+		}
 
-				if (this.sequenceItem.run == null)
-					throw new NullReferenceException($"{nameof(this.sequenceItem)}.{nameof(this.sequenceItem.run)} missing");
+		protected override async Task AttemptAsync(CancellationToken cancelToken)
+		{
+			logProgress.Progress(this, $"Running exec '{workingExec}', with args '{workingArgs}'...", SequenceProgressLogLevel.Brief);
 
-				var scribanModel = MakeScribanModel();
+			var itsStandardInput = model != null
+				? JsonConvert.SerializeObject(model)
+				: "";
 
-				// Exec run external program
-				var workingExec = ScribanUtil.ScribanParse(this.sequenceItem?.run?.exec ?? "", scribanModel);
-				var workingArgs = ScribanUtil.ScribanParse(this.sequenceItem?.run?.args ?? "", scribanModel);
+			TextResponse = ProcessExecute(sequenceItem.run, workingExec, workingArgs, itsStandardInput);
+			BytesResponse = GetBytes(TextResponse);
+			ActionResult = GetResponseItems(logProgress, this, TextResponse);
 
-#pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
-				return await w.ExecuteAsync(async () =>
-#pragma warning restore CS1998 // Async method lacks 'await' operators and will run synchronously
-				{
-					++this.ActionExecuteCount;
-
-					this.logProgress?.Progress(this, $"Running exec '{workingExec}', with args '{workingArgs}'...", SequenceProgressLogLevel.Brief);
-
-					var itsStandardInput = (model != null)
-						? JsonConvert.SerializeObject(model)
-						: "";
-
-					var execReturn = ProcessExecute(this.sequenceItem.run, workingExec, workingArgs, itsStandardInput);
-					var responseContentLength = execReturn?.Length ?? 0;
-					var responseContent = execReturn;
-					TextResponse = execReturn;
-					BytesResponse = GetBytes(TextResponse);
-					var responseModel = SequenceItemStatic.GetResponseItems(this.logProgress, this, execReturn);
-					ActionResult = responseModel;
-
-					await DoInlineSaveAsync(ActionResult, BytesResponse, scribanModel, sequenceItem.run.save, sequenceItem.run.saves);
-
-					return ActionResult;
-				});
-			});
+			await DoInlineSavesAsync(sequenceItem.run, ActionResult, BytesResponse, scribanModel);
 		}
 
 		/// <summary>
@@ -158,7 +137,7 @@ namespace PlainSequencer.SequenceItemActions
 				throw new SequenceItemRunException($"Failed due to '{workingExec}' writing to stderr:{Environment.NewLine}{errorDetail}");
 
 			if (hasErrorDetail)
-				logProgress?.Progress(this, $"Stderr from '{workingExec}':{Environment.NewLine}{errorDetail}", SequenceProgressLogLevel.Diagnostic);
+				logProgress.Progress(this, $"Stderr from '{workingExec}':{Environment.NewLine}{errorDetail}", SequenceProgressLogLevel.Diagnostic);
 
 			return output;
 		}

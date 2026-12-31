@@ -3,7 +3,6 @@ using Newtonsoft.Json;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Scriban;
-using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
 using System;
 using System.Collections.Generic;
@@ -16,138 +15,88 @@ using static PlainSequencer.SequenceItemActions.SequenceItemStatic;
 
 namespace PlainSequencer.SequenceItemActions
 {
-    public class SequenceItemLoad : SequenceItemAbstract, ISequenceItemAction, ISequenceItemActionRun, ISequenceItemActionHierarchy
+    public class SequenceItemLoad : SequenceItemAbstract
     {
-		public SequenceItemLoad(ILogSequence logProgress, ISequenceSession session, ICommandLineOptions commandLineOptions, ISequenceItemActionBuilderFactory itemActionBuilderFactory, SequenceItemCreateParams @params)
+        public SequenceItemLoad(ILogSequence logProgress, ISequenceSession session, ICommandLineOptions commandLineOptions, ISequenceItemActionBuilderFactory itemActionBuilderFactory, SequenceItemCreateParams @params)
             : base(logProgress, session, commandLineOptions, itemActionBuilderFactory, @params) { }
 
-        public IEnumerable<string> Compile(SequenceItem sequenceItem)
-		{
-			return new string[] { };
-		}
-
-        protected override async Task<object> ActionAsyncInternal(CancellationToken cancelToken)
+        protected override async Task AttemptAsync(CancellationToken cancelToken)
         {
-            return await FailableRun(logProgress, this, async delegate
+            var load = sequenceItem.load;
+            var scribanModel = MakeScribanModel();
+
+            string GetFilename(string template) => InWorkingDirectory(ScribanUtil.ScribanParse(template, scribanModel));
+
+            string defaultVariableName;
+            object loaded;
+            if (!string.IsNullOrWhiteSpace(load.csv))
             {
-                if (this.sequenceItem.load == null)
-                    throw new NullReferenceException($"{nameof(this.sequenceItem)}.{nameof(this.sequenceItem.load)} missing");
+                defaultVariableName = "csv";
+                loaded = LoadedText(JsonConvert.SerializeObject(LoadCsv(GetFilename(load.csv))));
+            }
+            else if (!string.IsNullOrWhiteSpace(load.json))
+            {
+                defaultVariableName = "json";
+                loaded = LoadedText(LoadJson(GetFilename(load.json)));
+            }
+            else if (!string.IsNullOrWhiteSpace(load.text))
+            {
+                defaultVariableName = "text";
+                loaded = LoadedText(File.ReadAllText(GetFilename(load.text)));
+            }
+            else if (!string.IsNullOrWhiteSpace(load.binary))
+            {
+                defaultVariableName = "binary";
+                BytesResponse = File.ReadAllBytes(GetFilename(load.binary));
+                TextResponse = $"{BytesResponse.Length} bytes of binary content."; //Base64 encoded???
+                loaded = BytesResponse;
+            }
+            else
+                throw new InvalidOperationException("There are no populated load sections.");
 
-                var w = MakeRetryPolicy();
+            // What was loaded goes in a variable, and the model carries on as it was
+            ActionResult = model;
+            await DoInlineSavesAsync(load, ActionResult, BytesResponse, scribanModel);
 
-#pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
-                return await w.ExecuteAsync(async () =>
-#pragma warning restore CS1998 // Async method lacks 'await' operators and will run synchronously
-                {
-                    ++this.ActionExecuteCount;
+            NewVariables.Add(string.IsNullOrWhiteSpace(load.variable_name) ? defaultVariableName : load.variable_name, loaded);
+        }
 
-                    var scribanModel = MakeScribanModel();
-
-                    string defaultVariableName = null;
-                    string stringContent = null;
-                    if (!string.IsNullOrWhiteSpace(this.sequenceItem.load.csv))
-                    {
-                        stringContent = LoadCsv(scribanModel);
-                        defaultVariableName = "csv";
-                    }
-                    else if (!string.IsNullOrWhiteSpace(this.sequenceItem.load.json))
-                    {
-                        stringContent = LoadJson(scribanModel);
-                        defaultVariableName = "json";
-                    }
-                    else if (!string.IsNullOrWhiteSpace(this.sequenceItem.load.text))
-                    {
-                        stringContent = File.ReadAllText(InWorkingDirectory(ScribanUtil.ScribanParse(this.sequenceItem.load.text, scribanModel)));
-                        defaultVariableName = "text";
-                    }
-
-                    dynamic passData = null;
-                    if (stringContent != null)
-                    {
-                        TextResponse = stringContent;
-                        BytesResponse = GetBytes(TextResponse);
-                        passData = SequenceItemStatic.GetResponseItems(this.logProgress, this, stringContent);
-                        ActionResult = this.model;
-                        await DoInlineSaveAsync(ActionResult, BytesResponse, scribanModel, sequenceItem.load.save, sequenceItem.load.saves);
-                    }
-                    else if (!string.IsNullOrWhiteSpace(this.sequenceItem.load.binary))
-                    {
-                        var binaryContent = File.ReadAllBytes(InWorkingDirectory(ScribanUtil.ScribanParse(this.sequenceItem.load.binary, scribanModel)));
-                        BytesResponse = binaryContent;
-                        TextResponse = $"{binaryContent.Length} bytes of binary content."; //Base64 encoded???
-                        passData = binaryContent;
-                        ActionResult = this.model;
-                        await DoInlineSaveAsync(ActionResult, BytesResponse, scribanModel, sequenceItem.load.save, sequenceItem.load.saves);
-
-                        defaultVariableName = "binary";
-                    }
-                    else
-                        throw new InvalidOperationException("There are no populated load sections.");
-
-
-                    var variableName = string.IsNullOrWhiteSpace(this.sequenceItem.load.variable_name)
-                        ? defaultVariableName
-                        : this.sequenceItem.load.variable_name;
-                    NewVariables.Add(variableName, passData);
-
-                    return ActionResult;
-                });
-            });
-		}
-
-        private string LoadJson(object scribanModel)
+        /// <summary>Text as data if it is json, otherwise as it is</summary>
+        private object LoadedText(string text)
         {
-            var loadfile = InWorkingDirectory(ScribanUtil.ScribanParse(this.sequenceItem?.load?.json ?? "", scribanModel));
+            TextResponse = text;
+            BytesResponse = GetBytes(text);
+            return GetResponseItems(logProgress, this, text);
+        }
 
-            var retval = File.ReadAllText(loadfile);
-            
-            this.logProgress?.DataInProgress(this, $"Loaded {retval.Length} bytes from json '{loadfile}'...", SequenceProgressLogLevel.Brief);
-            
+        private string LoadJson(string filename)
+        {
+            var retval = File.ReadAllText(filename);
+            logProgress.DataInProgress(this, $"Loaded {retval.Length} bytes from json '{filename}'...", SequenceProgressLogLevel.Brief);
             return retval;
         }
 
-        private string LoadCsv(object scribanModel)
+        private List<IDictionary<string, object>> LoadCsv(string filename)
         {
-            var loadfile = InWorkingDirectory(ScribanUtil.ScribanParse(this.sequenceItem?.load?.csv ?? "", scribanModel));
-
-            var typed = LoadCsvFile(this.sequenceItem.load, loadfile);
-
-            var stringContent = JsonConvert.SerializeObject(typed);
-            return stringContent;
-        }
-
-        private List<IDictionary<string, object>> LoadCsvFile(Load load, string filename)
-		{
             var readData = File.ReadAllText(filename);
-            this.logProgress?.DataInProgress(this, $"Loaded {readData.Length} bytes from csv '{filename}'...", SequenceProgressLogLevel.Brief);
+            logProgress.DataInProgress(this, $"Loaded {readData.Length} bytes from csv '{filename}'...", SequenceProgressLogLevel.Brief);
 
             var csvRows = new List<IDictionary<string, object>>();
-
-            int headerCount = 0;
             using (var reader = new StringReader(readData))
             using (var csv = new CsvReader(reader, CultureInfo.InvariantCulture))
             {
-                var records = csv.Read();
-                var header = csv.ReadHeader();
-                while (records = csv.Read())
-                {
-                    dynamic stuff = csv.GetRecord<dynamic>();
-                    csvRows.Add((stuff as IDictionary<string, object>).ToDictionary(
-                        k => k.Key,
-                        v => v.Value));
-                }
-
-                if (headerCount == 0 && csvRows.Count > 0)
-                    headerCount = csvRows.First().Keys.Count;
-
+                csv.Read();
+                csv.ReadHeader();
+                while (csv.Read())
+                    csvRows.Add(((IDictionary<string, object>)csv.GetRecord<dynamic>()).ToDictionary(k => k.Key, v => v.Value));
             }
 
-            var commonDetail = $" found {csvRows.Count} rows with {headerCount} columns...";
-            string moreDetail = csvRows.Count > 0
-                ? $" {string.Join(", ", csvRows.First().Keys)} x {csvRows.Count} rows..."
-                : null;
+            var headers = csvRows.FirstOrDefault()?.Keys.ToArray() ?? Array.Empty<string>();
+            var detail = $" found {csvRows.Count} rows with {headers.Length} columns...";
+            if (csvRows.Count > 0)
+                detail += $"\n {string.Join(", ", headers)} x {csvRows.Count} rows...";
 
-            this.logProgress?.DataInProgress(this, string.Join("\n", new[] { commonDetail, moreDetail }.Where(w=>w is not null)), SequenceProgressLogLevel.Diagnostic);
+            logProgress.DataInProgress(this, detail, SequenceProgressLogLevel.Diagnostic);
 
             return csvRows;
         }

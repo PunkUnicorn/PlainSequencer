@@ -1,5 +1,6 @@
 using PlainSequencer.Scriban;
 using PlainSequencer.Script;
+using PlainSequencer.SequenceItemSupport;
 using Scriban;
 using Scriban.Parsing;
 using Scriban.Runtime;
@@ -25,8 +26,8 @@ namespace PlainSequencer.SequenceItemActions
             breadcrumbModel = new Dictionary<string, object>(scribanModel) { ["sequence_item"] = FilledIn.From(item, scribanModel) };
 
             // Worked out once, so that the lines for a step match
-            var (template, defaultTemplate) = GetTemplate(item);
-            breadcrumbModel["breadcrumb"] = FanOutPosition(step) + (Parse(template, defaultTemplate) ?? item.name);
+            var stepType = StepType.Of(item);
+            breadcrumbModel["breadcrumb"] = FanOutPosition(step) + (Parse(stepType.GetSettings(item).breadcrumb, stepType.DefaultBreadcrumb) ?? item.name);
         }
 
         public string Started => Line(item.start_breadcrumb, new SequenceItem().start_breadcrumb);
@@ -61,17 +62,6 @@ namespace PlainSequencer.SequenceItemActions
             return positions.Length == 0 ? "" : $"[{string.Join(", ", positions)}] ";
         }
 
-        /// <summary>In the same order of precedence as the steps themselves</summary>
-        private static (string Template, string Default) GetTemplate(SequenceItem item) => item switch
-        {
-            { http: not null } => (item.http.breadcrumb, new Http().breadcrumb),
-            { run: not null } => (item.run.breadcrumb, new Run().breadcrumb),
-            { check: not null } => (item.check.breadcrumb, new Check().breadcrumb),
-            { load: not null } => (item.load.breadcrumb, new Load().breadcrumb),
-            { transform: not null } => (item.transform.breadcrumb, new Transform().breadcrumb),
-            _ => (item.save?.breadcrumb, new Save().breadcrumb)
-        };
-
         /// <summary>
         /// A step's settings, where any that are templates themselves, such as a url, give their filled in value.
         /// Each is only filled in if the breadcrumb uses it
@@ -91,7 +81,7 @@ namespace PlainSequencer.SequenceItemActions
                 // The step's own settings, such as its name, aren't templates. Those in its sections are
                 var retval = new ScriptObject();
                 retval.Import(item, renamer: member => member.Name);
-                foreach (var section in retval.Where(setting => setting.Value is Http or Run or Check or Load or Transform or Save).ToArray())
+                foreach (var section in retval.Where(setting => setting.Value is IStepSettings).ToArray())
                     retval[section.Key] = new FilledIn(section.Value, scribanModel);
 
                 return retval;

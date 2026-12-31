@@ -1,7 +1,6 @@
-﻿using Newtonsoft.Json;
-using PlainSequencer.Script;
+﻿using PlainSequencer.Script;
 using PlainSequencer.SequenceItemActions;
-using System.Collections.Generic;
+using System;
 using System.Linq;
 
 namespace PlainSequencer.SequenceItemSupport
@@ -12,15 +11,10 @@ namespace PlainSequencer.SequenceItemSupport
         private SequenceItem sequenceItem;
         private ISequenceItemActionHierarchy parent;
         private SequenceItem[] nextItems;
-        private readonly ISequenceItemActionBuilderFactory sequenceItemActionBuilderFactory;
         private readonly ISequenceItemActionFactory sequenceItemActionFactory;
         private int peerIndex;
 
-        public SequenceItemActionBuilder(ISequenceItemActionFactory sequenceItemActionFactory, ISequenceItemActionBuilderFactory sequenceItemActionBuilderFactory)
-        {
-            this.sequenceItemActionFactory = sequenceItemActionFactory;
-            this.sequenceItemActionBuilderFactory = sequenceItemActionBuilderFactory;
-        }
+        public SequenceItemActionBuilder(ISequenceItemActionFactory sequenceItemActionFactory) => this.sequenceItemActionFactory = sequenceItemActionFactory;
 
         public ISequenceItemAction Build()
         {
@@ -36,37 +30,9 @@ namespace PlainSequencer.SequenceItemSupport
             return sequenceItemActionFactory.ResolveSequenceItemAction(sequenceItem, @params);
         }
 
-        public ISequenceItemActionBuilder Clone()
-        {
-            var builder = sequenceItemActionBuilderFactory.ResolveSequenceItemActionBuilder();
-
-            return builder
-                .WithAncestory(parent)
-                .WithNextSequenceItemsAs(nextItems)
-                .WithThisSequenceItem(sequenceItem)
-                .WithThisResponseModel(model)
-                .WithThisPeerIndex(peerIndex);
-        }
-
         public ISequenceItemActionBuilder WithThisSequenceItem(SequenceItem sequenceItem)
         {
             this.sequenceItem = sequenceItem;
-            return this;
-        }
-
-        public ISequenceItemActionBuilder WithTemplateCompiling(out IEnumerable<string> errors)
-        {
-            errors = null;
-
-
-
-
-            return this;
-        }
-
-        public ISequenceItemActionBuilder WithAncestory(ISequenceItemAction parent)
-        {
-            this.parent = parent as ISequenceItemActionHierarchy;
             return this;
         }
 
@@ -78,7 +44,7 @@ namespace PlainSequencer.SequenceItemSupport
 
         public ISequenceItemActionBuilder WithNextSequenceItemsAs(SequenceItem[] nextItems)
         {
-            this.nextItems = nextItems?.ToArray() ?? new SequenceItem[] { };
+            this.nextItems = nextItems?.ToArray() ?? Array.Empty<SequenceItem>();
             return this;
         }
 

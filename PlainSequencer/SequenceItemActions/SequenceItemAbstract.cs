@@ -8,7 +8,6 @@ using Polly;
 using Polly.Retry;
 using System;
 using System.Collections.Generic;
-using System.Dynamic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -41,10 +40,6 @@ namespace PlainSequencer.SequenceItemActions
         [JsonProperty]
         public object ActionResult { get; protected set; }
 
-        public void NullResult() => ActionResult = null;
-
-        public void BlankResult() => ActionResult = string.Empty;
-
         public Dictionary<string, object> NewVariables { get; } = new Dictionary<string, object>();
 
         public SequenceItemAbstract(ILogSequence logProgress, ISequenceSession session, ICommandLineOptions commandLineOptions, ISequenceItemActionBuilderFactory itemActionBuilderFactory, SequenceItemCreateParams @params)
@@ -53,7 +48,7 @@ namespace PlainSequencer.SequenceItemActions
             this.session = session;
             this.sequenceItem = @params.SequenceItem;
             this.peerIndex = @params.PeerIndex;
-            this.model = Clone(@params.Model);
+            this.model = @params.Model;
             this.nextSequenceItems = @params.NextSequenceItems;
             this.Parent = @params.Parent;
             this.commandLineOptions = commandLineOptions;
@@ -62,55 +57,49 @@ namespace PlainSequencer.SequenceItemActions
         }
 
         /// <summary>This step's lines in the progress output. Make it before the step starts, so that unique_no is the one the step will use</summary>
-        internal Breadcrumb MakeBreadcrumb() => new Breadcrumb(this, (IDictionary<string, object>)MakeScribanModel(session.NextUniqueNo));
+        internal Breadcrumb MakeBreadcrumb() => new Breadcrumb(this, MakeScribanModel(session.NextUniqueNo));
 
-        /// <param name="uniqueNo">The unique_no to use, or null for a new one</param>
-        protected object MakeScribanModel(int? uniqueNo = null)
+        /// <summary>What this step's templates can see. Each one has a new unique_no, unless it is given one</summary>
+        protected Dictionary<string, object> MakeScribanModel(int? uniqueNo = null)
         {
-            // Add mundane items
-            var retval = new ExpandoObject() as dynamic;
-            retval.now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
-            retval.run_id = this.session.RunId;
-            retval.working_directory = this.session.WorkingDirectory;
-            retval.command_args = this.commandLineOptions;
-            retval.args = GetArgs(this.commandLineOptions);
-            retval.model = this.model;
-            retval.sequence_item = this.sequenceItem;
-            retval.sequence_item_run = (ISequenceItemActionRun)this;
-            retval.sequence_item_result = (ISequenceItemResult)this;
-            retval.sequence_item_node = (ISequenceItemActionHierarchy)this;
-            retval.peer_index = this.peerIndex;
-            retval.prev_sequence_item = this?.Parent?.SequenceItem;
-            retval.prev_sequence_item_run = (ISequenceItemActionRun)this?.Parent;
-            retval.prev_sequence_item_result = (ISequenceItemResult)this?.Parent;
-            retval.next_sequence_items = this.NextSequenceItems;
-            retval.unique_no = uniqueNo ?? session.UniqueNo;
-            var asDict = (IDictionary<string, object>)retval;
-
-            var paintersVariableLayers = new List<ISequenceItemActionHierarchy>() { this };
-            paintersVariableLayers.AddRange(GetParents());
-            if (this != session.Top && session.Top is not null)
-                paintersVariableLayers.Add(session.Top);
-            paintersVariableLayers.Reverse();
-
-            foreach (var variableLayer in paintersVariableLayers
-                .Where(layer => layer is ISequenceItemResult)
-                .Cast<ISequenceItemResult>())
+            var retval = new Dictionary<string, object>
             {
-                foreach (var @var in variableLayer.NewVariables)
-                    if (asDict.ContainsKey(var.Key))
-                        asDict[var.Key] = var.Value;
-                    else
-                        asDict.Add(var.Key, var.Value);
-            }
+                ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
+                ["run_id"] = session.RunId,
+                ["working_directory"] = session.WorkingDirectory,
+                ["command_args"] = commandLineOptions,
+                ["args"] = GetArgs(commandLineOptions),
+                ["model"] = model,
+                ["sequence_item"] = sequenceItem,
+                ["sequence_item_run"] = this,
+                ["sequence_item_result"] = this,
+                ["sequence_item_node"] = this,
+                ["peer_index"] = peerIndex,
+                ["prev_sequence_item"] = Parent?.SequenceItem,
+                ["prev_sequence_item_run"] = Parent,
+                ["prev_sequence_item_result"] = Parent,
+                ["next_sequence_items"] = NextSequenceItems,
+                ["unique_no"] = uniqueNo ?? session.UniqueNo
+            };
 
-            return asDict.ToDictionary(k => k.Key, v => v.Value);
+            // Furthest back first, so that newer variables replace older ones with the same name.
+            // Steps in the fail hole have different parents, but can still use the variables of the script's first step
+            var variableLayers = new List<ISequenceItemActionHierarchy> { this };
+            variableLayers.AddRange(GetParents());
+            if (session.Top is not null && session.Top != this)
+                variableLayers.Add(session.Top);
+            variableLayers.Reverse();
+
+            foreach (var newVariable in variableLayers.OfType<ISequenceItemResult>().SelectMany(layer => layer.NewVariables))
+                retval[newVariable.Key] = newVariable.Value;
+
+            return retval;
         }
 
         /// <summary>
         /// Sets this step's new_variables, for the steps after it. In these, this_model is this step's result
         /// </summary>
-        internal void AddNewVariables()
+        private void AddNewVariables()
         {
             if (!IsItemSuccess || sequenceItem.new_variables is null)
                 return;
@@ -125,22 +114,58 @@ namespace PlainSequencer.SequenceItemActions
 
                 // Also add it to this model, so that the next new variable can use it
                 scribanModel[name] = NewVariables[name] = ScribanUtil.ScribanEvaluate(newVariable.Value ?? "", scribanModel);
-                logProgress?.Progress(this, $"New variable {name}", SequenceProgressLogLevel.Diagnostic);
+                logProgress.Progress(this, $"New variable {name}", SequenceProgressLogLevel.Diagnostic);
             }
         }
 
         /// <summary>Adds this_model, for templates that are used once this step has its result</summary>
-        private IDictionary<string, object> WithThisModel(object scribanModel)
-            => new Dictionary<string, object>((IDictionary<string, object>)scribanModel) { ["this_model"] = ActionResult };
+        private Dictionary<string, object> WithThisModel(IDictionary<string, object> scribanModel)
+            => new Dictionary<string, object>(scribanModel) { ["this_model"] = ActionResult };
 
-        /// <summary>Saves this step's result, relative to the script's working_directory. Set the ActionResult first, as it is the templates' this_model</summary>
-        protected Task DoInlineSaveAsync(object content, byte[] bytes, object scribanModel, Save save, IEnumerable<Save> saves)
-            => SequenceItemStatic.DoInlineSaveAsync(content, bytes, WithThisModel(scribanModel), save, saves, session.WorkingDirectory);
+        /// <summary>Does the save and saves inside this step's section. Set the ActionResult first, as it is the templates' this_model</summary>
+        /// <param name="content">What to save when there is no content_template</param>
+        protected async Task DoInlineSavesAsync(IStepSettingsWithSaves settings, object content, byte[] bytes, object scribanModel)
+        {
+            var saveModel = WithThisModel((IDictionary<string, object>)scribanModel);
+
+            foreach (var save in new[] { settings.save }.Concat(settings.saves ?? new()).Where(save => save is not null))
+            {
+                var saveContent = save.content_template is null
+                    ? content
+                    : ScribanUtil.ScribanParse(save.content_template, saveModel);
+
+                await SaveAsync(save, saveContent, bytes, saveModel);
+            }
+        }
+
+        /// <summary>
+        /// Writes the bytes for a binary save, otherwise the content as text, or as json if it isn't text
+        /// </summary>
+        /// <returns>The filename written to, or null if the save has no filename</returns>
+        protected async Task<string> SaveAsync(Save save, object content, byte[] bytes, object scribanModel)
+        {
+            if (string.IsNullOrWhiteSpace(save.filename))
+                return null;
+
+            var saveTo = ScribanUtil.ScribanParse(save.working_directory ?? "", scribanModel);
+            var filename = InWorkingDirectory(Path.Combine(saveTo, ScribanUtil.ScribanParse(save.filename, scribanModel)));
+
+            var folder = Path.GetDirectoryName(filename);
+            if (!string.IsNullOrEmpty(folder))
+                Directory.CreateDirectory(folder);
+
+            if (save.is_content_binary)
+                await File.WriteAllBytesAsync(filename, bytes);
+            else
+                await File.WriteAllTextAsync(filename, content as string ?? JsonConvert.SerializeObject(content, Formatting.Indented));
+
+            return filename;
+        }
 
         /// <summary>A filename relative to the script's working_directory, unless it is already a full path</summary>
         protected string InWorkingDirectory(string filename) => Path.Combine(session.WorkingDirectory ?? "", filename);
 
-        protected AsyncRetryPolicy MakeRetryPolicy()
+        private AsyncRetryPolicy MakeRetryPolicy()
         {
             var maxRetries = sequenceItem.max_retries ?? 0;
             var isSlow = RetryDelay.IsSlow(sequenceItem.retry_type, maxRetries);
@@ -150,7 +175,7 @@ namespace PlainSequencer.SequenceItemActions
         }
 
         [JsonProperty]
-        public int ActionExecuteCount { get; set; }
+        public int ActionExecuteCount { get; private set; }
 
         /// <summary>
         /// True when a failed attempt should throw, so the retry policy has another go, rather than be registered as the final fail
@@ -182,22 +207,17 @@ namespace PlainSequencer.SequenceItemActions
         [JsonProperty]
         public string FailMessage => this.failMessage;
 
-        public ISequenceItemResult Fail(Exception e = null)
+        /// <summary>Fails this step without throwing, for a last attempt that has more to do, such as its saves</summary>
+        protected void Fail(string message)
         {
-            if (e != null)
-                failMessage = e.Message;
-
+            failMessage = message;
             isFail = true;
-            Exception = e ?? Exception;
-            return this;
         }
 
-        public ISequenceItemResult Fail(string msg, Exception e = null)
+        protected void Fail(Exception e)
         {
-            failMessage = msg;
-            isFail = true;
-            Exception = e ?? Exception;
-            return this;
+            Fail(e.Message);
+            Exception = e;
         }
 
         private bool isFail;
@@ -217,11 +237,11 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
-        public Exception Exception { get; set; }
+        public Exception Exception { get; private set; }
 
-        public DateTime Started { get; set; }
+        public DateTime Started { get; private set; }
 
-        public DateTime Finished { get; set; }
+        public DateTime Finished { get; private set; }
 
         public string SequenceDiagramNotation
         {
@@ -255,7 +275,63 @@ namespace PlainSequencer.SequenceItemActions
 
         public string SequenceDiagramKey => Name.Replace('-', ' ');
 
-        protected abstract Task<object> ActionAsyncInternal(CancellationToken cancelToken);
+        /// <summary>Anything to do once, before the first attempt. If it throws, the step fails without a retry</summary>
+        protected virtual void Prepare() { }
+
+        /// <summary>
+        /// One attempt at this step, which sets the ActionResult. If it throws then it's retried, or the step fails if there are no retries left
+        /// </summary>
+        protected abstract Task AttemptAsync(CancellationToken cancelToken);
+
+        /// <summary>Does this step, but not those after it. It never throws for what goes wrong in the step, only fails</summary>
+        /// <returns>The model for the next step</returns>
+        private async Task<object> RunStepAsync(CancellationToken cancelToken)
+        {
+            logProgress.StartItem(this);
+            var breadcrumb = MakeBreadcrumb();
+            logProgress.Breadcrumb(breadcrumb.Started);
+            Started = DateTime.Now;
+            try
+            {
+                var retryPolicy = MakeRetryPolicy();
+                Prepare();
+                await retryPolicy.ExecuteAsync(async () =>
+                {
+                    ++ActionExecuteCount;
+                    await AttemptAsync(cancelToken);
+                });
+
+                AddNewVariables();
+                return ActionResult;
+            }
+            catch (Exception e)
+            {
+                Fail(e);
+                return null;
+            }
+            finally
+            {
+                Finished = DateTime.Now;
+                logProgress.FinishedItem(this);
+                if (isFail)
+                    FinishFail();
+
+                logProgress.Breadcrumb(isFail ? breadcrumb.Failed : breadcrumb.Success);
+            }
+        }
+
+        private void FinishFail()
+        {
+            if (Exception != null)
+                logProgress.Fail(this, Exception);
+            else
+                logProgress.Fail(this, FailMessage);
+
+            if (!sequenceItem.is_continue_on_failure)
+                ActionResult = null;
+            else
+                ActionResult ??= string.Empty;
+        }
 
         public ISequenceItemActionHierarchy[] GetParents()
         {
@@ -266,29 +342,13 @@ namespace PlainSequencer.SequenceItemActions
             return aboveMe.ToArray();
         }
 
-        public string[] GetParentsNames()
-        {
-            var aboveMe = new List<string>();
-            for (var parent = this.Parent; parent != null; parent = parent.Parent)
-                aboveMe.Add(parent.Name);
-
-            return aboveMe.ToArray();
-        }
-
-        public string[] GetParentsFullPeerNames()
-        {
-            var aboveMe = new List<string>();
-            for (var parent = this.Parent; parent != null; parent = parent.Parent)
-                aboveMe.Add(parent.FullAncestryWithPeerName);
-
-            return aboveMe.ToArray();
-        }
+        private IEnumerable<string> GetParentsFullPeerNames() => GetParents().Select(parent => parent.FullAncestryWithPeerName);
 
         public async Task<object> ActionAsync(AddToFailHoleAsync addToFailHoleAsync, CancellationToken cancelToken)
         {
-            var nextModel = await ActionAsyncInternal(cancelToken);
+            var nextModel = await RunStepAsync(cancelToken);
             if (!IsItemSuccess)
-                await addToFailHoleAsync(this, (Dictionary<string, object>)MakeScribanModel(), cancelToken);
+                await addToFailHoleAsync(this, MakeScribanModel(), cancelToken);
 
             if (IsItemSuccess || sequenceItem.is_continue_on_failure)
                 return await CascadeNextActionAsync(addToFailHoleAsync, cancelToken, nextModel);
@@ -296,7 +356,7 @@ namespace PlainSequencer.SequenceItemActions
             return nextModel;
         }
 
-        protected async Task<object> CascadeNextActionAsync(AddToFailHoleAsync addToFailHoleAsync, CancellationToken cancelToken, object nextModel)
+        private async Task<object> CascadeNextActionAsync(AddToFailHoleAsync addToFailHoleAsync, CancellationToken cancelToken, object nextModel)
         {
             var nextItem = nextSequenceItems.FirstOrDefault();
             var nextItemsNextItems = nextSequenceItems.Skip(1);
@@ -310,11 +370,6 @@ namespace PlainSequencer.SequenceItemActions
                 return await runItem.ActionAsync(addToFailHoleAsync, cancelToken);
 
             return nextModel;
-        }
-
-        public object GetCallGraph()
-        {
-            throw new NotImplementedException();
         }
     }
 }

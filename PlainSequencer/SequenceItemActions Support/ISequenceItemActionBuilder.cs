@@ -1,6 +1,5 @@
 ﻿using PlainSequencer.Script;
 using PlainSequencer.SequenceItemActions;
-using System.Collections.Generic;
 
 namespace PlainSequencer.SequenceItemSupport
 {
@@ -8,11 +7,7 @@ namespace PlainSequencer.SequenceItemSupport
     {
         ISequenceItemActionBuilder WithThisSequenceItem(SequenceItem sequenceItem);
 
-        ISequenceItemActionBuilder WithTemplateCompiling(out IEnumerable<string> errors);
-
         ISequenceItemActionBuilder WithAncestory(ISequenceItemActionHierarchy parent);
-
-        ISequenceItemActionBuilder WithAncestory(ISequenceItemAction parent);
 
         ISequenceItemActionBuilder WithNextSequenceItemsAs(SequenceItem[] nextItems);
 
@@ -20,8 +15,7 @@ namespace PlainSequencer.SequenceItemSupport
 
         ISequenceItemActionBuilder WithThisPeerIndex(int index);
 
-        ISequenceItemActionBuilder Clone();
-
+        /// <summary>Makes a step. The builder can then be changed and used again, without affecting the steps it has made</summary>
         ISequenceItemAction Build();
     }
 }

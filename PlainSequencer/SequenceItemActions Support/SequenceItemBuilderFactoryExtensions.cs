@@ -6,37 +6,31 @@ namespace PlainSequencer.SequenceItemSupport
 {
     public static class SequenceItemBuilderFactoryExtensions
     {
-        public static ISequenceItemAction Fetch(this ISequenceItemActionBuilderFactory builderFactory, ISequenceItemActionHierarchy parent, object model, SequenceItem thisItem, SequenceItem[] nextItems)
+        /// <summary>Makes the next step, or a fan out of it, and adds it to its parent's children</summary>
+        /// <returns>Null if it is a fan out with nothing to fan out</returns>
+        public static ISequenceItemRunnable Fetch(this ISequenceItemActionBuilderFactory builderFactory, ISequenceItemActionHierarchy parent, object model, SequenceItem thisItem, SequenceItem[] nextItems)
         {
             var builder = builderFactory.ResolveSequenceItemActionBuilder()
-                    .WithThisSequenceItem(thisItem)
-                    .WithAncestory(parent)
-                    .WithNextSequenceItemsAs(nextItems)
-                    .WithThisPeerIndex(0);
-
-            if (thisItem.is_model_array && model as IEnumerable<object> is null)
-                model = new[] { model };
+                .WithThisSequenceItem(thisItem)
+                .WithAncestory(parent)
+                .WithNextSequenceItemsAs(nextItems)
+                .WithThisPeerIndex(0);
 
             if (thisItem.is_model_array)
-                return FetchComposite(parent, (IEnumerable<object>)model, builder);
+            {
+                var fanOut = CompositeSequenceItemAction.FanOutBuildFrom(builder, model as IEnumerable<object> ?? new[] { model });
+                foreach (var step in fanOut?.Steps ?? new List<ISequenceItemAction>())
+                    parent?.Children.Add((ISequenceItemActionHierarchy)step);
+
+                return fanOut;
+            }
 
             var actionItem = builder
-               .WithThisResponseModel(model)
-               .Build();
+                .WithThisResponseModel(model)
+                .Build();
 
-            parent?.Children?.Add(actionItem as ISequenceItemActionHierarchy);
-            return actionItem as ISequenceItemAction;
-        }
-
-        private static ISequenceItemAction FetchComposite(ISequenceItemActionHierarchy parent, object model, ISequenceItemActionBuilder builder)
-        {
-            var models = (IEnumerable<object>)model;
-            var retval = CompositeSequenceItemAction.FanOutBuildFrom(builder, models);
-            
-            if (retval is not null)
-                parent?.Children?.AddRange(retval.Children);
-            //its a child of two parents, the first http item and the compound item!??
-            return retval;
+            parent?.Children.Add((ISequenceItemActionHierarchy)actionItem);
+            return actionItem;
         }
     }
 }

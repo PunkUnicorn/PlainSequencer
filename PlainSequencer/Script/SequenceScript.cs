@@ -88,6 +88,19 @@ end{{end}}";
 	*/
 
 
+	/// <summary>The section of a step that says what kind it is, such as its http. Each kind is listed in StepType.cs</summary>
+	public interface IStepSettings
+	{
+		string breadcrumb { get; }
+	}
+
+	/// <summary>A kind of step that can also save its result</summary>
+	public interface IStepSettingsWithSaves : IStepSettings
+	{
+		Save save { get; }
+		List<Save> saves { get; }
+	}
+
 	public class SequenceItem
 	{
 		public string name { get; set; }
@@ -132,6 +145,7 @@ end{{end}}";
 
 		/* Mutually exclusive group start */
 		/* 𝘐𝘧 𝘮𝘰𝘳𝘦 𝘵𝘩𝘢𝘯 𝘰𝘯𝘦 𝘰𝘧 𝘵𝘩𝘦𝘴𝘦 𝘰𝘣𝘫𝘦𝘤𝘵𝘴 𝘪𝘴 𝘱𝘰𝘱𝘶𝘭𝘢𝘵𝘦𝘥 𝘵𝘩𝘦𝘯 𝘵𝘩𝘦 𝘰𝘳𝘥𝘦𝘳 𝘰𝘧 𝘱𝘳𝘦𝘤𝘦𝘥𝘦𝘯𝘤𝘦 𝘪𝘴 𝘧𝘪𝘳𝘴𝘵 𝘧𝘳𝘰𝘮 𝘵𝘰𝘱 𝘵𝘰 𝘣𝘰𝘵𝘵𝘰𝘮 𝘰𝘧 𝘵𝘩𝘦 𝘰𝘳𝘥𝘦𝘳 𝘥𝘦𝘧𝘪𝘯𝘦𝘥 𝘩𝘦𝘳𝘦 */
+		/* That order is set in StepType.cs, so keep these the same */
 		public Http http { get; set; }
 		public Run run { get; set; }
 		public Check check { get; set; }
@@ -151,7 +165,7 @@ end{{end}}";
 		public NamedStringList new_variables { get; set;}
 	}
 
-	public class Transform
+	public class Transform : IStepSettingsWithSaves
     {
 		/// <summary>
 		/// Set to true for the result to be plain text, otherwise it will be deserialised into a data object
@@ -176,7 +190,7 @@ end{{end}}";
 	//	public CommandLineOptions command_line_options { get; set; }
 	//}
 
-	public class Save
+	public class Save : IStepSettings
 	{
 		/// <summary>
 		/// Folder to save in, relative to the script's working_directory. Made if it doesn't exist
@@ -197,7 +211,7 @@ end{{end}}";
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.save.filename}}";
 	}
 
-	public class Check
+	public class Check : IStepSettingsWithSaves
     {
 		/// <summary>
 		/// The step passes if this gives true, and fails if it gives false. Anything else is an error
@@ -223,7 +237,7 @@ end{{end}}";
 		public List<Save> saves { get; set; }
 	}
 
-	public class Run
+	public class Run : IStepSettingsWithSaves
 	{
 		/// <summary>
 		/// The program to run. It is looked for in the script's working_directory first, then as usual, such as on the path.
@@ -244,7 +258,7 @@ end{{end}}";
 		public List<Save> saves { get; set; }
 	}
 
-	public class Load
+	public class Load : IStepSettingsWithSaves
     {
 		/// <summary>
 		/// The variable that later steps can use for what was loaded. By default it is csv, json, text or binary, whichever was loaded.
@@ -291,7 +305,7 @@ end{{end}}";
 	//	//public bool response_content_is_binary { get; set; }
 	//}
 
-	public class Http
+	public class Http : IStepSettingsWithSaves
 	{
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.http.url}}";
 		public string method { get; set; }
