@@ -55,7 +55,7 @@ namespace PlainSequencer
 
                 // Only read stdin when asked to. Whatever started this may have left it open, and then it never ends.
                 // Unlike Console.In, a StreamReader copes with a byte order mark at the start
-                if (options.IsStdIn && Console.IsInputRedirected)
+                if ((options.IsStdIn || options.IsStdInModel) && Console.IsInputRedirected)
                     Console.SetIn(new StreamReader(Console.OpenStandardInput(), Encoding.UTF8));
 
                 ILogSequence log = null;

@@ -51,7 +51,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 ## Easy to trip over
 
-- The first step's `model` is null, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
+- The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
 - An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
 - A `new_variables` value only keeps its type if it is exactly one `{{expression}}`. Even a space outside the braces makes it text.
@@ -76,8 +76,6 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 2. `new_variables` could optionally allow us to specify a type (perhaps including arrays?)
    - Observation: medium, and the least needed so far. A value that is a single `{{expression}}` already keeps its type, including arrays.
    - Observation: the main trap is that a space outside the braces makes it text. Ignoring that space is a much smaller fix, and may be enough. `fan_out_model` already does.
-3. A `--stdin-model` option could give the first step its `model` from stdin, such as a list piped in from another program
-   - Observation: small. `Application.RunAsync` already takes a starting model, but is always given null. It has to be an option, because reading stdin unasked can hang, and it can't be used with `--stdin`, which reads the script.
 
 ## Previous trip-over points, now resolved
 

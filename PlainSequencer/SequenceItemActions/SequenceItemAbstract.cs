@@ -107,7 +107,7 @@ namespace PlainSequencer.SequenceItemActions
             try
             {
                 var models = string.IsNullOrWhiteSpace(sequenceItem.fan_out_model)
-                    ? model ?? throw new InvalidOperationException($"'{Name}' can't fan out, because there is no model. The first step doesn't have one, and a load doesn't make one. Use fan_out_model to choose another list")
+                    ? model ?? throw new InvalidOperationException($"'{Name}' can't fan out, because there is no model. The first step only has one with --stdin-model, and a load doesn't make one. Use fan_out_model to choose another list")
                     : EvaluateFanOutModel();
 
                 return (models as IEnumerable<object>)?.ToArray() ?? new[] { models };

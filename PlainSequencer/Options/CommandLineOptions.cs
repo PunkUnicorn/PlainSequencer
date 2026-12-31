@@ -1,6 +1,7 @@
 ﻿using CommandLine;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemActions;
+using System;
 using System.Collections.Generic;
 using System.Dynamic;
 using System.Linq;
@@ -34,6 +35,13 @@ namespace PlainSequencer.Options
                 //return retval;
                 return null as CommandLineOptions;
             });
+
+            if (options is { IsStdIn: true, IsStdInModel: true })
+            {
+                Console.Error.WriteLine("Use either --stdin or --stdin-model, because stdin can't be both the script and the first step's model");
+                return null;
+            }
+
             return options;
         }
 
@@ -45,6 +53,9 @@ namespace PlainSequencer.Options
 
         [Option('s', "stdin", Group = "Input", HelpText = "Read the sequence script from stdin (autodetects yaml/json)")]
         public bool IsStdIn { get; set; }
+
+        [Option("stdin-model", Required = false, HelpText = "Read the first step's model from stdin, such as a json list from another program. The script then has to come from --yaml or --json")]
+        public bool IsStdInModel { get; set; }
 
         [Option('d', "direct", Group = "Input", HelpText = "For unit tests but it might possibly work for the command line; it resolves the value of this variable to a SequenceScript complex object")]
         public SequenceScript Direct { get; set; }

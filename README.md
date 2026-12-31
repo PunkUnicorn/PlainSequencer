@@ -40,6 +40,14 @@ PlainSequencer --json script.json
 make-a-script | PlainSequencer --stdin
 ```
 
+Use `--stdin-model` to give the first step its `{{model}}` from another program instead. JSON is loaded as data, and anything else is text:
+
+```
+get-customers | PlainSequencer --yaml script.yml --stdin-model
+```
+
+If that's a list, the first step can use `is_model_array: true` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the script.
+
 ## Console output
 
 By default, stdout has the progress, then the sequence diagram notation of a successful run, then the result. Stderr only has errors, including the diagrams of what failed.
@@ -107,7 +115,7 @@ A true or false setting with nothing after it, such as `is_model_array:`, also s
       url: https://example.com/customers/{{model.id}}
 ```
 
-It can be part of the model, such as `'{{model.results}}'`. On the first step, which has no model, it can be from the command line, such as `'{{args.cities | string.split ","}}'`.
+It can be part of the model, such as `'{{model.results}}'`. On the first step, which only has a model with `--stdin-model`, it can be from the command line, such as `'{{args.cities | string.split ","}}'`.
 
 If the model is already the list, `is_model_array: true` does the same as `fan_out_model: '{{model}}'`.
 
@@ -161,7 +169,7 @@ Full paths are left alone, so with a new folder each run, use a full path to loa
 
 ## Text in commands
 
-A `run` step sends the model to its program as UTF-8, and expects UTF-8 back. A script read with `--stdin` should be UTF-8 too. Some programs on Windows use an older encoding unless you ask them not to:
+A `run` step sends the model to its program as UTF-8, and expects UTF-8 back. What `--stdin` and `--stdin-model` read should be UTF-8 too. Some programs on Windows use an older encoding unless you ask them not to:
 
 - Python needs `-X utf8`, as in `args: -X utf8 script.py`.
 - Commands built into `cmd.exe`, such as `dir`, need `chcp 65001` and then another `cmd`, as in `args: /c "chcp 65001 >nul && cmd /c dir"`.

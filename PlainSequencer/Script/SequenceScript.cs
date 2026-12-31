@@ -55,6 +55,7 @@ end{{end}}";
             working_directory = the script's working_directory, as a full path, or blank if it doesn't have one
             command_args 
 				.IsStdIn
+				.IsStdInModel
 				.JsonFile
 				.YamlFile
 				.Direct
@@ -65,7 +66,7 @@ end{{end}}";
 				.IsErrorsToStdOut
 				.IsNoExpandable
             args = the command line's --args, by name, such as args.output
-            model = model from the previous step. In the fail hole's first step, it is all of this as the failed step had it,
+            model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.sequence_item_run.FailMessage
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
                 of an http, run, load, check or transform, as the other templates are used before there is a result

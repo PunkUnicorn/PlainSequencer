@@ -61,6 +61,9 @@ namespace PlainSequencer
             if (script == null)
                 return false;
 
+            if (commandLineOptions.IsStdInModel)
+                startModel = ReadStdInModel();
+
             var cancellationToken = new CancellationToken();
             var firstSequenceItem = script.sequence.FirstOrDefault();
             var nextSequenceItems = script.sequence.Skip(1).ToArray();
@@ -105,6 +108,14 @@ namespace PlainSequencer
                 }
             }
             return !runItem.IsFail;
+        }
+
+        /// <summary>Data if stdin is json, otherwise its text. Null if there is nothing there, the same as not having a model</summary>
+        private static object ReadStdInModel()
+        {
+            // Most programs end their output with a new line, which isn't part of the text
+            var text = Console.In.ReadToEnd().TrimEnd('\r', '\n');
+            return string.IsNullOrWhiteSpace(text) ? null : SequenceItemStatic.GetResponseItems(null, null, text);
         }
 
         private SequenceScript LoadScript()
