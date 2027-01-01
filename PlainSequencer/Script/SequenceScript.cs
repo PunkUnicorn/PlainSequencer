@@ -381,7 +381,8 @@ end{{end}}";
 		/// </summary>
 		public bool is_visible { get; set; }
 		/// <summary>
-		/// Start with the cookies and local storage of an earlier step's save_session, such as to still be signed in
+		/// Start with the cookies and local storage of an earlier step's save_session, such as to still be signed in.
+		/// It's the nearest one with this name in the steps that led to this one, so each item of a fan out has its own
 		/// </summary>
 		public string session { get; set; }
 		/// <summary>

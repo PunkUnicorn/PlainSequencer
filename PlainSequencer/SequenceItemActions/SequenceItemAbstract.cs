@@ -250,6 +250,9 @@ namespace PlainSequencer.SequenceItemActions
         /// <summary>For the fail hole's first step, the step that failed</summary>
         internal SequenceItemAbstract CausedBy { get; }
 
+        /// <summary>The step that led to this one. Unlike <see cref="Parent"/>, it goes from the fail hole back to what failed</summary>
+        internal SequenceItemAbstract CameFrom => Parent as SequenceItemAbstract ?? CausedBy;
+
         internal PlaceInRun Place => place ??= new PlaceInRun(this);
 
         public IReadOnlyList<ISequenceItemActionHierarchy> Children { get; private set; } = new List<ISequenceItemActionHierarchy>();

@@ -1,6 +1,5 @@
 ﻿using PlainSequencer.Script;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -12,7 +11,7 @@ namespace PlainSequencer.Browser
 {
     /// <summary>
     /// Loads the browser step's other half just in time, the first time that it's needed. It is optional because it is over 100 MB, nearly all of it Playwright's.
-    /// It also keeps what browser steps share during a run, which is the browser and any sessions
+    /// It also keeps what browser steps share during a run, which is the browser
     /// </summary>
     public class JitBrowserStep
     {
@@ -25,9 +24,6 @@ namespace PlainSequencer.Browser
 
         /// <param name="folder">Only for tests. It is always next to PlainSequencer, and a script can't change it, as it has code to run</param>
         public JitBrowserStep(string folder = null) => this.folder = folder ?? Path.Combine(AppContext.BaseDirectory, FolderName);
-
-        /// <summary>From each step's save_session, by name. They are only ever kept in memory, and aren't in what templates can see</summary>
-        public ConcurrentDictionary<string, string> Sessions { get; } = new ConcurrentDictionary<string, string>();
 
         private string AssemblyFile => Path.Combine(folder, $"{ProjectName}.dll");
 

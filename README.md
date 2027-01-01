@@ -562,41 +562,7 @@ With `fan_out_max_at_once`, which item is first can change, so a different one c
         {{model}}
 ```
 
-**Browser sessions.** These have no such error, so take more care. This signs in several testers at once, and looks in each one's basket:
-
-```yaml
-  # Wrong
-  - name: sign in
-    is_fan_out: true
-    fan_out_model: '{{csv}}'
-    fan_out_max_at_once: 2
-    browser:
-      url: https://shop.example/sign-in
-      actions:
-        - fill: { selector: '#user', text: '{{model.user}}' }
-        - fill: { selector: '#password', text: '{{model.password}}' }
-        - click: '#sign-in'
-        - wait_for: '#account'
-      save_session: shop
-  - name: look in the basket
-    browser:
-      session: shop
-      url: https://shop.example/basket
-      actions:
-        - read: { selector: h1, name: heading }
-```
-
-Both testers save their session as `shop`, so the second replaces the first. Both could then look in the same tester's basket, and the run would still succeed. Give each item a session of its own, in both steps:
-
-```yaml
-  # Right
-      save_session: 'shop {{fan_out_no}}'
-```
-
-```yaml
-  # Right
-      session: 'shop {{fan_out_no}}'
-```
+**Browser sessions.** These can have the same name, as each item has its own. See [Signing in as someone different for each item](#signing-in-as-someone-different-for-each-item).
 
 ## Settings for longer sequences
 
@@ -928,6 +894,36 @@ Wait for something that is only there once signed in, as above, or the session c
 - `is_visible: true` shows the browser while it works.
 - It uses Edge on Windows, and Chrome elsewhere. For another, set `browser_channel` at the top of the script, such as `browser_channel: chrome`.
 - Pop-ups, downloads and embedded frames aren't supported yet.
+
+### Signing in as someone different for each item
+
+Items of a fan out each have their own sessions, even with the same name and at the same time. This looks in the basket of each tester in `testers.csv`:
+
+```yaml
+  - name: load testers
+    load:
+      csv: testers.csv
+  - name: sign in
+    is_fan_out: true
+    fan_out_model: '{{csv}}'
+    fan_out_max_at_once: 2
+    browser:
+      url: https://shop.example/sign-in
+      actions:
+        - fill: { selector: '#user', text: '{{model.user}}' }
+        - fill: { selector: '#password', text: '{{model.password}}' }
+        - click: '#sign-in'
+        - wait_for: '#account'
+      save_session: shop
+  - name: look in the basket
+    browser:
+      session: shop
+      url: https://shop.example/basket
+      actions:
+        - read: { selector: h1, name: heading }
+```
+
+`session` finds the nearest one with that name in the steps that led to it. So to share one sign-in between all of the items, save it in a step before the fan out. An item can't use a session that only another item saved. In the `fail_hole`, it can use the sessions of the step that failed, and of those that led to it.
 
 ## Text in commands
 
