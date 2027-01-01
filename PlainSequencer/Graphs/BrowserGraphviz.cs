@@ -27,7 +27,8 @@ namespace PlainSequencer.Graphs
         /// <summary>Null if there isn't one</summary>
         public static BrowserGraphviz Find() => FindProgram() is string program ? new BrowserGraphviz(program) : null;
 
-        private static string FindProgram()
+        /// <summary>The path of an installed Edge or Chrome, or null if there isn't one</summary>
+        public static string FindProgram()
         {
             if (OperatingSystem.IsMacOS())
                 return new[] { "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge" }.FirstOrDefault(File.Exists);
