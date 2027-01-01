@@ -98,12 +98,38 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Investigate letting a script customise its sequence diagram, web page and graph
-   - Observation: start with what someone would want to change. Likely ones are a step's title or colour, the text on an arrow, and leaving out steps that aren't interesting, such as transforms.
-   - Observation: a setting that means the same in all three is best, such as a step's `title`, put in the `RunRecord` for each writer to use. Templates for a whole output would tie scripts to how the writers work inside.
-   - Observation: `breadcrumb` and `stderr_template` are already customised with templates, so follow how they work. A mistake in one should fall back to the default, and never fail the step. What they make must still go through `Hide`.
-   - Observation: the `--live` page draws a step as soon as it starts, before it has a result. So a title that uses `this_model` would need something to show until then, and a change to it must go through `Change` in `LogSequence`.
-   - Observation: leaving out a step means joining the arrows either side of it, as each step only knows its `Parent`. Decide what happens to a left-out step that fails, as hiding that would be misleading. `DotWriter`'s `StepId` must still match the step's details in the page.
+1. Let a script customise its sequence diagram, web page and graph. This is an agreed plan, ready to build
+   - Four optional settings on a step, which mean the same in every output and in `--live`. Without them, everything is drawn as it is now.
+     - `model_title`: a template for the text on the arrow into the step, and for the heading of each fan-out item in the web page. It belongs to the step that receives the data, because after a fan-out the step before only has the whole list. The arrow to the final result keeps its default text.
+     - `title`: a template for what the step is called, for this item. The pages also show the `name`, beside its kind. In the diagram it's the title of the step's notes, such as "Fan out 2 - weather in Rome", and not its participant, as 100 items would then be 100 lifelines.
+     - `icon`: an emoji before the step's name, and on its participant in the diagram. It's the same for every item, so it isn't a template, and a blank one means none.
+     - `is_not_drawn`: leaves the step out, and joins the arrows around it. A step that fails is always drawn. Headings still count every step, such as "after 12 steps, 4 not drawn".
+   - The titles are worked out once, as the step starts, so they can't use `this_model`, and `--live` never has to change them. One that is blank or has a mistake falls back to the default, and never fails the step.
+   - With `--no-expandable`, and in the default diagrams of fails, arrows still have all of their data, so `model_title` isn't used there.
+   - Commit 1: `model_title`, `title` and `icon`
+     - In the diagram, an icon needs `participant "🌦 get the weather" as get the weather` before the arrows, which then use the plain name. SequenceDiagram.org draws this properly, and emojis in titles and groups too.
+     - Work the titles out in `Breadcrumb.cs`, which already has the fallback and the filled-in settings. Make it before `StartItem`, so that `LogSequence` can put them in the `StepRecord`. The fail diagram replays its steps through `StartItem`, so it gets them too.
+     - In the pages and graph, all of them go through `Hide`, then are shortened, then `Encode` or `Quote`. The sequence diagram doesn't hide secrets now, and this doesn't change that.
+     - Fix `DataSnapshot.Shorten`, which can cut an emoji in half.
+   - Commit 2: `is_not_drawn`
+     - One small class works out which steps are drawn, and each one's nearest drawn parent or cause. Every writer uses it, so that they can't disagree.
+     - Keep `StepId` based on all of the steps, so that the graph still matches its details.
+     - With `is_fan_out: true` it's a mistake for `ScriptChecker.cs` to find, as that step is where the picture splits.
+   - Commit 3: examples and docs
+     - Use the titles and icons in `test2.yaml`, and `is_not_drawn` on the "meet" transforms in `test1.yml`. Change the steps in `HttpSequencer_FreeApis.cs` to match.
+     - In the README, suggest emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Older symbols such as 🌦 and 🏛 came out as boxes in a `.png` from an installed Graphviz on Windows, even with the character that asks for colour (U+FE0F), and small and black and white from Edge.
+   - Tests, in a new `HttpSequencer_Pictures.cs`. They check the text that is written, not how an emoji looks, as that differs between computers.
+     - Each setting in every output, and for each item of a fan-out. Arrows in the diagram still use the plain name.
+     - A template with a mistake, a secret in a title that is cut short, an emoji just where text is cut short, and text that DOT, HTML or the diagram would read as its own.
+     - An icon on a step that fails, which must still be red and say why.
+     - Undrawn steps that are first, last, several in a row, just before a fan-out, in the fail hole, or all of them. Also one that fails, including partway through a `--live` run.
+   - Decided against:
+     - Colours, as red and amber already mean failed and running, and the graph page has its own colours for light and dark.
+     - Font Awesome, as only SequenceDiagram.org has it built in. The pages would need its font inside them, and a `.dot` file can't have one.
+     - Default icons, so that existing scripts look the same.
+     - Switching to Edge or Chrome when there are emojis, as an emoji shouldn't change which program draws a graph.
+     - Templates for a whole output, which would tie scripts to how the writers work inside.
+     - Leaving out a whole kind of step at once. It's easy to add later, if setting it on each step gets tedious.
 2. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
