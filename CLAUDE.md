@@ -79,11 +79,23 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: for a fan-out, `CompositeSequenceItemAction` is the only loop to change, and the results should stay in the list's order. But what the items share isn't safe to use at the same time: `LogSequence`, `UniqueNo`, `JitBrowserStep`, `PlaywrightBrowser` and the progress file. `ProcessRunner` also blocks a thread while its program runs.
    - Observation: `unique_no` and the order of the progress, fails and diagram would change from run to run. The diagram and web page could be sorted by item. Items that save to the same filename would clash, as would the `browser` step's choice of name for a fail's picture.
    - Observation: many requests at once can overload or be refused by an API, so it should never be on by default.
-2. Investigate letting a script customise its sequence diagram, web page and graph
+2. Watch a run as it happens, with `--live 8080`, which serves a page on localhost that updates until the run ends
+   - Observation: this is for watching one run, which still ends with its usual exit code. A server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
+   - Observation: the `--graph-file run.html` page is a good start. It draws `DotWriter`'s notation itself, d3-graphviz can animate from one graph to the next, and a step's id stays the same as more are added. `LogSequence` is already told when each step starts, retries, fails and finishes.
+   - Observation: .NET's own `HttpListener` is enough, as the tests already use it, so there is nothing to install. Server-sent events would be a simple way to send the updates.
+   - Observation: a short run is over before anyone can open the page, as `test1.yml` takes about 2 seconds. It needs a decision on whether to open the browser itself, or wait for the first viewer.
+   - Observation: when the run ends, the page should keep the finished graph and say that it's over. Refreshing it will then fail, so `--graph-file run.html` is still the one to keep.
+   - Observation: the writers assume that the run has ended, such as for how long things took. They need to show a step that is running, or waiting to retry.
+   - Observation: the page reads the `RunRecord` while the run changes it, so that needs locking. Running steps at the same time needs the same, so design it once, there.
+   - Observation: each new step can move the whole graph, so limit it to a few updates a second. A big fan out may be slow to draw again.
+   - Observation: other programs on the computer can read a localhost port, and a website can sometimes trick a browser into reading it. Make it view only, with a random code in its address, check the request's `Host`, and put everything through `Hide`.
+   - Observation: only listen on localhost. To watch a run on another computer, such as a headless Raspberry Pi, `ssh -L 8080:localhost:8080` does it without opening anything to the network.
+   - Observation: leave these for later: showing the steps that haven't run yet in grey, buttons to pause or stop, and a live railway line.
+3. Investigate letting a script customise its sequence diagram, web page and graph
    - Observation: start with what someone would want to change. Likely ones are a step's title or colour, the text on an arrow, and leaving out steps that aren't interesting, such as transforms.
    - Observation: a setting that means the same in all three is best, such as a step's `title`, put in the `RunRecord` for each writer to use. Templates for a whole output would tie scripts to how the writers work inside.
    - Observation: `breadcrumb` and `stderr_template` are already customised with templates, so follow how they work. A mistake in one should fall back to the default, and never fail the step. What they make must still go through `Hide`.
-3. Create Markdown or HTML documentation of the steps, with examples
+4. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.
