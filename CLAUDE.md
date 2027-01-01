@@ -94,7 +94,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 ## Easy to trip over
 
 - With `fan_out_max_at_once`, these change from run to run: the order of the progress and fails, which item has which `unique_no`, a step's `Number`, and so the step ids in the `--live` page. Everything else stays in the list's order, including the ids in the finished files. For a name that's the same every run, use `fan_out_no`.
-- `args` is null when there are no `--args` at all, so `{{args.name}}` fails the step, but is blank if there are only others. For an optional one use `{{args?.name}}`.
+- An `--args` value that wasn't given is blank in the real program, even without any `--args`. But in tests that make their own `CommandLineOptions`, `Args` is null unless it's set, so `{{args.name}}` fails the step there.
 - A `run` step's `args` is one line of text, which is split at the spaces after its template is filled in. So `script.py {{args.city}}` gives `New York` as two arguments, without an error. Put quotes around anything that could have a space in it, as in `script.py "{{args.city}}"`. This is the same for any program, not only Python.
 - Those quotes have to reach the program. In `args: "script.py {{args.city}}"` they are YAML's own, and do nothing. If the whole value needs quotes, use `args: 'script.py "{{args.city}}"'`. A `"` inside the value still splits it, unless it's escaped with `string.replace '"' '\\"'`.
 - Items that save to the same file clash, even one at a time. The first to save wins and the others fail, unless they use `is_append`. With `fan_out_max_at_once`, which one is first can change.
@@ -147,6 +147,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 6. Add `--check-script`, which checks a script without running it, and gives hints too
    - Observation: do the one above first, as every run already finds the other mistakes before its first step. This adds not running the script, and the hints.
    - Observation: hints are for things that work but might not be meant. Examples are `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`, and `{{this_model}}` where it's always blank. Two or three good ones are needed to make this worthwhile.
+   - Observation: "What goes wrong quietly" in the README is a list of more, so see which of those can be found without running the script.
    - Observation: only show hints with this option. Normal runs have no warnings, because stderr is only for errors, and stdout is for the progress and result.
    - Observation: only mistakes should change the exit code, so that a hint never fails a build.
    - Observation: it can't find a typo such as `{{model.nmae}}`, as the model depends on real replies. So it should say that it found no mistakes, not that the script works.
@@ -193,3 +194,4 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 - A `browser` step must never show what it typed, or a session's cookies. Playwright's own errors can have what was typed, so `FillAsync` leaves those lines out.
 - Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the script.
 - Update `README.md` when options or script settings change.
+- If something can go wrong in a script without an error, add it to "What goes wrong quietly" in `README.md`, or make it an error.

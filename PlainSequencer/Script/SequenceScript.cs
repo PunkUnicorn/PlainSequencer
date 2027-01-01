@@ -43,7 +43,7 @@ namespace PlainSequencer.Script
 		/// <summary>
 		/// The full path of another browser's program for browser steps to use, instead of a browser_channel. This is Playwright's executablePath. A scriban template.
 		/// It has to be based on Chromium, so not Firefox or Safari. If left out or blank, it is as if neither was set.
-		/// To give it on the command line, use {{args?.browser}}. The ? is for when there are no --args at all
+		/// To give it on the command line, use {{args.browser}}, which is blank if it isn't given
 		/// </summary>
 		public string browser_executable_path { get; set; }
 
