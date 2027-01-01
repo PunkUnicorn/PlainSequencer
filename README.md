@@ -475,7 +475,7 @@ Some things to watch for:
 - A fan out inside another has its own limit for each outer item, so 5 inside 5 can be 25 at once.
 - Some things [change from run to run](#what-changes-from-run-to-run), and names that items share can [clash](#names-that-items-share).
 
-It must be at least 1.
+`fan_out_max_at_once` must be at least 1, which is one at a time. That's the limit, not the number of items: an empty list is fine, and skips the step and everything after it.
 
 Only `is_fan_out: true` makes a step fan out. Leaving it out beside `fan_out_model` or `fan_out_max_at_once` is a [mistake in the script](#mistakes-in-scripts), as it's easy to forget. To try a step without its fan out, set `is_fan_out: false`, and the other two are ignored.
 
