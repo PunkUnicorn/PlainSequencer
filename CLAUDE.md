@@ -68,6 +68,9 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - The fail hole is passed along from step to step. Steps inside it need a different one, so that their own fails don't go back into it.
 - A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
 - Settings that only change how a step is drawn share the `display_` prefix, to group them together, or `is_display_` for a true or false one. Breadcrumbs don't have it, as they are for the progress.
+- `display_model_title` belongs to the step that receives the data, because after a fan-out the step before only has the whole list. `display_title` isn't used for a diagram's participants, as 100 items would then be 100 lifelines.
+- Pictures can't be customised with colours, as red and amber already mean failed and running, or with Font Awesome, as only SequenceDiagram.org has it built in. Nor are there templates for a whole output, which would tie scripts to how the writers work inside.
+- There are no default icons, and an emoji never changes which program draws a graph. Some older ones, such as 🌦 and 🏛, are boxes in a `.png` from an installed Graphviz on Windows, even with U+FE0F after them. The README suggests ones that work.
 - `is_fan_out` is the only switch for a fan-out, so that a script reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `ScriptChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
 - A step can't be started in the background while the rest carries on. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
@@ -103,37 +106,11 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Let a script customise its sequence diagram, web page and graph. This is an agreed plan, ready to build
-   - Four optional settings on a step, which mean the same in every output and in `--live`. Without them, everything is drawn as it is now.
-     - `display_model_title`: a template for the text on the arrow into the step, and for the heading of each fan-out item in the web page. It belongs to the step that receives the data, because after a fan-out the step before only has the whole list. The arrow to the final result keeps its default text.
-     - `display_title`: a template for what the step is called, for this item. The pages also show the `name`, beside its kind. In the diagram it's the title of the step's notes, such as "Fan out 2 - weather in Rome", and not its participant, as 100 items would then be 100 lifelines.
-     - `display_icon`: an emoji before the step's name, and on its participant in the diagram. It's the same for every item, so it isn't a template, and a blank one means none.
-     - `is_display_off`: leaves the step out, and joins the arrows around it. A step that fails is always drawn. Headings still count every step, such as "after 12 steps, 4 not drawn".
-   - The titles are worked out once, as the step starts, so they can't use `this_model`, and `--live` never has to change them. One that is blank or has a mistake falls back to the default, and never fails the step.
-   - With `--no-expandable`, and in the default diagrams of fails, arrows still have all of their data, so `display_model_title` isn't used there.
-   - Commit 1: `display_model_title`, `display_title` and `display_icon`. This is built
-   - Commit 2: `is_display_off`. This is built
-   - Commit 3: examples and docs
-     - Use the titles and icons in `test2.yaml`, and `is_display_off` on the "meet" transforms in `test1.yml`. Change the steps in `HttpSequencer_FreeApis.cs` to match.
-     - In the README, suggest emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Older symbols such as 🌦 and 🏛 came out as boxes in a `.png` from an installed Graphviz on Windows, even with the character that asks for colour (U+FE0F), and small and black and white from Edge.
-   - Tests, in a new `HttpSequencer_Pictures.cs`. They check the text that is written, not how an emoji looks, as that differs between computers.
-     - Each setting in every output, and for each item of a fan-out. Arrows in the diagram still use the plain name.
-     - A template with a mistake, a secret in a title that is cut short, an emoji just where text is cut short, and text that DOT, HTML or the diagram would read as its own.
-     - An icon on a step that fails, which must still be red and say why.
-     - Undrawn steps that are first, last, several in a row, just before a fan-out, in the fail hole, or all of them. Also one that fails, including partway through a `--live` run.
-   - Decided against:
-     - Colours, as red and amber already mean failed and running, and the graph page has its own colours for light and dark.
-     - Font Awesome, as only SequenceDiagram.org has it built in. The pages would need its font inside them, and a `.dot` file can't have one.
-     - Default icons, so that existing scripts look the same.
-     - Switching to Edge or Chrome when there are emojis, as an emoji shouldn't change which program draws a graph.
-     - Templates for a whole output, which would tie scripts to how the writers work inside.
-     - Leaving out a whole kind of step at once. It's easy to add later, if setting it on each step gets tedious.
-2. Create Markdown or HTML documentation of the steps, with examples
+1. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.
-   - Observation: best done after the changes above, as they change settings that it would describe.
-3. Add to the `--live` page
+2. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.

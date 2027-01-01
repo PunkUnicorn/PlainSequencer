@@ -94,6 +94,7 @@ namespace TestsOpen
                 Post("Cats sleep a lot.", "three", "bulbasaur", "beagle", "beagle/3.jpg", "beagle/33.jpg"));
 
             ShouldDrawEveryStep(result.Notation, Test1Steps);
+            result.Notation.Should().NotContain("meet the", "those steps have is_display_off");
         }
 
         [Fact]
@@ -140,6 +141,7 @@ namespace TestsOpen
             }
 
             ShouldDrawEveryStep(result.Notation, Test1Steps);
+            result.Notation.Should().NotContain("meet the", "those steps have is_display_off");
         }
 
         private static string[] Posts(ScriptRunner.Result result) => JsonConvert.DeserializeObject<string[]>(result.Output);
@@ -153,16 +155,24 @@ namespace TestsOpen
             $"[img]https://images.dog.ceo/breeds/{dog}[/img]",
             $"[img]https://images.dog.ceo/breeds/{otherDog}[/img]");
 
-        private static readonly string[] Test1Steps = { "get cats", "check picture url", "get cat fact", "meet the cat", "get pokemon", "meet the pokemon",
-            "get dog", "meet the dog", "get another of that breed", "meet the other dog", "get cat saying the pokemon", "assemble cat post" };
+        /// <summary>The ones that are drawn, so without the "meet" steps</summary>
+        private static readonly string[] Test1Steps = { "get cats", "check picture url", "get cat fact", "get pokemon", "get dog", "get another of that breed",
+            "get cat saying the pokemon", "assemble cat post" };
 
         private static readonly string[] Test2Steps = { "list the churches", "find the city", "get the weather", "get the verse", "get the verse in Greek",
             "search the museum", "check something was found", "pick something ancient", "write the postcard" };
 
+        private static readonly string[] Test2Icons = { "📜", "📍", "🌍", "📖", "📖", "🔍", "✅", "🏺", "💌" };
+
         /// <summary>Both scripts fan out by three after the first step</summary>
-        private static void ShouldDrawEveryStep(string notation, string[] steps)
+        private static void ShouldDrawEveryStep(string notation, string[] steps, string[] icons = null)
         {
-            notation.Should().Contain($"participant {steps.First()}");
+            if (icons is null)
+                notation.Should().Contain($"participant {steps.First()}");
+            else
+                foreach (var (step, icon) in steps.Zip(icons))
+                    notation.Should().Contain($"participant \"{icon} {step}\" as {step}\n");
+
             foreach (var (from, to) in steps.Zip(steps.Skip(1)))
                 Regex.Matches(notation, $"^{from}->{to}:", RegexOptions.Multiline).Should().HaveCount(3, "it goes from {0} to {1} three times", from, to);
 
@@ -222,7 +232,10 @@ namespace TestsOpen
             Posts(result).Select(Tidy).Should().Equal(expected.Values);
             SavedPostcards().Should().BeEquivalentTo(expected);
 
-            ShouldDrawEveryStep(result.Notation, Test2Steps);
+            // Each city has its own titles. The first two are on arrows, and the last is on a step's notes
+            result.Notation.Should().ContainAll("1 Thessalonians", "Corinth, Greece", "-13.2°C", "weather in Rome", "postcard from Thessaloniki");
+
+            ShouldDrawEveryStep(result.Notation, Test2Steps, Test2Icons);
         }
 
         [LiveFact]
@@ -244,7 +257,7 @@ namespace TestsOpen
             }
             SavedPostcards().Should().HaveCount(3);
 
-            ShouldDrawEveryStep(result.Notation, Test2Steps);
+            ShouldDrawEveryStep(result.Notation, Test2Steps, Test2Icons);
         }
 
         /// <summary>The postcards by filename, which should be in one folder named after the run's id</summary>

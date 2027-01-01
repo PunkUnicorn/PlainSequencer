@@ -11,12 +11,15 @@ name: postcards from Paul
 #   this_model         a step's own result, in its new_variables. model is still what the step was given
 #   retry_type         how long to wait before each retry
 #   working_directory  the folder that the postcards are saved in, a new one for each run
+#   display_icon, display_title and display_model_title
+#                      what the steps and arrows are called in the diagram, web page and graph
 
 working_directory: "{{args.output ?? 'runoutput'}}/{{run_id}}"
 client_timeout_seconds: 20
 
 sequence:
   - name: list the churches
+    display_icon: 📜
     transform:
       new_model_template: |
         [
@@ -27,6 +30,9 @@ sequence:
 
   # Everything from here on happens once for each church
   - name: find the city
+    display_icon: 📍
+    display_title: 'find {{model.city}}'
+    display_model_title: '{{model.letter}}'
     is_fan_out: true
     max_retries: 3
     retry_type: fast-backoff
@@ -49,6 +55,9 @@ sequence:
         value: '{{this_model.results[0]}}'
 
   - name: get the weather
+    display_icon: 🌍
+    display_title: 'weather in {{place.name}}'
+    display_model_title: '{{place.name}}, {{place.country}}'
     max_retries: 3
     retry_type: fast-backoff
     http:
@@ -71,6 +80,9 @@ sequence:
 
   # This API asks for at most 15 requests in 30 seconds, so give it time
   - name: get the verse
+    display_icon: 📖
+    display_title: '{{church.letter}} 1:{{verse_no}}'
+    display_model_title: '{{temperature}}°C'
     max_retries: 4
     retry_type: slow-backoff
     http:
@@ -82,6 +94,9 @@ sequence:
         value: '{{this_model}}'
 
   - name: get the verse in Greek
+    display_icon: 📖
+    display_title: '{{church.letter}} 1:{{verse_no}} in Greek'
+    display_model_title: '{{verse.reference}}'
     max_retries: 4
     retry_type: slow-backoff
     http:
@@ -94,6 +109,9 @@ sequence:
         value: '{{this_model.text | regex.replace "<S>.*?</S>" ""}}'
 
   - name: search the museum
+    display_icon: 🔍
+    display_title: 'search for {{church.art}}'
+    display_model_title: '{{greek}}'
     max_retries: 3
     http:
       method: get
@@ -111,11 +129,15 @@ sequence:
     # { "total": 42, "objectIDs": [ 247197, 251184, ... ] }
 
   - name: check something was found
+    display_icon: ✅
+    display_model_title: '{{model.total}} found'
     check:
       pass_template: '{{model.total > 0}}'
       fail_info_template: 'The museum has nothing for {{church.art}}'
 
   - name: pick something ancient
+    display_icon: 🏺
+    display_model_title: '{{model.total}} found'
     max_retries: 3
     http:
       method: get
@@ -123,6 +145,9 @@ sequence:
     # { "title": "Terracotta tripod pyxis (box)", "objectDate": "ca. 620–590 BCE", "objectURL": "https://...", ... }
 
   - name: write the postcard
+    display_icon: 💌
+    display_title: 'postcard from {{place.name}}'
+    display_model_title: '{{model.title}}'
     transform:
       is_new_model_plain_text: true
       new_model_template: |

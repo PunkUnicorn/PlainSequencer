@@ -270,6 +270,42 @@ A graph of more than 200 steps is redrawn without an animation. One with hundred
 
 If the port is already in use, or the address isn't for `localhost`, that's an error before the script runs.
 
+## Choosing what the pictures show
+
+These settings change how a step looks in the sequence diagram, the web page, the graph and `--live`. They go on the step itself, and nothing else about the run changes:
+
+| Setting | What it does |
+|---|---|
+| `display_icon` | An emoji to go before the step's name |
+| `display_title` | A template for what to call the step, instead of its `name`. Each item of a fan out can have its own |
+| `display_model_title` | A template for the text on the arrow into the step. If the step fans out, the web page also calls each item this |
+| `is_display_off` | `true` leaves the step out, and joins up the arrows around it |
+
+```yaml
+  - name: get the weather
+    display_icon: 🌍
+    display_title: 'weather in {{model.city}}'
+    display_model_title: '{{model.city}}, {{model.country}}'
+    http:
+      method: get
+      url: https://example.com/weather/{{model.city}}
+
+  - name: tidy up
+    is_display_off: true
+    transform:
+      new_model_template: '{ "temperature": {{model.current.temperature}} }'
+```
+
+The titles can use the same things as a `breadcrumb`. They're filled in as the step starts, so they can't use its result. A title that is blank or has a mistake in it is ignored, and never fails the step.
+
+In the sequence diagram, every item of a fan out shares one line for each step, so that line keeps the step's `name`. Its `display_title` is on the step's notes instead. With `--no-expandable`, and in the diagrams of what failed, the arrows have all of their data, so `display_model_title` isn't used.
+
+A step with `is_display_off` still runs, and is still counted, such as "after 34 steps, 12 not drawn". If it fails, it's drawn anyway. It suits small steps that only tidy up data. It can't be used with `is_fan_out`, as that is where the picture splits.
+
+Choose emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Older symbols, such as 🌦 and 🏛, can come out as empty boxes in a `.png`, or small and in black and white. How an emoji looks depends on the computer that draws it, and one without an emoji font, such as a server, can show boxes for all of them.
+
+`test2.yaml` uses the titles and icons, and `test1.yml` uses `is_display_off`.
+
 ## Mistakes in scripts
 
 A setting that PlainSequencer doesn't know, such as a typo, stops the script before any of it runs. The error lists all of them, and where they are:
@@ -780,9 +816,9 @@ Only the last try counts as a fail, and it has the picture of the page. With `--
 
 These chain several free APIs that need no key.
 
-`PlainSequencer/test1.yml` gets three cats, then for each one a cat fact, whose length picks a Pokémon, then two dogs of the same random breed, then a cat saying the Pokémon's name. It ends with a forum post for each cat.
+`PlainSequencer/test1.yml` gets three cats, then for each one a cat fact, whose length picks a Pokémon, then two dogs of the same random breed, then a cat saying the Pokémon's name. It ends with a forum post for each cat. The steps that only tidy up data are left out of the pictures, with `is_display_off`.
 
-`PlainSequencer/test2.yaml` visits three cities that Paul wrote letters to. The temperature in each one picks a verse of its letter, which it gets in English and Greek, along with something ancient from a museum. It saves a postcard from each city, and uses `new_variables`, `this_model`, `retry_type` and `working_directory`.
+`PlainSequencer/test2.yaml` visits three cities that Paul wrote letters to. The temperature in each one picks a verse of its letter, which it gets in English and Greek, along with something ancient from a museum. It saves a postcard from each city, and uses `new_variables`, `this_model`, `retry_type` and `working_directory`. Its steps and arrows have their own titles and icons in the pictures.
 
 ```
 PlainSequencer --yaml test2.yaml

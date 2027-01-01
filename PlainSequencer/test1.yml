@@ -6,7 +6,8 @@
 #   thecatapi.com -> catfact.ninja -> pokeapi.co -> dog.ceo (twice) -> cataas.com
 #
 # An http step's reply is the next step's model, so the "meet" steps carry the story so far forward by
-# adding to prev_sequence_item_run.Model, which is the model the http step was given.
+# adding to prev_sequence_item_run.Model, which is the model the http step was given. They only tidy up, so
+# is_display_off leaves them out of the pictures.
 
 is_output_after_failure: true
 client_timeout_seconds: 20
@@ -57,6 +58,7 @@ sequence:
 
   # The length of the fact picks one of the first 151 pokemon
   - name: meet the cat
+    is_display_off: true
     transform:
       new_model_template: |
         {
@@ -73,6 +75,7 @@ sequence:
     # { "id": 21, "name": "spearow", "sprites": { "front_default": "https://..." }, ... }
 
   - name: meet the pokemon
+    is_display_off: true
     transform:
       new_model_template: |
         {{story = prev_sequence_item_run.Model -}}
@@ -91,6 +94,7 @@ sequence:
 
   # The only place the breed appears is the folder in the picture's url
   - name: meet the dog
+    is_display_off: true
     transform:
       new_model_template: |
         {{story = prev_sequence_item_run.Model
@@ -110,6 +114,7 @@ sequence:
       url: https://dog.ceo/api/breed/{{model.dog_breed}}/images/random
 
   - name: meet the other dog
+    is_display_off: true
     transform:
       new_model_template: |
         {{story = prev_sequence_item_run.Model -}}
