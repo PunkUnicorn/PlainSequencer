@@ -182,7 +182,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `settings` | This step's settings, as they are in the script, such as `{{settings.name}}` |
 | `step` | What happened in this step, such as `.Model`, `.Started`, `.FailMessage`, and `.ActionResult` once it has one. Also its place in the run, such as `.Name`, `.PeerIndex`, `.PeerCount` and `.Parent` |
 | `prev_settings`, `prev_step` | The same two for the step before |
-| `next_sequence_items` | The settings of the steps after this one, as a list |
+| `next_settings` | The settings of the steps after this one, as a list |
 | `command_args` | The command line's options: `.YamlFile`, `.JsonFile`, `.IsStdIn`, `.IsStdInModel`, `.Direct`, `.Args`, `.Hide`, `.IsQuiet`, `.IsVerbose`, `.ProgressFile`, `.IsErrorsToStdOut`, `.IsNoExpandable`, `.HtmlFile` and `.GraphFiles` |
 
 In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is from any earlier fan out, and `unique_no` is the fan out's own, which none of its items has.

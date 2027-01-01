@@ -88,7 +88,7 @@ namespace PlainSequencer.SequenceItemActions
                 ["fan_out_no"] = Place.FanOutNo,
                 ["prev_settings"] = Parent?.SequenceItem,
                 ["prev_step"] = Parent,
-                ["next_sequence_items"] = NextSequenceItems,
+                ["next_settings"] = NextSequenceItems,
                 ["unique_no"] = uniqueNo
             };
 

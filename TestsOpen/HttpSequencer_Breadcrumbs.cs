@@ -124,7 +124,7 @@ sequence:
         [Theory]
         [InlineData("{{run_id}} {{args.who}} {{model.id}} {{earlier}}", "r1 me 7 kept")]
         [InlineData("{{settings.name}} {{step.Name}} {{step.Model.id}} {{peer_index}}", "b b 7 0")]
-        [InlineData("{{prev_settings.name}} {{prev_step.ActionResult.id}} {{next_sequence_items.size}}", "a 7 0")]
+        [InlineData("{{prev_settings.name}} {{prev_step.ActionResult.id}} {{next_settings.size}}", "a 7 0")]
         [InlineData("{{working_directory | string.size > 0}} {{command_args.YamlFile | string.size > 0}} {{now | string.size > 0}}", "true true true")]
         public void EveryBreadcrumb_HasTheSameModelAsOtherTemplates(string template, string expected)
         {

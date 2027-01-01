@@ -108,7 +108,7 @@ end{{end}}";
                 It's text, and goes by the lists' order, so it's the same every run if they are. In the fail hole, it is the failed step's
             prev_settings = the same as settings, for the step behind us
             prev_step = the same as step, for the step behind us
-            next_sequence_items = array of sequence items in front of us
+            next_settings = the settings of each step after this one, as a list
             unique_no = this step's own number, the same in all of its templates and retries. Each item of a fan out has its own, and so does its fan_out_model
             and any variables from the new_variables and loads of earlier steps. They can't have the name of anything here, which is an error. BuiltInNames.cs has the list for that
 

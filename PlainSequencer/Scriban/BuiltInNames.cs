@@ -12,7 +12,7 @@ namespace PlainSequencer.Scriban
         {
             // Every step's templates have these, from MakeScribanModel in SequenceItemAbstract
             "now", "run_id", "working_directory", "command_directory", "start_directory", "is_windows", "command_args", "args",
-            "model", "settings", "step", "peer_index", "fan_out_no", "prev_settings", "prev_step", "next_sequence_items", "unique_no",
+            "model", "settings", "step", "peer_index", "fan_out_no", "prev_settings", "prev_step", "next_settings", "unique_no",
 
             // Only some templates have these
             "this_model", "response", "read", "breadcrumb"
