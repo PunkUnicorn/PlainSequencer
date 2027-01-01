@@ -137,7 +137,9 @@ namespace TestsOpen
 
                 var breeds = Regex.Matches(post, @"images\.dog\.ceo/breeds/([^/]+)/").Select(match => match.Groups[1].Value).ToArray();
                 breeds.Should().HaveCount(2);
-                breeds.Distinct().Should().ContainSingle("the second dog is looked up using the first one's breed");
+
+                // Asking for a breed can also give one of its sub-breeds, such as collie-border for collie
+                $"{breeds[1]}-".Should().StartWith($"{breeds[0]}-", "the second dog is looked up using the first one's breed");
             }
 
             ShouldDrawEveryStep(result.Notation, Test1Steps);
