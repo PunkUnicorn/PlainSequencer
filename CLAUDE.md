@@ -125,23 +125,49 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Create Markdown or HTML documentation of the steps, with examples
+1. Give what templates can use shorter names
+   - Replace `sequence_item_run`, `sequence_item_result` and `sequence_item_node` with one name, `step`, and `prev_sequence_item_run` and `prev_sequence_item_result` with `prev_step`. So it would be `{{step.FailMessage}}` and `{{prev_step.Model}}`.
+   - Observation: those three names are already the same object, and so are the two `prev_` ones, for the step before.
+   - Also rename `sequence_item` to `settings`, and `prev_sequence_item` to `prev_settings`. So `settings` is what was written, such as `{{settings.http.url}}`, and `step` is what happened.
+   - Also make it an error for a variable to have the same name as a built-in one. Now it replaces the built-in one in every later step, without an error, and short names such as `settings` and `step` are much more likely to clash. A variable called `step` would also break the default `stderr_template`, just when something has failed.
+   - Observation: `ScriptChecker.cs` can find most of those before anything runs, from the keys of `new_variables` and the `variable_name` of loads. A key that is a template can only be checked when its step runs. `this_model`, `response`, `read` and `breadcrumb` are built-in names too, though only some templates have them.
+   - Observation: `settings` can't just be `step.SequenceItem`, because in breadcrumbs and titles it has its templates filled in.
+   - Observation: the old names are in the default `stderr_template`, the example scripts, the tests, the README and the comments in `SequenceScript.cs`. A mistake in a breadcrumb or title gives no error, so search for the old names rather than wait for something to fail.
+   - Observation: do this and the next one before the documentation, or parts of it would need rewriting.
+2. Rename 'script' to 'recipe', because it's fun
+   - Observation: it suits the project, and the rest still fits, as a recipe has steps. It also sets a recipe apart from the Python and shell scripts that its steps can run.
+   - Observation: no setting or option has 'script' in its name yet, so recipes and commands wouldn't change. It's the words in the README, `--help`, comments and errors, and C# names such as `SequenceScript` and `ScriptChecker`. `--check-script`, from below, would be `--check-recipe`.
+   - Observation: say once, early in the README, that a recipe is a YAML or JSON file of steps, as people will look for the word 'script'.
+   - Observation: it would touch nearly every file, so do it by itself, and perhaps with the new name for PlainSequencer, as both change the same places.
+   - Related side note: could rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
+3. Fix two things in `http` steps
+   - Observation: a `body` on a `get` is dropped without an error, as `SequenceItemHttp.cs` only sends one with other methods. It could be a mistake that `ScriptChecker.cs` finds, or be sent, as some APIs want it. Otherwise it belongs in "What goes wrong quietly" in the README.
+   - Observation: leaving out `method` fails the step with "Value cannot be null. (Parameter 'method')". It could default to `get`, as a missing setting should mean the default.
+   - Observation: do this before the documentation, so that it doesn't have to explain them.
+4. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
-   - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.
+   - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there explain many of the settings, so start from those, but not most of the `http` ones, which need working out from `SequenceItemHttp.cs`.
    - Observation: some settings work on every kind of step, such as the retries, fan-out, breadcrumbs and `display_` ones. Explain those once, in a section of their own. The README's "Choosing what the pictures show" is already like that.
-2. Add to the `--live` page
+   - Observation: start with `http`. It's the main kind of step, but the README has no example that sends a `body`, `header` or `query`.
+   - Observation: cover the settings at the top of a script and in the `fail_hole` too, not only the steps. The README doesn't mention `client_timeout_seconds`, `is_output_after_failure`, `is_silent_on_stderr`, `take_only_n` or `body` at all.
+   - Observation: of the README's 42 YAML examples, 37 load once any steps by themselves are put in a `sequence`. Another 4 are only part of a step, and 1 is wrong on purpose, so the test needs a way to mark those.
+   - Observation: loading an example doesn't check its templates, so `{{modle.x}}` and an unclosed `{{model.x` both pass. The test should also run the examples that need nothing from outside, such as an API.
+   - Observation: the test should look for each setting in the section it belongs to, as words such as `name` and `check` are everywhere.
+   - Observation: GitHub skips the tests for pushes that only change `.md` files, so `tests.yml` needs an exception for the files that the test reads.
+   - Observation: moving the Python and browser sections out of the README takes about 320 of its 1,205 lines. Leave a short example and a link for each.
+5. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
-3. Find broken templates before a script runs
+6. Find broken templates before a script runs
    - Observation: a template is only parsed when its step runs, so a missing `}}` or `end` in the last step is found after the rest have run. In the fail hole, it's only found once something else has failed.
    - Observation: Scriban's `Template.Parse` finds these without running anything, so `ScriptChecker.cs` could list them with its other mistakes, in every run.
    - Observation: it needs to know which settings are templates. The code in a `python` step isn't one. A mistake in a breadcrumb template never fails the step, so that can't become an error here. It could be a hint in the next proposal.
    - Observation: a test could check that no template setting is missed, as one does for the kinds of step.
-4. Add `--check-script`, which checks a script without running it, and gives hints too
+7. Add `--check-script`, which checks a script without running it, and gives hints too
    - Observation: do the one above first, as every run already finds the other mistakes before its first step. This adds not running the script, and the hints.
    - Observation: hints are for things that work but might not be meant. Examples are `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`, and `{{this_model}}` where it's always blank. Two or three good ones are needed to make this worthwhile.
    - Observation: "What goes wrong quietly" in the README is a list of more, so see which of those can be found without running the script.
@@ -149,29 +175,17 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: only mistakes should change the exit code, so that a hint never fails a build.
    - Observation: it can't find a typo such as `{{model.nmae}}`, as the model depends on real replies. So it should say that it found no mistakes, not that the script works.
    - Observation: it isn't called `--check`, because `check` is a kind of step.
-5. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+8. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
-6. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
-   - Without repeating what is clear elsewhere. For example, `sequence_item`, or `settings` as it would be, is only the step's settings, so it doesn't need expanding, but every member of `sequence_item_result`, or `step` as it would be, does.
-   - Do this first: replace `sequence_item_run`, `sequence_item_result` and `sequence_item_node` with one name, `step`, and `prev_sequence_item_run` and `prev_sequence_item_result` with `prev_step`. So it would be `{{step.FailMessage}}` and `{{prev_step.Model}}`, and the list is only written once.
-   - Observation: those three names are already the same object, and so are the two `prev_` ones, for the step before. So one list of its 24 or so members covers them all.
-   - Also rename `sequence_item` to `settings`, and `prev_sequence_item` to `prev_settings`. So `settings` is what was written, such as `{{settings.http.url}}`, and `step` is what happened.
-   - Also make it an error for a variable to have the same name as a built-in one. Now it replaces the built-in one in every later step, without an error, and short names such as `settings` and `step` are much more likely to clash. A variable called `step` would also break the default `stderr_template`, just when something has failed.
-   - Observation: `ScriptChecker.cs` can find most of those before anything runs, from the keys of `new_variables` and the `variable_name` of loads. A key that is a template can only be checked when its step runs. `this_model`, `response`, `read` and `breadcrumb` are built-in names too, though only some templates have them.
-   - Observation: `settings` can't just be `step.SequenceItem`, because in breadcrumbs and titles it has its templates filled in.
-   - Observation: the old names are in the default `stderr_template`, the example scripts, the tests, the README and the comments in `SequenceScript.cs`. A mistake in a breadcrumb or title gives no error, so search for the old names rather than wait for something to fail.
+9. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+   - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
+   - Observation: this uses the names from the first proposal. `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
    - Observation: some kinds of step add members of their own, such as `WorkingUri`, `WorkingMethod` and `WorkingBody` for `http`.
    - Observation: `.Parent` and `.Children` are steps too, with the same list, so say that once rather than go deeper. `response.Headers` and `response.RequestMessage` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `HttpClientProvider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
-7. Rename 'script' to 'recipe', because it's fun
-   - Observation: it suits the project, and the rest still fits, as a recipe has steps. It also sets a recipe apart from the Python and shell scripts that its steps can run.
-   - Observation: no setting or option has 'script' in its name yet, so recipes and commands wouldn't change. It's the words in the README, `--help`, comments and errors, and C# names such as `SequenceScript` and `ScriptChecker`. `--check-script`, from above, would be `--check-recipe`.
-   - Observation: say once, early in the README, that a recipe is a YAML or JSON file of steps, as people will look for the word 'script'.
-   - Observation: it would touch nearly every file, so do it by itself, and perhaps with the new name for PlainSequencer, as both change the same places.
-   - Related side note: could rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
 
 
 ## Conventions
