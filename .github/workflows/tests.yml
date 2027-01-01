@@ -1,0 +1,39 @@
+# Runs every test on Linux after each push, as the project is mostly worked on in Windows.
+# GitHub's Linux machines already have the Python and Chrome that some tests need.
+name: Tests on Linux
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch: # A button to run it by hand, once this file is in main
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        id: build
+        run: dotnet build PlainSequencer.sln
+
+      # Each of these runs even if the one before it failed, to show every failure at once
+      - name: TestsClosed
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test TestsClosed --no-build
+      - name: TestsOpen, except the browser step
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test TestsOpen --no-build --filter "FullyQualifiedName!~HttpSequencer_Browser"
+      # By themselves, as they have short time limits
+      - name: TestsOpen, the browser step
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet test TestsOpen --no-build --filter "FullyQualifiedName~HttpSequencer_Browser"
