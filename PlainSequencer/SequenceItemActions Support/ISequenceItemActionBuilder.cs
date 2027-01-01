@@ -9,6 +9,9 @@ namespace PlainSequencer.SequenceItemSupport
 
         ISequenceItemActionBuilder WithAncestory(ISequenceItemActionHierarchy parent);
 
+        /// <param name="failedStep">What the fail hole is for, if this is its first step, or else null</param>
+        ISequenceItemActionBuilder WithCausedBy(SequenceItemAbstract failedStep);
+
         ISequenceItemActionBuilder WithNextSequenceItemsAs(SequenceItem[] nextItems);
 
         ISequenceItemActionBuilder WithThisResponseModel(object model);

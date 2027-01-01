@@ -10,6 +10,7 @@ namespace PlainSequencer.SequenceItemSupport
         private object model;
         private SequenceItem sequenceItem;
         private ISequenceItemActionHierarchy parent;
+        private SequenceItemAbstract causedBy;
         private SequenceItem[] nextItems;
         private readonly ISequenceItemActionFactory sequenceItemActionFactory;
         private int peerIndex;
@@ -23,6 +24,7 @@ namespace PlainSequencer.SequenceItemSupport
             {
                 Model = model,
                 Parent = parent,
+                CausedBy = causedBy,
                 NextSequenceItems = nextItems,
                 SequenceItem = sequenceItem,
                 PeerIndex = peerIndex,
@@ -41,6 +43,12 @@ namespace PlainSequencer.SequenceItemSupport
         public ISequenceItemActionBuilder WithAncestory(ISequenceItemActionHierarchy parent)
         {
             this.parent = parent;
+            return this;
+        }
+
+        public ISequenceItemActionBuilder WithCausedBy(SequenceItemAbstract failedStep)
+        {
+            this.causedBy = failedStep;
             return this;
         }
 

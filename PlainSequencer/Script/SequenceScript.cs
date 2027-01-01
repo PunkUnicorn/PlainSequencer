@@ -97,6 +97,8 @@ end{{end}}";
             sequence_item_result = this step's result, such as .ActionResult, .IsFail
             sequence_item_node = this step's place in the run, such as .Name, .PeerIndex, .PeerCount, .Parent
             peer_index = fan out index to separate many instances of the same sequence item. Starts at 1, or is 0 without a fan out
+            fan_out_no = which item this is, in every step after a fan out too, such as 3, or 2-1 for the first item inside the second. Blank without a fan out.
+                It's text, and goes by the lists' order, so it's the same every run if they are. In the fail hole, it is the failed step's
             prev_sequence_item = sequence item behind us
             prev_sequence_item_run = the same as sequence_item_run, for the step behind us
             prev_sequence_item_result = the same as sequence_item_result, for the step behind us
@@ -161,7 +163,8 @@ end{{end}}";
 
 
 		/// <summary>
-		/// Number of retries to do after a fail. See <see cref="retry_type"/> for the wait before each one
+		/// Number of retries to do after a fail. See <see cref="retry_type"/> for the wait before each one.
+		/// Saving over another item's file isn't retried, as it would only fail again
 		/// </summary>
 		public int? max_retries;
 
@@ -258,7 +261,7 @@ end{{end}}";
 		/// </summary>
 		public string working_directory { get; set; }
 		/// <summary>
-		/// Nothing is saved without this
+		/// Nothing is saved without this. Items of a fan out can't replace each other's files, so it needs fan_out_no in it, or <see cref="is_append"/>
 		/// </summary>
 		public string filename { get; set; }
 		/// <summary>
@@ -269,6 +272,11 @@ end{{end}}";
 		/// True to save the exact bytes, such as a picture from an http reply. As part of another step, content_template is then ignored
 		/// </summary>
 		public bool is_content_binary { get; set; }
+		/// <summary>
+		/// True to add to what this run has already saved in the file, rather than replace it. The first save of a run starts the file again.
+		/// The pieces are in the order of the fan outs' lists, whichever finished first, with nothing between them. A retry replaces its own piece
+		/// </summary>
+		public bool is_append { get; set; }
 		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.save.filename}}";
 	}
 

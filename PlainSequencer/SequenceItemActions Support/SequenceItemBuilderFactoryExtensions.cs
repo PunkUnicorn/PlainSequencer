@@ -7,11 +7,13 @@ namespace PlainSequencer.SequenceItemSupport
     public static class SequenceItemBuilderFactoryExtensions
     {
         /// <summary>Makes the next step, or a fan out of it, and adds it to its parent's children</summary>
-        public static ISequenceItemRunnable Fetch(this ISequenceItemActionBuilderFactory builderFactory, ISequenceItemActionHierarchy parent, object model, SequenceItem thisItem, SequenceItem[] nextItems)
+        /// <param name="causedBy">For the fail hole's first step, the step that failed</param>
+        public static ISequenceItemRunnable Fetch(this ISequenceItemActionBuilderFactory builderFactory, ISequenceItemActionHierarchy parent, object model, SequenceItem thisItem, SequenceItem[] nextItems, SequenceItemAbstract causedBy = null)
         {
             var builder = builderFactory.ResolveSequenceItemActionBuilder()
                 .WithThisSequenceItem(thisItem)
                 .WithAncestory(parent)
+                .WithCausedBy(causedBy)
                 .WithNextSequenceItemsAs(nextItems)
                 .WithThisPeerIndex(0, 0)
                 .WithThisResponseModel(model);
