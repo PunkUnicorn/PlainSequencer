@@ -22,6 +22,9 @@ namespace PlainSequencer.Live
         /// <summary>The least time between updates, as each one can move the whole graph</summary>
         private static readonly TimeSpan updateGap = TimeSpan.FromMilliseconds(300);
 
+        /// <summary>The gap is at least this many times as long as the update took to make, as steps have to wait for that</summary>
+        private const int GapForEachUpdate = 10;
+
         private readonly Action<string> openBrowser;
         private readonly TimeSpan maxWaitToOpen;
         private readonly TimeSpan maxWaitToFinish;
@@ -182,7 +185,9 @@ namespace PlainSequencer.Live
             response.SendChunked = true;
             for (var version = -1; ;)
             {
+                var making = Stopwatch.StartNew();
                 var update = log.Read(run => GraphPageWriter.WriteUpdate(run, secrets, version));
+                var took = making.Elapsed;
                 version = update.Version;
 
                 await WriteAsync(response, "text/event-stream; charset=utf-8", $"data: {JsonConvert.SerializeObject(new { viewer, update.Heading, update.Dot, update.Details, update.IsFinished })}\n\n");
@@ -195,7 +200,7 @@ namespace PlainSequencer.Live
                     return;
                 }
 
-                await Task.Delay(updateGap);
+                await Task.Delay(took * GapForEachUpdate > updateGap ? took * GapForEachUpdate : updateGap);
                 await log.WaitForChangeAsync(version);
             }
         }

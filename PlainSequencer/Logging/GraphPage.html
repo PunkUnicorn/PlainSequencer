@@ -97,7 +97,11 @@ img { display: block; max-width: 100%; border: 1px solid var(--rule); border-rad
 const byId = id => document.getElementById(id);
 const graph = byId("graph"), about = byId("about"), message = byId("message");
 const longest = 300;
+// More steps than this are redrawn without an animation, as it would only manage a few frames
+const mostAnimated = 200;
 let nodes = new Map(), fails = [], chosen, svg, drawing, behavior, isWhole = true, lastFail;
+// --live's redraws and movements would stop each other, so they take turns
+let isRedrawing = false, movement, afterMovement = () => {};
 
 // Without the graph, everything about each step is still worth having
 const showProblem = problem => {
@@ -113,7 +117,18 @@ const showProblem = problem => {
 addEventListener("error", event => showProblem(event.message));
 addEventListener("unhandledrejection", event => showProblem(event.reason));
 
-const smoothly = () => svg.transition().duration(matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : longest);
+const smoothly = () => {
+  // On the spot, as even a transition that takes no time would wait for the next frame, and the redraw would stop it first
+  if (isRedrawing) return svg;
+  const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : longest;
+  const mine = movement = svg.transition().duration(duration);
+  // Not by the time, as a big graph can take longer than that to paint
+  return mine.on("end.turn interrupt.turn cancel.turn", () => {
+    if (movement !== mine) return;
+    movement = undefined;
+    afterMovement();
+  });
+};
 
 const showWhole = (target = smoothly()) => {
   const box = drawing.getBBox(), margin = 24;
@@ -235,7 +250,7 @@ const drawOnce = () => renderer.onerror(showProblem).on("end", () => { if (!svg)
 /** For --live. Everything comes from the address that the page did, and only until the run ends */
 const drawLive = address => {
   const live = byId("live"), source = new EventSource(`${address}/events`);
-  let latest, last, viewer, isDrawing = false;
+  let latest, last, viewer, started, isDrawing = false;
   // So that the program needn't wait for this page at the end. It may close before it can reply, which doesn't matter
   const saySeen = () => fetch(`${address}/seen?viewer=${viewer}`, { keepalive: true }).catch(() => {});
   const say = text => { live.hidden = false; live.textContent = text; };
@@ -243,13 +258,21 @@ const drawLive = address => {
   const draw = () => {
     // Animations stop while the page is hidden, so wait until it's seen
     if (isDrawing || latest === last || (svg && document.hidden)) return;
-    isDrawing = true;
+    if (movement) return;
+    isDrawing = isRedrawing = true;
     last = latest;
-    if (svg && !matchMedia("(prefers-reduced-motion: reduce)").matches) renderer.transition(() => d3.transition().duration(longest));
+    started = performance.now();
+    const isAnimated = svg && about.querySelectorAll("section").length <= mostAnimated && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // It has no way of its own to stop animating
+    if (isAnimated) renderer.transition(() => d3.transition().duration(longest)); else renderer._transitionFactory = renderer._transition = null;
     renderer.renderDot(latest);
   };
-  const finished = () => { isDrawing = false; draw(); };
-  renderer.onerror(problem => { showProblem(problem); finished(); }).on("end", () => { drawn(); finished(); });
+  afterMovement = () => setTimeout(draw);
+  // A big graph can take longer to draw than the next update takes to come. Resting for as long keeps the page usable, and skips to the latest one
+  // The browser paints it between the frame and its timeout
+  const finished = () => requestAnimationFrame(() => setTimeout(() =>
+    setTimeout(() => { isDrawing = false; draw(); }, performance.now() - started)));
+  renderer.onerror(problem => { isRedrawing = false; showProblem(problem); finished(); }).on("end", () => { isRedrawing = false; drawn(); finished(); });
   // Otherwise it would lose its size, and how its steps look, until each animation ends
   renderer.attributer(item => {
     if (svg && item.tag === "svg") for (const name of ["viewBox", "width", "height"]) delete item.attributes[name];
@@ -257,6 +280,8 @@ const drawLive = address => {
     if (byId(`about-${item.key}`)?.classList.contains("failed")) item.attributes.class += " failed";
     if (item.key === chosen) item.attributes.class += " chosen";
   });
+  // It works out the shape of every line on the way to its new place, which takes seconds for a hundred of them, even without an animation
+  renderer.tweenShapes(false).tweenPaths(false);
   document.addEventListener("visibilitychange", draw);
   addEventListener("pagehide", () => { if (source.readyState === EventSource.OPEN) saySeen(); });
 

@@ -271,5 +271,54 @@ sequence:
             during.Should().Contain("http, running").And.Contain("Running. 2 steps so far");
             (await staying).Should().ContainAll("The run has ended", "Result", "first", "second", "(hidden) and more").And.NotContain("running");
         }
+
+        private static string Many(int items, string first = "") => $@"
+name: big run
+sequence:
+{first}
+  - name: each
+    is_fan_out: true
+    fan_out_model: '{{{{1..{items}}}}}'
+    fan_out_max_at_once: 10
+    transform: {{ new_model_template: '{{{{model}}}}' }}
+  - name: then
+    transform: {{ new_model_template: '{{{{model}}}}' }}
+";
+
+        [Fact]
+        public async Task BigRun_SendsManyChangesTogether_WithoutLosingAny()
+        {
+            Task<List<JObject>> watching = null;
+            Run(url => watching = Task.Run(() => WatchAsync(url)), maxWait: TimeSpan.FromMinutes(1), yaml: Many(300)).IsSuccess.Should().BeTrue();
+
+            var updates = await watching;
+            updates.Count.Should().BeLessThan(300, "each of the 600 steps changes several times");
+            var latest = new Dictionary<string, string>();
+            foreach (var detail in updates.SelectMany(update => ((JObject)update["Details"]).Properties()))
+                latest[detail.Name] = (string)detail.Value;
+            latest.Should().HaveCount(601, "it has the result too");
+            latest.Values.Should().NotContain(html => html.Contains("running"));
+        }
+
+        /// <summary>More steps than are animated, and far more than could be redrawn in time if each line's way to its new place was worked out</summary>
+        [Fact]
+        public async Task RealBrowser_KeepsUpWithABigRun()
+        {
+            Task<string> staying = null;
+
+            Run(_ => staying = Task.Run(() => Look("big", @"
+        - click: 'g.node:has-text(""second"")'
+        - click: '#in'
+        - read: { selector: '#live:has-text(""The run has ended"")', name: ended }
+        - read: { selector: 'g.node:has-text(""Result"")', name: last }
+        - read: { selector: '#heading', name: heading }
+        - read_all: { selector: 'g.node', name: nodes }
+        - read: { selector: '#about section:visible', name: chosen }
+")), () => Task.Delay(1500), maxWait: TimeSpan.FromMinutes(1), yaml: Many(150, "  - name: second\n    http: { method: get, url: 'https://api.test/second' }")).IsSuccess.Should().BeTrue();
+
+            var page = await staying;
+            page.Should().ContainAll("The run has ended", "after 301 steps", "150 of 150, transform", "https://api.test/second").And.NotContain("running");
+            page.Split("transform, ").Length.Should().Be(301);
+        }
     }
 }
