@@ -31,9 +31,10 @@ namespace PlainSequencer.Logging
             if (title is not null)
                 retval.AppendLine($"title {title}\n");
 
-            var arrows = run.Steps.Select(MakeArrow).ToList();
+            var steps = DrawnSteps.Of(run);
+            var arrows = steps.Select(MakeArrow).ToList();
             if (run.Result is not null)
-                arrows.Add(new Arrow { From = CleanName(run.Result.From.Name), To = "Result", IsFail = !run.Result.IsSuccess, Data = run.Result.Data });
+                arrows.Add(new Arrow { From = CleanName(DrawnSteps.Nearest(run.Result.From)?.Name), To = "Result", IsFail = !run.Result.IsSuccess, Data = run.Result.Data });
 
             var participants = arrows
                 .Where(arrow => string.IsNullOrWhiteSpace(arrow.To) || string.IsNullOrWhiteSpace(arrow.From))
@@ -41,7 +42,7 @@ namespace PlainSequencer.Logging
                 .Distinct();
 
             // SequenceDiagram.org puts them in the order that it reads them, so if any need to be written here for their icon, they all do
-            var icons = FindIcons(run);
+            var icons = FindIcons(steps);
             if (icons.Any())
                 participants = participants.Concat(arrows.Select(arrow => arrow.To)).Distinct();
 
@@ -51,7 +52,7 @@ namespace PlainSequencer.Logging
         }
 
         /// <summary>By the steps' names here. Steps with the same name are the same participant, which has the first icon that any of them have</summary>
-        private static Dictionary<string, string> FindIcons(RunRecord run) => run.Steps
+        private static Dictionary<string, string> FindIcons(StepRecord[] steps) => steps
             .Where(step => step.Icon is not null && !string.IsNullOrWhiteSpace(CleanName(step.Name)))
             .GroupBy(step => CleanName(step.Name), step => step.Icon)
             .ToDictionary(icons => icons.Key, icons => icons.First());
@@ -70,7 +71,7 @@ namespace PlainSequencer.Logging
             if (step.IsFail)
                 notes.Add(new NoteRecord(SequenceProgressLogLevel.Brief, $"Error: {step.FailMessage}"));
 
-            return new Arrow { From = CleanName(step.Parent?.Name), To = CleanName(step.Name), IsFail = step.IsFail, Data = step.Model, DataTitle = step.ModelTitle, Notes = notes.ToArray() };
+            return new Arrow { From = CleanName(DrawnSteps.Parent(step)?.Name), To = CleanName(step.Name), IsFail = step.IsFail, Data = step.Model, DataTitle = step.ModelTitle, Notes = notes.ToArray() };
         }
 
         private static IEnumerable<string> WriteArrow(Arrow arrow, SequenceProgressLogLevel level, bool isExpandable)

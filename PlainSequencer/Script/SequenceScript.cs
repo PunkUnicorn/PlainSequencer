@@ -144,6 +144,11 @@ end{{end}}";
 		/// With --no-expandable, and in the diagrams of fails, the arrow has all of the model instead
 		/// </summary>
 		public string display_model_title { get; set; }
+		/// <summary>
+		/// True to leave this step out of the sequence diagram, web page and graph, and join the arrows around it. It still runs, and is still counted.
+		/// If it fails then it's drawn anyway. A step with is_fan_out can't be left out, as that is where the picture splits
+		/// </summary>
+		public bool is_display_off { get; set; }
 
 
 		/// <summary>

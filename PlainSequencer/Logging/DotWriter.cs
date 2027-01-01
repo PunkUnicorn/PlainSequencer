@@ -38,7 +38,8 @@ namespace PlainSequencer.Logging
         private string Write()
         {
             var steps = run.Steps.Where(step => !step.IsInFailHole).ToArray();
-            var failHole = run.Steps.Where(step => step.IsInFailHole).ToArray();
+            var drawn = DrawnSteps.Of(run);
+            var failHole = drawn.Where(step => step.IsInFailHole).ToArray();
 
             Line("digraph run {");
             Line($"  graph [label={Quote(Heading(steps))}, labelloc=t, ordering=out, fontname=\"Helvetica\"];");
@@ -46,7 +47,7 @@ namespace PlainSequencer.Logging
             Line("  edge [color=\"#5b6b85\", fontname=\"Helvetica\", fontsize=10];");
             Line("");
 
-            foreach (var step in steps)
+            foreach (var step in drawn.Where(step => !step.IsInFailHole))
                 WriteStep(step, "  ");
 
             if (failHole.Any())
@@ -60,11 +61,11 @@ namespace PlainSequencer.Logging
             }
 
             Line("");
-            foreach (var step in run.Steps.Where(step => step.Parent is not null))
-                Line($"  {Id(step.Parent)} -> {Id(step)} [label={ArrowLabel(step.ModelTitle ?? step.Model.Title)}];");
+            foreach (var step in drawn.Where(step => DrawnSteps.Parent(step) is not null))
+                Line($"  {Id(DrawnSteps.Parent(step))} -> {Id(step)} [label={ArrowLabel(step.ModelTitle ?? step.Model.Title)}];");
 
-            foreach (var step in failHole.Where(step => step.CausedBy is not null))
-                Line($"  {Id(step.CausedBy)} -> {Id(step)} [style=dashed, color=\"{FailColour}\"];");
+            foreach (var step in failHole.Where(step => DrawnSteps.CausedBy(step) is not null))
+                Line($"  {Id(DrawnSteps.CausedBy(step))} -> {Id(step)} [style=dashed, color=\"{FailColour}\"];");
 
             WriteResult(steps);
             Line("}");
@@ -77,11 +78,12 @@ namespace PlainSequencer.Logging
             var fails = steps.Count(step => step.IsFail);
             var took = HtmlWriter.Duration((run.Finished ?? DateTime.Now) - run.Started);
             var count = HtmlWriter.Count(steps.Length, "step");
+            var leftOut = DrawnSteps.CountLeftOut(steps);
 
             return Lines(
                 string.IsNullOrWhiteSpace(run.Name) ? "PlainSequencer run" : Shorten(run.Name),
-                run.IsRunning ? HtmlDetailsWriter.RunningSummary(steps.Length, fails)
-                    : run.IsSuccess ? $"Succeeded in {took}, after {count}" : $"Failed after {took}. {fails} of {count} failed",
+                run.IsRunning ? HtmlDetailsWriter.RunningSummary(steps)
+                    : run.IsSuccess ? $"Succeeded in {took}, after {count}{leftOut}" : $"Failed after {took}. {fails} of {count} failed{leftOut}",
                 run.Error is null ? null : ShortenLines(run.Error));
         }
 
@@ -111,7 +113,11 @@ namespace PlainSequencer.Logging
 
             var parents = steps.Select(step => step.Parent).ToHashSet();
             foreach (var last in steps.Where(step => !parents.Contains(step)))
-                Line($"  {Id(last)} -> result [label={ArrowLabel(last.Result?.Title)}{(last.IsFail ? $", color=\"{FailColour}\"" : "")}];");
+            {
+                // The data is from the last step, even if the arrow has to come from one before it
+                if (DrawnSteps.Nearest(last) is StepRecord from)
+                    Line($"  {Id(from)} -> result [label={ArrowLabel(last.Result?.Title)}{(from.IsFail ? $", color=\"{FailColour}\"" : "")}];");
+            }
         }
 
         /// <summary>Not its name, as a fan out has many steps with the same one</summary>

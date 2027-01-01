@@ -30,7 +30,7 @@ namespace PlainSequencer.Logging
         public static Update WriteUpdate(RunRecord run, SecretHider secrets, int version)
         {
             var writer = new GraphPageWriter(run, secrets);
-            var details = run.Steps.Where(step => step.Version > version)
+            var details = DrawnSteps.Of(run).Where(step => step.Version > version)
                 .ToDictionary(step => DotWriter.StepId(step.Number), step => writer.Take(() => writer.WriteStep(step, DotWriter.StepId(step.Number))));
 
             if (run.Result is not null)
@@ -52,8 +52,12 @@ namespace PlainSequencer.Logging
             var heading = Take(WriteHeading);
             html.Clear();
 
+            // By its place in all of the steps, drawn or not, the same as in the notation
             for (var index = 0; index < run.Steps.Count; index++)
-                WriteStep(run.Steps[index], DotWriter.StepId(index + 1));
+            {
+                if (DrawnSteps.IsDrawn(run.Steps[index]))
+                    WriteStep(run.Steps[index], DotWriter.StepId(index + 1));
+            }
 
             if (run.Result is not null)
                 WriteResult();

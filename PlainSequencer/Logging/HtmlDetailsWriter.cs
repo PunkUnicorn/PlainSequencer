@@ -47,10 +47,10 @@ namespace PlainSequencer.Logging
 
             html.Append($"<h1>{Encode(Hide(Title))}</h1>");
             html.Append(run.IsRunning
-                ? $"<p class=\"outcome\">{RunningSummary(steps.Length, fails)}</p>"
+                ? $"<p class=\"outcome\">{RunningSummary(steps)}</p>"
                 : run.IsSuccess
-                ? $"<p class=\"outcome\">Succeeded in {took}, after {Count(steps.Length, "step")}</p>"
-                : $"<p class=\"outcome\"><span class=\"fail-text\">Failed</span> after {took}. {fails} of {Count(steps.Length, "step")} failed</p>");
+                ? $"<p class=\"outcome\">Succeeded in {took}, after {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}</p>"
+                : $"<p class=\"outcome\"><span class=\"fail-text\">Failed</span> after {took}. {fails} of {Count(steps.Length, "step")} failed{DrawnSteps.CountLeftOut(steps)}</p>");
             html.Append($"<p class=\"when\">Run {Encode(Hide(run.RunId))}, started {run.Started.ToString("d MMMM yyyy 'at' HH:mm:ss", CultureInfo.InvariantCulture)}</p>");
 
             if (run.Error is not null)
@@ -82,7 +82,11 @@ namespace PlainSequencer.Logging
         }
 
         /// <summary>Without how long it has taken, so that this only changes when something happens</summary>
-        internal static string RunningSummary(int steps, int fails) => $"Running. {Count(steps, "step")} so far{(fails > 0 ? $", {fails} failed" : "")}";
+        internal static string RunningSummary(StepRecord[] steps)
+        {
+            var fails = steps.Count(step => step.IsFail);
+            return $"Running. {Count(steps.Length, "step")} so far{(fails > 0 ? $", {fails} failed" : "")}{DrawnSteps.CountLeftOut(steps)}";
+        }
 
         /// <summary>What a step is doing now, or null if it or the whole run has finished. The same goes for how long it has taken</summary>
         internal static string Doing(RunRecord run, StepRecord step)

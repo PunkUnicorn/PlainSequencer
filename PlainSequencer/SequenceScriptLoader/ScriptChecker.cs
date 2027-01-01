@@ -43,6 +43,9 @@ namespace PlainSequencer.SequenceScriptLoader
             if (item?.fan_out_max_at_once < 1)
                 yield return $"has a fan_out_max_at_once of {item.fan_out_max_at_once}. It must be at least 1, which is one at a time";
 
+            if (item is not null && item.is_fan_out && item.is_display_off)
+                yield return "has is_fan_out and is_display_off. A step that fans out is where the picture splits, so it has to be drawn";
+
             // With is_fan_out: false it's a choice, such as to try the step without its fan out
             var fanOutSettings = FindFanOutSettings(item).ToArray();
             if (fanOutSettings.Any() && item.IsFanOutLeftOut())

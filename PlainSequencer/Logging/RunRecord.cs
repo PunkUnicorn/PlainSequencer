@@ -88,6 +88,9 @@ namespace PlainSequencer.Logging
         /// <summary>What the script calls the data it was given, or null. It can be long, and have secrets in it</summary>
         public string ModelTitle { get; init; }
 
+        /// <summary>The script doesn't want it in the pictures. Whether it's drawn is up to <see cref="DrawnSteps"/></summary>
+        public bool IsDisplayOff { get; init; }
+
         /// <summary>Its section in the script, such as http</summary>
         public string Kind { get; init; }
 

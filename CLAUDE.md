@@ -18,7 +18,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_BugHunt.cs` runs whole scripts. Put new regression tests there, one per bug.
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
-- `HttpSequencer_Pictures.cs` covers `display_icon`, `display_title` and `display_model_title`, in all of the pictures of a run.
+- `HttpSequencer_Pictures.cs` covers `display_icon`, `display_title`, `display_model_title` and `is_display_off`, in all of the pictures of a run.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
@@ -54,6 +54,7 @@ The tests in `HttpSequencer_Browser.cs` have short time limits, so run them by t
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `Breadcrumb.cs` also fills in a step's `display_title` and `display_model_title`, before `StartItem`, so that they are in its `StepRecord` from the start. They are kept as they were written, because tidying their spaces before `Hide` could stop a secret from being found. The writers shorten them after hiding.
 - In the sequence diagram, a `display_icon` needs a `participant "🌍 name" as name` line. SequenceDiagram.org puts participants in the order it reads them, so if any step has an icon, all of them get a line.
+- `Logging/DrawnSteps.cs` decides which steps are in the pictures, and where their arrows come from, for `is_display_off`. Anything that draws a run must use it, instead of a step's own `Parent` and `CausedBy`. Counts and ids are still from all of the steps, so an id in the notation matches its details.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
 - `PlainSequencer.JitBrowserStep` is the half of the `browser` step that uses Playwright, and is optional because of its size. It builds into PlainSequencer's `jit_browser_step` folder, and `Browser/JitBrowserStep.cs` loads it from there the first time it's needed. `Browser/IBrowser.cs` is all that the two share, so only use types there that are in .NET itself. PlainSequencer must never reference that project or Playwright.
@@ -111,10 +112,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - The titles are worked out once, as the step starts, so they can't use `this_model`, and `--live` never has to change them. One that is blank or has a mistake falls back to the default, and never fails the step.
    - With `--no-expandable`, and in the default diagrams of fails, arrows still have all of their data, so `display_model_title` isn't used there.
    - Commit 1: `display_model_title`, `display_title` and `display_icon`. This is built
-   - Commit 2: `is_display_off`
-     - One small class works out which steps are drawn, and each one's nearest drawn parent or cause. Every writer uses it, so that they can't disagree.
-     - Keep `StepId` based on all of the steps, so that the graph still matches its details.
-     - With `is_fan_out: true` it's a mistake for `ScriptChecker.cs` to find, as that step is where the picture splits.
+   - Commit 2: `is_display_off`. This is built
    - Commit 3: examples and docs
      - Use the titles and icons in `test2.yaml`, and `is_display_off` on the "meet" transforms in `test1.yml`. Change the steps in `HttpSequencer_FreeApis.cs` to match.
      - In the README, suggest emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Older symbols such as 🌦 and 🏛 came out as boxes in a `.png` from an installed Graphviz on Windows, even with the character that asks for colour (U+FE0F), and small and black and white from Edge.

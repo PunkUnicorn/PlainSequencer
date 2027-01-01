@@ -21,7 +21,7 @@ namespace PlainSequencer.Logging
 
         private HtmlWriter(RunRecord run, SecretHider secrets) : base(run, secrets)
         {
-            nextSteps = run.Steps.ToLookup(step => step.Parent);
+            nextSteps = DrawnSteps.Of(run).ToLookup(DrawnSteps.Parent);
 
             foreach (var fail in run.Steps.Where(step => step.IsFail))
                 for (var step = fail; step is not null && leadToFail.Add(step); step = step.Parent) ;
@@ -35,14 +35,14 @@ namespace PlainSequencer.Logging
 
             WriteHeading();
             WriteTools();
-            WriteLines(run.Steps.Where(step => step.Parent is null && !step.IsInFailHole).ToArray(), isMain: true);
+            WriteLines(nextSteps[null].Where(step => !step.IsInFailHole).ToArray(), isMain: true);
 
-            var failHole = run.Steps.Where(step => step.Parent is null && step.IsInFailHole).ToArray();
+            var failHole = nextSteps[null].Where(step => step.IsInFailHole).ToArray();
             if (failHole.Any())
             {
                 html.Append("<h2>Fail hole</h2>");
                 // It runs once for each fail, and each of those can be a fan out
-                foreach (var first in failHole.GroupBy(step => step.CausedBy))
+                foreach (var first in failHole.GroupBy(DrawnSteps.CausedBy))
                     WriteLines(first.ToArray(), isMain: false);
             }
 

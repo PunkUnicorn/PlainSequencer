@@ -1,0 +1,46 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace PlainSequencer.Logging
+{
+    /// <summary>
+    /// Which steps are in a run's pictures, and what each one's arrow comes from, without those that the script leaves out with is_display_off.
+    /// Everything that draws a run uses this, so that they all agree
+    /// </summary>
+    internal static class DrawnSteps
+    {
+        /// <summary>A step that fails is always drawn, as hiding that would be misleading</summary>
+        public static bool IsDrawn(StepRecord step) => !step.IsDisplayOff || step.IsFail;
+
+        public static StepRecord[] Of(RunRecord run) => run.Steps.Where(IsDrawn).ToArray();
+
+        /// <summary>This step, or else the nearest one before it that is drawn, or null</summary>
+        public static StepRecord Nearest(StepRecord step)
+        {
+            while (step is not null && !IsDrawn(step))
+                step = step.Parent;
+            return step;
+        }
+
+        /// <summary>The nearest step before it that is drawn, or null</summary>
+        public static StepRecord Parent(StepRecord step) => Nearest(step.Parent);
+
+        /// <summary>The fail that led to it, if it's the first step drawn for a run of the fail hole. Otherwise null</summary>
+        public static StepRecord CausedBy(StepRecord step)
+        {
+            if (Parent(step) is not null)
+                return null;
+
+            while (step.Parent is not null)
+                step = step.Parent;
+            return step.CausedBy;
+        }
+
+        /// <summary>To go after a count of these steps, or blank if they are all drawn</summary>
+        public static string CountLeftOut(IEnumerable<StepRecord> steps)
+        {
+            var leftOut = steps.Count(step => !IsDrawn(step));
+            return leftOut > 0 ? $", {leftOut} not drawn" : "";
+        }
+    }
+}

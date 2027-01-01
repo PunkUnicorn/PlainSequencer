@@ -15,7 +15,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// What a script can change in its sequence diagram, web page and graph: display_icon, display_title and display_model_title. These run whole scripts.
+    /// What a script can change in its sequence diagram, web page and graph: display_icon, display_title, display_model_title and is_display_off. These run whole scripts.
     /// They check the text that is written, and not how an emoji looks, as that differs between computers
     /// </summary>
     public class HttpSequencer_Pictures : IDisposable
@@ -55,7 +55,7 @@ namespace TestsOpen
             options.GraphFiles = new[] { InFolder("run.dot"), InFolder("run.html") };
             var result = ScriptRunner.Run(options);
 
-            return new Pictures
+            var pictures = new Pictures
             {
                 IsSuccess = result.IsSuccess,
                 Dot = File.ReadAllText(InFolder("run.dot")),
@@ -64,6 +64,11 @@ namespace TestsOpen
                 Diagram = result.Progress.Replace("\r", ""),
                 Error = result.Error.Replace("\r", "")
             };
+
+            // The page looks each one up when it draws the graph, and stops if one is missing
+            static string[] Find(string text, string pattern) => Regex.Matches(text, pattern, RegexOptions.Multiline).Select(match => match.Groups[1].Value).ToArray();
+            Find(pictures.GraphPage, "<section id=\"about-(\\w+)\"").Should().BeEquivalentTo(Find(pictures.Dot, @"^ *(step\d+|result) \["));
+            return pictures;
         }
 
         private static string Encode(string text) => WebUtility.HtmlEncode(text);
@@ -304,6 +309,168 @@ sequence:
 
             update.Dot.Should().Contain("label=\"🌍 weather in Rome\\nhttp, running\"").And.Contain("step1 -> step2 [label=\" Rome\"]");
             update.Details["step2"].Should().Contain($"{Encode("🌍 weather in Rome")}</h2><p class=\"when\">get, http, running</p>");
+        }
+
+        /// <summary>A script of steps that are each named after their result. Those with a dash after them aren't drawn</summary>
+        private static string Steps(string names, string indent = "  ") => string.Concat(names.Split(' ').Select(name
+            => $"{indent}- name: {name.TrimEnd('-')}\n{indent}  is_display_off: {(name.EndsWith('-') ? "true" : "false")}\n{indent}  transform: {{ is_new_model_plain_text: true, new_model_template: from {name.TrimEnd('-')} }}\n"));
+
+        /// <summary>The graph's arrows, as the names they go between and their text</summary>
+        private static string[] Arrows(string dot)
+        {
+            var names = Regex.Matches(dot, @"^ *(\w+) \[label=""([^\\""]*)", RegexOptions.Multiline).ToDictionary(node => node.Groups[1].Value, node => node.Groups[2].Value);
+            return Regex.Matches(dot, @"^ *(\w+) -> (\w+) \[(?:label="" ([^""]*)""|style=(dashed))", RegexOptions.Multiline)
+                .Select(arrow => $"{names[arrow.Groups[1].Value]} -> {names[arrow.Groups[2].Value]}: {arrow.Groups[3].Value}{arrow.Groups[4].Value}").ToArray();
+        }
+
+        private static string[] DiagramArrows(string diagram) => Regex.Matches(diagram, @"^\w[\w ]*-[>x]\w[\w ]*:.*$", RegexOptions.Multiline).Select(arrow => arrow.Value).ToArray();
+
+        private static string[] Stops(string railway) => Regex.Matches(railway, @"<li class=""stop[^>]*><details[^>]*><summary><span class=""name""><b>([^<]*)</b>").Select(stop => stop.Groups[1].Value).ToArray();
+
+        [Theory]
+        [InlineData("a b- c", "a -> c: from b|c -> Result: from c", 1)]
+        [InlineData("a b- c- d", "a -> d: from c|d -> Result: from d", 2)]
+        [InlineData("a- b c", "b -> c: from b|c -> Result: from c", 1)]
+        [InlineData("a b c-", "a -> b: from a|b -> Result: from c", 1)]
+        [InlineData("a- b-", "", 2)]
+        public void DisplayOff_JoinsTheArrowsAroundIt_AndIsStillCounted(string names, string expectedArrows, int leftOut)
+        {
+            var pictures = Draw("sequence:\n" + Steps(names));
+
+            pictures.IsSuccess.Should().BeTrue(pictures.Error);
+            var arrows = expectedArrows.Split('|', StringSplitOptions.RemoveEmptyEntries);
+            Arrows(pictures.Dot).Should().Equal(arrows);
+            DiagramArrows(pictures.Diagram).Should().Equal(arrows.Select(arrow => arrow.Replace(" -> ", "->").Replace(": ", ":")));
+
+            var drawn = names.Split(' ').Where(name => !name.EndsWith('-')).ToArray();
+            Stops(pictures.Railway).Should().Equal(drawn.Append("Result"));
+
+            var count = $"after {names.Split(' ').Length} steps, {leftOut} not drawn";
+            pictures.Dot.Should().Contain(count);
+            pictures.Railway.Should().Contain(count);
+            pictures.GraphPage.Should().Contain(count);
+            pictures.Diagram.Should().NotContain("participant \n").And.NotContain("over b-");
+        }
+
+        [Fact]
+        public void DisplayOff_False_ChangesNothing()
+        {
+            var pictures = Draw("sequence:\n" + Steps("a b"));
+
+            pictures.Dot.Should().Contain("after 2 steps\"").And.NotContain("not drawn");
+        }
+
+        [Fact]
+        public void DisplayOff_BesideFanOuts_KeepsEachItemsLine()
+        {
+            var pictures = Draw(@"
+sequence:
+  - name: list
+    transform: { new_model_template: '[ ""one"", ""two"" ]' }
+  - name: before
+    is_display_off: true
+    transform: { new_model_template: '{{model | object.to_json}}' }
+  - name: each
+    is_fan_out: true
+    transform: { is_new_model_plain_text: true, new_model_template: 'got {{model}}' }
+  - name: inside
+    is_display_off: true
+    transform: { is_new_model_plain_text: true, new_model_template: 'then {{model}}' }
+  - name: last
+    transform: { is_new_model_plain_text: true, new_model_template: 'last {{model}}' }
+");
+
+            pictures.IsSuccess.Should().BeTrue(pictures.Error);
+            Arrows(pictures.Dot).Should().BeEquivalentTo("list -> each: one", "each -> last: then got one", "list -> each: two", "each -> last: then got two",
+                "last -> Result: last then got one", "last -> Result: last then got two");
+            DiagramArrows(pictures.Diagram).Should().Equal("list->each:one", "each->last:then got one", "list->each:two", "each->last:then got two", "last->Result:2 items");
+            Stops(pictures.Railway).Should().Equal("list", "each", "last", "each", "last", "Result");
+            pictures.Railway.Should().Contain("Once for each of 2 items").And.Contain("after 8 steps, 3 not drawn");
+        }
+
+        [Theory]
+        [InlineData("x- y", "b -> y: dashed")]
+        [InlineData("x y-", "b -> x: dashed")]
+        [InlineData("x y- z", "x -> z: from y|b -> x: dashed")]
+        [InlineData("x- y-", "")]
+        public void DisplayOff_InTheFailHole_StillLeadsFromTheFail(string holeNames, string expectedHoleArrows)
+        {
+            var pictures = Draw("fail_hole:\n  is_fail_to_sequence: true\n  sequence:\n" + Steps(holeNames, "    ")
+                + "sequence:\n" + Steps("a") + "  - name: b\n    check: { pass_template: 'false' }\n");
+
+            pictures.IsSuccess.Should().BeFalse();
+            Arrows(pictures.Dot).Should().Equal(new[] { "a -> b: from a" }.Concat(expectedHoleArrows.Split('|', StringSplitOptions.RemoveEmptyEntries)));
+            Stops(pictures.Railway).Should().Equal(new[] { "a", "b", "Result" }.Concat(holeNames.Split(' ').Where(name => !name.EndsWith('-'))));
+            pictures.Railway.Contains("<h2>Fail hole</h2>").Should().Be(holeNames != "x- y-");
+            pictures.Dot.Contains("cluster_fail_hole").Should().Be(holeNames != "x- y-");
+        }
+
+        [Fact]
+        public void DisplayOff_ThatFails_IsDrawnAnyway()
+        {
+            var pictures = Draw("is_output_after_failure: true\nsequence:\n" + Steps("a b-")
+                + "  - name: breaks\n    is_display_off: true\n    is_continue_on_failure: true\n    check: { pass_template: 'false' }\n" + Steps("c- d"));
+
+            pictures.IsSuccess.Should().BeFalse();
+            Arrows(pictures.Dot).Should().Equal("a -> breaks: from b", "breaks -> d: from c", "d -> Result: from d");
+            pictures.Dot.Should().Contain("1 of 5 steps failed, 2 not drawn").And.Contain("#c4122f");
+            Stops(pictures.Railway).Should().Equal("a", "breaks", "d", "Result");
+            pictures.Error.Should().Contain("a-xbreaks:from b").And.NotContain("->b");
+        }
+
+        [Fact]
+        public void DisplayOff_WithFanOut_IsAnError_BeforeAnythingRuns()
+        {
+            var result = ScriptRunner.Run(MakeOptions(@"
+sequence:
+  - name: each
+    is_fan_out: true
+    is_display_off: true
+    transform: { new_model_template: '1' }
+"));
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("'each' has is_fan_out and is_display_off");
+            result.Progress.Should().BeEmpty();
+        }
+
+        [Fact]
+        public void DisplayOff_OnLive_IsOnlySent_OnceItFails()
+        {
+            var options = MakeOptions(@"
+fail_hole:
+  is_fail_to_sequence: true
+  sequence:
+    - name: tell someone
+      http: { method: get, url: 'https://api.test/tell' }
+sequence:
+  - name: first
+    transform: { new_model_template: '1' }
+  - name: quiet
+    is_display_off: true
+    http: { method: get, url: 'https://api.test/quiet' }
+");
+            ILogSequence log = null;
+            GraphPageWriter.Update running = null, failed = null;
+            GraphPageWriter.Update Update(int version) => log.Read(run => GraphPageWriter.WriteUpdate(run, new SecretHider(options), version));
+            using var container = AutofacTestSession.ConfigureTestSession(options, new WatchingApi(path =>
+            {
+                if (path == "/tell")
+                    failed = Update(running.Version);
+                else
+                    running = Update(-1);
+                return Task.FromResult(path == "/tell");
+            }));
+            log = container.Resolve<ILogSequence>();
+            Task.Run(() => container.Resolve<IApplication>().RunAsync(null)).GetAwaiter().GetResult().Should().BeFalse();
+
+            running.Heading.Should().Contain("Running. 2 steps so far, 1 not drawn");
+            running.Details.Keys.Should().Equal("step1");
+            running.Dot.Should().NotContain("step2").And.NotContain("quiet");
+
+            failed.Heading.Should().Contain("Running. 2 steps so far, 1 failed<");
+            failed.Details.Keys.Should().Equal("step2", "step3");
+            Arrows(failed.Dot).Should().Equal("first -> quiet: 1", "quiet -> tell someone: dashed");
         }
     }
 }

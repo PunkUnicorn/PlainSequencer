@@ -88,6 +88,7 @@ namespace PlainSequencer.Logging
                     Icon = string.IsNullOrWhiteSpace(item.SequenceItem.display_icon) ? null : item.SequenceItem.display_icon.Trim(),
                     Title = stepTitles?.Title,
                     ModelTitle = stepTitles?.ModelTitle,
+                    IsDisplayOff = item.SequenceItem.is_display_off,
                     Kind = StepType.Of(item.SequenceItem).Name,
                     Parent = parent,
                     CausedBy = isInFailHole && parent is null ? failHoleCause : null,
