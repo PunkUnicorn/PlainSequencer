@@ -39,7 +39,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 
 ### Running them faster
 
-The tests in `HttpSequencer_Browser.cs` have short time limits, so run them by themselves, after the rest. Do the same with `RealBrowser_KeepsUpWithABigRun` in `HttpSequencer_LivePage.cs`, which has timed out when run beside other tests. The others can run at the same time: build once, then use `dotnet test --no-build` with a `--filter` for each part.
+The tests in `HttpSequencer_Browser.cs` have short time limits, so run them by themselves, after the rest. Do the same with the `RealBrowser_` tests in `HttpSequencer_LivePage.cs`, which have sometimes got stuck when run beside other tests. The others can run at the same time: build once, then use `dotnet test --no-build` with a `--filter` for each part.
 
 ## How it works
 
@@ -127,8 +127,11 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
 3. Review the flakey tests 
-   - Timeout: given that a test's job is to fail not pass perhaps the aggresive timeouts are correct, but muse over this incase it's reasonable to lengthen the timeouts on the tests that timeout
    - If we keep the tight timeouts would it be nice to separate the timeing out tests into a new test class so the split is self-evident?
+   - Observation: the `RealBrowser_` tests have a 60 second limit but usually take about 5, so a timeout probably means that something is stuck, not slow. A longer limit would only hide that. Find out why first, as it could be a bug in `--live`.
+   - Observation: one got stuck opening the page, and the other waiting for it to say that the run had ended. Both block a thread while they wait, in the same process as the page's server, so check whether the server runs out of threads.
+   - Observation: a class of their own is a good idea whatever the cause, as a filter could then pick them out by name. GitHub runs them beside other tests too, so change `tests.yml` with it.
+   - Observation: `RealProgram_KeepsItsOutputAndExitCode_AndThePageGetsTheEnd` failed once on Linux with "Address already in use". `FindPort` lets go of the port before it's used, so try again with another port if it's taken.
 4. Rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
 
 ## Previous trip-over points, now resolved
