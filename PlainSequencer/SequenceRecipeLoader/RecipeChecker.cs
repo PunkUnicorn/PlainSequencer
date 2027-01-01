@@ -1,8 +1,10 @@
 ﻿using PlainSequencer.Scriban;
 using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemSupport;
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 
 namespace PlainSequencer.SequenceRecipeLoader
 {
@@ -48,6 +50,9 @@ namespace PlainSequencer.SequenceRecipeLoader
             if (loads.Length > 1)
                 yield return $"has a load with {JoinWithAnd(loads)}. A load can only be of one file, so make each a step of its own";
 
+            if (FindMethodProblem(item?.http) is string methodProblem)
+                yield return methodProblem;
+
             if (item?.fan_out_max_at_once < 1)
                 yield return $"has a fan_out_max_at_once of {item.fan_out_max_at_once}. It must be at least 1, which is one at a time";
 
@@ -61,6 +66,25 @@ namespace PlainSequencer.SequenceRecipeLoader
 
             foreach (var problem in FindVariableNames(item).Select(BuiltInNames.FindProblem).Where(problem => problem is not null).Distinct())
                 yield return $"has {problem}";
+        }
+
+        private static string FindMethodProblem(Http http)
+        {
+            if (http is null)
+                return null;
+
+            if (http.method.Equals("connect", StringComparison.OrdinalIgnoreCase))
+                return "has a method of connect. That asks a proxy for a connection, instead of making a request, so a step can't use it";
+
+            try
+            {
+                _ = new HttpMethod(http.method);
+                return null;
+            }
+            catch (FormatException)
+            {
+                return $"has a method of '{http.method}', which isn't an http method. It must be one word, such as get or post";
+            }
         }
 
         /// <summary>A name in new_variables can be a template. What those give is checked when the step runs</summary>

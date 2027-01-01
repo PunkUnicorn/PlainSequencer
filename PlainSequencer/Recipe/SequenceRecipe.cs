@@ -552,7 +552,11 @@ end{{end}}";
 	public class Http : IStepSettingsWithSaves
 	{
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.http.url}}";
-		public string method { get; set; }
+		private string methodAsWritten;
+		/// <summary>
+		/// Such as get, post, put, patch, delete, head or options, in capitals or not. Any other works too, apart from connect. get if left out
+		/// </summary>
+		public string method { get => string.IsNullOrWhiteSpace(methodAsWritten) ? "get" : methodAsWritten.Trim(); set => methodAsWritten = value; }
 		//public string base_url { get; set; }
 		public string url { get; set; }
 		/// <summary>
@@ -561,6 +565,9 @@ end{{end}}";
 		public string content_type { get; set; }
 		public NamedStringList query { get; set; }
 		public NamedStringList header { get; set; }
+		/// <summary>
+		/// Sent with any method, even get
+		/// </summary>
 		public string body { get; set; }
 		// save is processed then also so are saves if any or all are populated.
 		// Their templates also have this_model, and response:
