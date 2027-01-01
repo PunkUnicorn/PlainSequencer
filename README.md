@@ -904,7 +904,7 @@ These go at the top of the script, and work like Playwright's `channel` and `exe
 | `browser_channel` | The name of an installed Edge or Chrome, such as `msedge`, `chrome` or `chrome-beta` |
 | `browser_executable_path` | The full path of another browser's program. It has to be based on Chromium, so Firefox and Safari won't work |
 
-Playwright only promises to work with the browsers it supports, so others might not do everything.
+Playwright only promises to work with the browsers it supports, so others might not do everything. Opera 142 passed the `browser` step's tests on Windows, where it's usually `C:\Users\<your name>\AppData\Local\Programs\Opera\opera.exe`.
 
 A browser can be somewhere different on each computer, so rather than writing the path in the script, you could give it with `--args`:
 
@@ -919,7 +919,7 @@ sequence:
 ```
 
 ```
-PlainSequencer --yaml shop.yml --args "browser=C:\my browsers\chromium\chrome.exe"
+PlainSequencer --yaml shop.yml --args "browser=C:\Users\paul\AppData\Local\Programs\Opera\opera.exe"
 ```
 
 Anyone who leaves out `browser=` gets Edge or Chrome as usual, because a blank path is the same as not setting it. The `?` is for when there are no `--args` at all, which would otherwise fail the step.
