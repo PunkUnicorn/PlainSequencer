@@ -57,9 +57,9 @@ namespace PlainSequencer
         public string StartDirectory { get; } = Directory.GetCurrentDirectory();
         public ISequenceItemActionHierarchy Top { get; set; }
 
-        public int UniqueNo => ++uniqueNo;
+        public int TakeUniqueNo() => Interlocked.Increment(ref uniqueNo);
 
-        public int NextUniqueNo => uniqueNo + 1;
+        public int NextUniqueNo => Volatile.Read(ref uniqueNo) + 1;
 
         public SequenceScript Script { get; set; }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace PlainSequencer.SequenceItemActions
 {
@@ -13,7 +14,7 @@ namespace PlainSequencer.SequenceItemActions
 
         /// <param name="startInfo">The program and its arguments</param>
         /// <param name="directory">Where to run it, which is made if it doesn't exist</param>
-        public static Result Execute(ProcessStartInfo startInfo, string input, string directory)
+        public static async Task<Result> ExecuteAsync(ProcessStartInfo startInfo, string input, string directory)
         {
             var outputLines = new List<string>();
             var errorOutputLines = new List<string>();
@@ -47,15 +48,16 @@ namespace PlainSequencer.SequenceItemActions
 
             try
             {
-                using (var standardInput = process.StandardInput)
-                    standardInput.Write(input);
+                await using var standardInput = process.StandardInput;
+                await standardInput.WriteAsync(input);
             }
             catch (IOException)
             {
                 // The program finished without reading all of its stdin, which it is free to do
             }
 
-            process.WaitForExit();
+            // This also waits for the last of its output
+            await process.WaitForExitAsync();
             process.CancelOutputRead();
             process.CancelErrorRead();
 

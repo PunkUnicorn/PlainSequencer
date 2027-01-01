@@ -1,5 +1,6 @@
 ﻿using PlainSequencer.Script;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -19,13 +20,14 @@ namespace PlainSequencer.Browser
         private const string ProjectName = "PlainSequencer.JitBrowserStep";
 
         private readonly string folder;
+        private readonly object browserLock = new object();
         private IBrowser browser;
 
         /// <param name="folder">Only for tests. It is always next to PlainSequencer, and a script can't change it, as it has code to run</param>
         public JitBrowserStep(string folder = null) => this.folder = folder ?? Path.Combine(AppContext.BaseDirectory, FolderName);
 
         /// <summary>From each step's save_session, by name. They are only ever kept in memory, and aren't in what templates can see</summary>
-        public Dictionary<string, string> Sessions { get; } = new Dictionary<string, string>();
+        public ConcurrentDictionary<string, string> Sessions { get; } = new ConcurrentDictionary<string, string>();
 
         private string AssemblyFile => Path.Combine(folder, $"{ProjectName}.dll");
 
@@ -41,7 +43,11 @@ namespace PlainSequencer.Browser
                 : $"'{step.name}' is a browser step, which needs an optional part of PlainSequencer that isn't here:\n{folder}\nTo make it, run: dotnet build {ProjectName}";
         }
 
-        public IBrowser Get() => browser ??= Load();
+        public IBrowser Get()
+        {
+            lock (browserLock)
+                return browser ??= Load();
+        }
 
         /// <summary>Closes the browser, if there is one</summary>
         public async Task CloseAsync()

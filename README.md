@@ -137,7 +137,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `response` | The http response, such as `{{response.StatusCode}}`. Only in the saves of an `http` step |
 | `run_id` | The script's `run_id`, or 8 random letters and numbers |
 | `peer_index` | Which item of a fan out this is, starting at 1. It is 0 without one |
-| `unique_no` | A number that goes up, for names that mustn't clash |
+| `unique_no` | This step's own number, for names that mustn't clash. Each item of a fan out has its own, and retries keep the same one |
 | `start_directory`, `working_directory`, `command_directory` | See [Settings for longer sequences](#settings-for-longer-sequences) |
 
 The full list is in the comments of `PlainSequencer/Script/SequenceScript.cs`.

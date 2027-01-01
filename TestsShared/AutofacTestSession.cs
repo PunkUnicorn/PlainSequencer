@@ -46,7 +46,7 @@ namespace TestsShared
                 .InstancePerLifetimeScope();
 
             builder.RegisterType<SequenceItemActionBuilder>().As<ISequenceItemActionBuilder>()
-                .InstancePerLifetimeScope();
+                .InstancePerDependency();
 
             builder.RegisterType<AutofacSequenceItemActionBuilderFactory>().As<ISequenceItemActionBuilderFactory>()
                 .SingleInstance();

@@ -18,9 +18,11 @@ namespace PlainSequencer
 
         /// <summary>The script's first step, or null if that is a fan out</summary>
         ISequenceItemActionHierarchy Top { get; }
-        int UniqueNo { get; }
 
-        /// <summary>What <see cref="UniqueNo"/> will give next, without using it up</summary>
+        /// <summary>A number that nothing else in this run has. Each step takes one</summary>
+        int TakeUniqueNo();
+
+        /// <summary>What <see cref="TakeUniqueNo"/> will probably give next, without using it up. Another step can take it first</summary>
         int NextUniqueNo { get; }
         SequenceScript Script { get; }
     }

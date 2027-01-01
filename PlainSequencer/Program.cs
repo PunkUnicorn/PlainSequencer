@@ -116,8 +116,9 @@ namespace PlainSequencer
                 builder.RegisterType<AutofacSequenceItemActionFactory>().As<ISequenceItemActionFactory>()
                     .SingleInstance();
 
+                // It remembers what it's building, so each step needs its own
                 builder.RegisterType<SequenceItemActionBuilder>().As<ISequenceItemActionBuilder>()
-                    .SingleInstance();
+                    .InstancePerDependency();
 
                 builder.RegisterType<AutofacSequenceItemActionBuilderFactory>().As<ISequenceItemActionBuilderFactory>()
                     .SingleInstance();

@@ -17,9 +17,7 @@ namespace PlainSequencer.Graphs
         /// <summary>Null if it isn't in the path</summary>
         public static InstalledGraphviz Find() => GraphDrawer.FindInPath("dot") is string program ? new InstalledGraphviz(program) : null;
 
-        public Task<IReadOnlyDictionary<string, byte[]>> DrawAsync(string dot, IReadOnlyCollection<string> formats) => Task.Run(() => Draw(dot, formats));
-
-        private IReadOnlyDictionary<string, byte[]> Draw(string dot, IReadOnlyCollection<string> formats)
+        public async Task<IReadOnlyDictionary<string, byte[]>> DrawAsync(string dot, IReadOnlyCollection<string> formats)
         {
             var folder = GraphDrawer.MakeTempFolder();
             try
@@ -34,7 +32,7 @@ namespace PlainSequencer.Graphs
                     startInfo.ArgumentList.Add("-o");
                     startInfo.ArgumentList.Add(filename);
 
-                    var result = ProcessRunner.Execute(startInfo, dot, folder);
+                    var result = await ProcessRunner.ExecuteAsync(startInfo, dot, folder);
 
                     // It also has warnings in stderr, such as for a missing font, when it has drawn the image
                     var path = Path.Combine(folder, filename);

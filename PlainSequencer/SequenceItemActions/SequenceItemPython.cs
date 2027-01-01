@@ -58,7 +58,7 @@ namespace PlainSequencer.SequenceItemActions
         {
             logProgress.Progress(this, $"Running {file ?? "code"} with '{exec}'...", SequenceProgressLogLevel.Brief);
 
-            TextResponse = RunPython();
+            TextResponse = await RunPythonAsync();
             BytesResponse = GetBytes(TextResponse);
             ActionResult = GetResponseItems(logProgress, this, TextResponse);
 
@@ -66,7 +66,7 @@ namespace PlainSequencer.SequenceItemActions
         }
 
         /// <returns>The result, as json</returns>
-        private string RunPython()
+        private async Task<string> RunPythonAsync()
         {
             var startInfo = new ProcessStartInfo(exec);
             foreach (var argument in new[] { "-X", "utf8", "-c", wrapper.Value })
@@ -85,7 +85,7 @@ namespace PlainSequencer.SequenceItemActions
             ProcessRunner.Result process;
             try
             {
-                process = ProcessRunner.Execute(startInfo, input, session.CommandDirectory);
+                process = await ProcessRunner.ExecuteAsync(startInfo, input, session.CommandDirectory);
             }
             catch (Win32Exception e)
             {

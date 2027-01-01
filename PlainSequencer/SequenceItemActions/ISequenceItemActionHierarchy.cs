@@ -12,7 +12,10 @@ namespace PlainSequencer.SequenceItemActions
 
         ISequenceItemActionHierarchy Parent { get; set; }
 
-        List<ISequenceItemActionHierarchy> Children { get; }
+        /// <summary>The steps it led to. This list never changes, as <see cref="AddChildren"/> replaces it</summary>
+        IReadOnlyList<ISequenceItemActionHierarchy> Children { get; }
+
+        void AddChildren(IEnumerable<ISequenceItemActionHierarchy> children);
 
         SequenceItem[] NextSequenceItems { get; }
 

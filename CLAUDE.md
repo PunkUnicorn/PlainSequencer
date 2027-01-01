@@ -21,6 +21,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_FanOut.cs` covers `fan_out_model`, `is_model_array`, and having nothing to fan out.
+- `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
@@ -47,6 +48,8 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
 - `PlainSequencer.JitBrowserStep` is the half of the `browser` step that uses Playwright, and is optional because of its size. It builds into PlainSequencer's `jit_browser_step` folder, and `Browser/JitBrowserStep.cs` loads it from there the first time it's needed. `Browser/IBrowser.cs` is all that the two share, so only use types there that are in .NET itself. PlainSequencer must never reference that project or Playwright.
 
+Steps will be able to run at the same time, so anything they share, such as `LogSequence`, `Application`, `JitBrowserStep` and `IConsoleOutputter`, must be safe for that. A step's `Children` is a list that never changes, which `AddChildren` replaces, because another item's templates can be reading it.
+
 To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, such as its breadcrumb and the check for steps with more than one kind, comes from that list. A test checks that nothing is missing from it.
 
 ## Like this on purpose
@@ -67,7 +70,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`.
 - In a `browser` step's actions, `read` has what its earlier actions read. It is only there, as after the step the same things are in `this_model`, or the next step's `model`.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`. Renaming a step's public properties breaks scripts.
-- `unique_no` goes up each time `MakeScribanModel` is called, so an extra call changes the numbers that scripts see.
+- A step takes its `unique_no` the first time `MakeScribanModel` is called, and keeps it. A `fan_out_model` isn't in a step yet, so it only sees what the next number will probably be.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
 - Scriban's `string.split` drops empty parts.
 - Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those limits off, so a template that loops forever will hang.
@@ -78,11 +81,13 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. An async mode for steps, so that some can run at the same time (!?)
-   - Observation: needs a decision first on what it means. The simplest is running a fan-out's items at the same time, with a setting such as `max_at_once: 5`, where leaving it out means one at a time, as now. It suits how a run is a tree, because each item's steps never join up with another's, and it would save the most time.
+1. Run a fan-out's items at the same time, with `fan_out_max_at_once: 5` beside `fan_out_model`
+   - Decided: leaving it out means one at a time, as now. Each item runs all its later steps within its slot, and the results stay in the list's order. Each fan-out has its own limit, so 5 inside 5 can be 25 at once. Less than 1, or on a step that doesn't fan out, is a mistake for `ScriptChecker.cs` to find.
+   - Done: what the steps share is safe to use at the same time, and each step has one `unique_no`.
+   - Next: draw the steps in the list's order, as the web page relies on the order in the `RunRecord`. Run the fail hole for one fail at a time, and record which step caused it, as `DotWriter` works that out from the order.
+   - Next: change the loop in `CompositeSequenceItemAction`, which is the only one. Start each item with `Task.Run`, as a step such as `transform` never waits for anything. Test that items overlap by having them wait for each other, not by timing them.
+   - Observation: the order of the progress and fails, and which item has which `unique_no`, will change from run to run. Items that save to the same filename will clash, so the README should suggest `{{peer_index}}` in the name.
    - Observation: starting a step in the background and carrying on is much harder. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
-   - Observation: for a fan-out, `CompositeSequenceItemAction` is the only loop to change, and the results should stay in the list's order. But what the items share isn't safe to use at the same time: `LogSequence`, `UniqueNo`, `JitBrowserStep`, `PlaywrightBrowser` and the progress file. `ProcessRunner` also blocks a thread while its program runs.
-   - Observation: `unique_no` and the order of the progress, fails and diagram would change from run to run. The diagram and web page could be sorted by item. Items that save to the same filename would clash, as would the `browser` step's choice of name for a fail's picture.
    - Observation: many requests at once can overload or be refused by an API, so it should never be on by default.
 2. Watch a run as it happens, with `--live 8080`, which serves a page on localhost that updates until the run ends
    - Observation: this is for watching one run, which still ends with its usual exit code. A server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.

@@ -276,8 +276,12 @@ namespace PlainSequencer.SequenceItemActions
         {
             try
             {
-                var filename = FindFailFilename();
-                await SaveScreenshotAsync(page, filename);
+                var png = await page.ScreenshotAsync();
+                var (filename, file) = MakeFailFile();
+                await using (file)
+                    await file.WriteAsync(png);
+
+                logProgress.Picture(this, filename, png);
                 Note($"Saved how the page was when it failed as {filename}");
             }
             catch (Exception e)
@@ -286,13 +290,24 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
-        /// <summary>One that isn't there yet, as other items of a fan out can fail at the same step</summary>
-        private string FindFailFilename()
+        /// <summary>A file that wasn't there yet, as other items of a fan out can fail at the same step. Making it straight away stops them choosing the same one</summary>
+        private (string Filename, FileStream File) MakeFailFile()
         {
             var name = string.Concat($"failed {session.RunId} {Name}".Select(letter => Path.GetInvalidFileNameChars().Contains(letter) ? '_' : letter));
-            return Enumerable.Range(1, int.MaxValue)
-                .Select(number => number == 1 ? $"{name}.png" : $"{name} {number}.png")
-                .First(filename => !File.Exists(InWorkingDirectory(filename)));
+            for (var number = 1; ; number++)
+            {
+                var filename = number == 1 ? $"{name}.png" : $"{name} {number}.png";
+                var fullFilename = InWorkingDirectory(filename);
+                MakeFolderFor(fullFilename);
+                try
+                {
+                    return (filename, new FileStream(fullFilename, FileMode.CreateNew));
+                }
+                catch (IOException) when (File.Exists(fullFilename))
+                {
+                    // Try the next number
+                }
+            }
         }
     }
 }

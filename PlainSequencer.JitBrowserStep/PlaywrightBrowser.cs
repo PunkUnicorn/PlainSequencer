@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PlainSequencer.JitBrowserStep
@@ -11,6 +12,7 @@ namespace PlainSequencer.JitBrowserStep
     public class PlaywrightBrowser : Browser.IBrowser
     {
         private readonly Dictionary<(string Channel, bool IsVisible), IBrowser> browsers = new Dictionary<(string, bool), IBrowser>();
+        private readonly SemaphoreSlim starting = new SemaphoreSlim(1);
         private IPlaywright playwright;
 
         public async Task<Browser.IBrowserPage> OpenPageAsync(Browser.BrowserPageOptions options)
@@ -22,8 +24,21 @@ namespace PlainSequencer.JitBrowserStep
             return new PlaywrightPage(context, await context.NewPageAsync());
         }
 
-        /// <summary>Starting one is slow, so they are kept for the rest of the run</summary>
+        /// <summary>Starting one is slow, so they are kept for the rest of the run. Steps that need one at the same time wait for the first to start it</summary>
         private async Task<IBrowser> GetBrowserAsync(string channel, bool isVisible)
+        {
+            await starting.WaitAsync();
+            try
+            {
+                return await FindOrStartAsync(channel, isVisible);
+            }
+            finally
+            {
+                starting.Release();
+            }
+        }
+
+        private async Task<IBrowser> FindOrStartAsync(string channel, bool isVisible)
         {
             // It could have crashed, or been closed by whoever is watching it
             if (browsers.TryGetValue((channel, isVisible), out var browser) && browser.IsConnected)

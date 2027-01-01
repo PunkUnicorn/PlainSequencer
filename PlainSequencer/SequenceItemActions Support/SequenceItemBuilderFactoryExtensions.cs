@@ -22,11 +22,11 @@ namespace PlainSequencer.SequenceItemSupport
             if (thisItem.IsFanOut() && ((SequenceItemAbstract)step).FindFanOutModels() is { } models)
             {
                 var fanOut = CompositeSequenceItemAction.FanOutBuildFrom(builder, models);
-                parent?.Children.AddRange(fanOut.Steps.Cast<ISequenceItemActionHierarchy>());
+                parent?.AddChildren(fanOut.Steps.Cast<ISequenceItemActionHierarchy>());
                 return fanOut;
             }
 
-            parent?.Children.Add((ISequenceItemActionHierarchy)step);
+            parent?.AddChildren(new[] { (ISequenceItemActionHierarchy)step });
             return step;
         }
     }

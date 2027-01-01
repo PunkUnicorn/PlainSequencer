@@ -332,6 +332,30 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
         }
 
         [Fact]
+        public async Task PagesOpenedAtOnce_ShareABrowser()
+        {
+            var jitBrowserStep = new JitBrowserStep(BuiltFolder);
+            var options = new BrowserPageOptions(OperatingSystem.IsWindows() ? "msedge" : "chrome", false, null, TimeSpan.FromSeconds(30));
+            try
+            {
+                var browsers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(jitBrowserStep.Get)));
+                browsers.Distinct().Should().HaveCount(1);
+
+                var headings = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(async () =>
+                {
+                    await using var page = await jitBrowserStep.Get().OpenPageAsync(options);
+                    await page.GoToAsync($"{shop.Url}/basket");
+                    return await page.ReadAsync("h1");
+                })));
+                headings.Should().OnlyContain(heading => (string)heading == "Please sign in");
+            }
+            finally
+            {
+                await jitBrowserStep.CloseAsync();
+            }
+        }
+
+        [Fact]
         public void WhatIsTyped_IsNeverShown()
         {
             var result = Run(@"

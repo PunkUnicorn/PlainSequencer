@@ -31,6 +31,7 @@ namespace PlainSequencer.SequenceItemActions
         protected readonly ISequenceSession session;
         protected readonly SequenceItem sequenceItem;
         protected readonly int peerIndex;
+        private int? uniqueNo;
 
         public byte[] BytesResponse { get; protected set; }
 
@@ -54,14 +55,15 @@ namespace PlainSequencer.SequenceItemActions
             this.Parent = @params.Parent;
             this.commandLineOptions = commandLineOptions;
             this.itemActionBuilderFactory = itemActionBuilderFactory;
-            Children = new List<ISequenceItemActionHierarchy>();
         }
 
-        /// <summary>This step's lines in the progress output. Make it before the step starts, so that unique_no is the one the step will use</summary>
-        internal Breadcrumb MakeBreadcrumb() => new Breadcrumb(this, MakeScribanModel(session.NextUniqueNo));
+        /// <summary>This step's lines in the progress output</summary>
+        private Breadcrumb MakeBreadcrumb() => new Breadcrumb(this, MakeScribanModel());
 
-        /// <summary>What this step's templates can see. Each one has a new unique_no, unless it is given one</summary>
-        protected Dictionary<string, object> MakeScribanModel(int? uniqueNo = null)
+        /// <summary>What this step's templates can see. They all have the same unique_no, which the step takes the first time</summary>
+        protected Dictionary<string, object> MakeScribanModel() => MakeScribanModel(uniqueNo ??= session.TakeUniqueNo());
+
+        private Dictionary<string, object> MakeScribanModel(int uniqueNo)
         {
             var retval = new Dictionary<string, object>
             {
@@ -82,7 +84,7 @@ namespace PlainSequencer.SequenceItemActions
                 ["prev_sequence_item_run"] = Parent,
                 ["prev_sequence_item_result"] = Parent,
                 ["next_sequence_items"] = NextSequenceItems,
-                ["unique_no"] = uniqueNo ?? session.UniqueNo
+                ["unique_no"] = uniqueNo
             };
 
             foreach (var variable in GetVariables())
@@ -236,7 +238,10 @@ namespace PlainSequencer.SequenceItemActions
 
         public ISequenceItemActionHierarchy Parent { get; set; }
 
-        public List<ISequenceItemActionHierarchy> Children { get; }
+        public IReadOnlyList<ISequenceItemActionHierarchy> Children { get; private set; } = new List<ISequenceItemActionHierarchy>();
+
+        // A new list each time, as the templates of another item in a fan out could be reading the old one
+        public void AddChildren(IEnumerable<ISequenceItemActionHierarchy> children) => Children = Children.Concat(children).ToList();
 
         public SequenceItem[] NextSequenceItems => this.nextSequenceItems.ToArray();
 
@@ -287,7 +292,7 @@ namespace PlainSequencer.SequenceItemActions
                 if (isFail)
                     return true;
 
-                return Children?.Cast<ISequenceItemResult>()?.Any(child => child.IsFail) ?? false;
+                return Children.Cast<ISequenceItemResult>().Any(child => child.IsFail);
             }
         }
 

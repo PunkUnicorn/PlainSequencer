@@ -9,7 +9,7 @@ namespace PlainSequencer.Stuff
     {
         private readonly bool isQuiet;
         private readonly bool isVerbose;
-        private readonly StreamWriter progressFile;
+        private readonly TextWriter progressFile;
 
         public ConsoleOutputter(ICommandLineOptions options = null)
         {
@@ -17,7 +17,8 @@ namespace PlainSequencer.Stuff
             isVerbose = options?.IsVerbose ?? false;
 
             if (!string.IsNullOrWhiteSpace(options?.ProgressFile))
-                progressFile = new StreamWriter(options.ProgressFile) { AutoFlush = true };
+                // Synchronized so that steps can write at the same time, which Console already allows
+                progressFile = TextWriter.Synchronized(new StreamWriter(options.ProgressFile) { AutoFlush = true });
         }
 
         public void ProgressLine(string message)
