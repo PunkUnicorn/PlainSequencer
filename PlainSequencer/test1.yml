@@ -43,7 +43,7 @@ sequence:
 
   # Everything from here on happens once for each cat
   - name: check picture url
-    is_model_array: true
+    fan_out_model: '{{model}}'
     check:
       pass_template: '{{model.url != empty}}'
       fail_info_template: 'url is empty {{model}}'

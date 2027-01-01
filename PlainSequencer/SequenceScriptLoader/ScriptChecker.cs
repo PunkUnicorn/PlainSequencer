@@ -44,7 +44,7 @@ namespace PlainSequencer.SequenceScriptLoader
                 yield return $"has a fan_out_max_at_once of {item.fan_out_max_at_once}. It must be at least 1, which is one at a time";
 
             if (item?.fan_out_max_at_once is not null && !item.IsFanOut())
-                yield return "has a fan_out_max_at_once, but doesn't fan out. It also needs a fan_out_model, or is_model_array: true";
+                yield return "has a fan_out_max_at_once, but doesn't fan out. It also needs a fan_out_model";
         }
 
         /// <summary>A save beside the step's kind, instead of inside it, is an easy mistake to make</summary>

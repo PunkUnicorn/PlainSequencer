@@ -65,7 +65,7 @@ namespace TestsOpen
             => RunScript(new CommandLineOptions { Direct = new SequenceScript { sequence = items.ToList() } });
 
         private static SequenceItem Transform(string name, string template, bool isText = false, bool isArray = false)
-            => new SequenceItem { name = name, is_model_array = isArray, transform = new Transform { new_model_template = template, is_new_model_plain_text = isText } };
+            => new SequenceItem { name = name, fan_out_model = isArray ? "{{model}}" : null, transform = new Transform { new_model_template = template, is_new_model_plain_text = isText } };
 
         private static Run Shell(string windows, string linux)
             => RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
@@ -501,7 +501,7 @@ namespace TestsOpen
             sequence = new List<SequenceItem>
             {
                 Transform("list", list),
-                new SequenceItem { name = "always-fails", is_model_array = true, check = new Check { pass_template = "false" } }
+                new SequenceItem { name = "always-fails", fan_out_model = "{{model}}", check = new Check { pass_template = "false" } }
             }
         };
 
@@ -780,12 +780,12 @@ namespace TestsOpen
         [Fact]
         public void Yaml_NumbersAndBooleansStillLoad()
         {
-            var script = LoadYaml("client_timeout_seconds: 5\nis_output_after_failure: true\nsequence:\n  - name: a\n    max_retries: 2\n    is_model_array: true\n");
+            var script = LoadYaml("client_timeout_seconds: 5\nis_output_after_failure: true\nsequence:\n  - name: a\n    max_retries: 2\n    is_continue_on_failure: true\n");
 
             script.client_timeout_seconds.Should().Be(5);
             script.is_output_after_failure.Should().BeTrue();
             script.sequence.Single().max_retries.Should().Be(2);
-            script.sequence.Single().is_model_array.Should().BeTrue();
+            script.sequence.Single().is_continue_on_failure.Should().BeTrue();
         }
 
         [Fact]

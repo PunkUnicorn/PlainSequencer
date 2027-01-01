@@ -49,7 +49,7 @@ namespace TestsClosed
                     new SequenceItem
                     {
                         name = $"two-of-two-{commandPostfix}",
-                        is_model_array = true,
+                        fan_out_model = "{{model}}",
                         http = new Http
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },

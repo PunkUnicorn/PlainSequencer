@@ -60,12 +60,10 @@ namespace TestsOpen
             stdOut.Should().Be($"\"{expected}\"");
         }
 
-        [Theory]
-        [InlineData("is_model_array: true")]
-        [InlineData("fan_out_model: '{{model}}'")]
-        public void FirstStep_CanFanOutStdIn(string setting)
+        [Fact]
+        public void FirstStep_CanFanOutStdIn()
         {
-            var (exitCode, stdOut, _) = RunProgram(Step("{{peer_index}}={{model.id}}", setting), "[ { \"id\": \"a\" }, { \"id\": \"b\" } ]");
+            var (exitCode, stdOut, _) = RunProgram(Step("{{peer_index}}={{model.id}}", "fan_out_model: '{{model}}'"), "[ { \"id\": \"a\" }, { \"id\": \"b\" } ]");
 
             exitCode.Should().Be(0);
             stdOut.Should().Be("[\n  \"1=a\",\n  \"2=b\"\n]");
@@ -78,7 +76,7 @@ namespace TestsOpen
         {
             RunProgram(Step("{{model == null}}"), stdIn).StdOut.Should().Be("\"true\"");
 
-            var (exitCode, _, stdErr) = RunProgram(Step("a", "is_model_array: true"), stdIn);
+            var (exitCode, _, stdErr) = RunProgram(Step("a", "fan_out_model: '{{model}}'"), stdIn);
             exitCode.Should().Be(1);
             stdErr.Should().Contain("there is no model");
         }

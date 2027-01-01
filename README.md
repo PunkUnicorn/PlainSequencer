@@ -61,7 +61,7 @@ sequence:
     transform:
       new_model_template: '[ "Ann", "Bob" ]'
   - name: greet
-    is_model_array: true
+    fan_out_model: '{{model}}'
     transform:
       is_new_model_plain_text: true
       new_model_template: 'Hello {{model}}'
@@ -79,14 +79,14 @@ Use `--stdin-model` to give the first step its `{{model}}` from another program 
 get-customers | PlainSequencer --yaml script.yml --stdin-model
 ```
 
-If that's a list, the first step can use `is_model_array: true` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the script.
+If that's a list, the first step can use `fan_out_model: '{{model}}'` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the script.
 
 For example, if `people.json` has `[ { "name": "Ann" }, { "name": "Bob" } ]`, this greets both of them:
 
 ```yaml
 sequence:
   - name: greet
-    is_model_array: true
+    fan_out_model: '{{model}}'
     transform:
       is_new_model_plain_text: true
       new_model_template: 'Hello {{model.name}}'
@@ -96,7 +96,7 @@ sequence:
 cat people.json | PlainSequencer --yaml greet.yml --stdin-model --quiet
 ```
 
-If the list is inside something else, such as `{ "people": [...] }`, use `fan_out_model: '{{model.people}}'` instead of `is_model_array`.
+If the list is inside something else, such as `{ "people": [...] }`, use `fan_out_model: '{{model.people}}'`.
 
 ### Exit codes
 
@@ -244,7 +244,7 @@ Unknown settings in the script:
 
 Names starting with an underscore, such as `_note`, are left alone, so you can use them for your own notes.
 
-A true or false setting with nothing after it, such as `is_model_array:`, also stops the script. Give it a value, or leave the line out for false.
+A true or false setting with nothing after it, such as `is_continue_on_failure:`, also stops the script. Give it a value, or leave the line out for false.
 
 A step can only be one kind, so one with both `http` and `load` stops the script too, before any of it runs. So does a step with nothing to do, or a `load` of more than one file:
 
@@ -292,9 +292,7 @@ All the mistakes are listed at once, including those in the `fail_hole`. Things 
       url: https://example.com/customers/{{model.id}}
 ```
 
-It can be part of the model, such as `'{{model.results}}'`. On the first step, which only has a model with `--stdin-model`, it can be from the command line, such as `'{{args.cities | string.split ","}}'`.
-
-If the model is already the list, `is_model_array: true` does the same as `fan_out_model: '{{model}}'`.
+It can be the whole model, as `'{{model}}'`, or part of it, such as `'{{model.results}}'`. On the first step, which only has a model with `--stdin-model`, it can be from the command line, such as `'{{args.cities | string.split ","}}'`.
 
 An empty list means there is nothing to do, so the step and everything after it is skipped. If there is no list at all, the step fails, as it does for a mistake in the template. A `load` doesn't change the model, so to fan out what it loaded, use `fan_out_model` with its variable, as above.
 
@@ -310,7 +308,7 @@ sequence:
       code: |
         result = [person for person in variables["csv"] if int(person["age"]) > 17]
   - name: write letter
-    is_model_array: true
+    fan_out_model: '{{model}}'
     save:
       filename: 'letter to {{model.name}}.txt'
       content_template: 'Dear {{model.name}}, you are number {{peer_index}}.'
@@ -338,7 +336,7 @@ Some things to watch for:
 - A fan out inside another has its own limit for each outer item, so 5 inside 5 can be 25 at once.
 - The order of the progress changes from run to run, and so does which item gets which `unique_no`.
 
-It must be at least 1, on a step that has `fan_out_model` or `is_model_array: true`. Anything else is a [mistake in the script](#mistakes-in-scripts).
+It must be at least 1, on a step that has `fan_out_model`. Anything else is a [mistake in the script](#mistakes-in-scripts).
 
 ## Settings for longer sequences
 

@@ -153,7 +153,7 @@ sequence:
                     new SequenceItem
                     {
                         name = "two-of-two",
-                        is_model_array = true,
+                        fan_out_model = "{{model}}",
                         http = new Http
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
@@ -242,7 +242,7 @@ sequence:
                     new SequenceItem
                     {
                         name = "three-of-three-get-detail",
-                        is_model_array = true,
+                        fan_out_model = "{{model}}",
                         http = new Http
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
@@ -303,7 +303,7 @@ sequence:
                     new SequenceItem
                     {
                         name = "two-of-three-check-passes",
-                        is_model_array = true,
+                        fan_out_model = "{{model}}",
                         http = new Http
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
@@ -473,7 +473,6 @@ sequence:
                     new SequenceItem
                     {
                         name = "two-of-four-load-csv",
-                        is_model_array = false,
                         load = new Load { csv = t.Filename }
                     },
                     /* Third - transform */

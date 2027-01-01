@@ -50,7 +50,7 @@ sequence:
       - key: kept
         value: something new
   - name: each
-    is_model_array: true
+    fan_out_model: '{{model}}'
     transform:
       is_new_model_plain_text: true
       new_model_template: 'got {{model}}'

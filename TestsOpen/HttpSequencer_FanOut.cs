@@ -14,7 +14,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// fan_out_model and is_model_array, and what happens when there is nothing to fan out. These run whole scripts.
+    /// fan_out_model and fan_out_max_at_once, and what happens when there is nothing to fan out. These run whole scripts.
     /// </summary>
     public class HttpSequencer_FanOut : IDisposable
     {
@@ -59,7 +59,6 @@ sequence:
         [InlineData("fan_out_model: '{{model.list}}'")]
         [InlineData("fan_out_model: ' {{ model.list }} '")]
         [InlineData("fan_out_model: |\n      {{model.list}}")]
-        [InlineData("fan_out_model: '{{model.list}}'\n    is_model_array: true")]
         [InlineData("fan_out_model: '[\"{{model.list[0]}}\", \"{{model.list[1]}}\"]'")]
         public void FanOutModel_ChoosesTheList(string setting)
             => ShouldBe(RunYaml(Make("{ \"list\": [ \"a\", \"b\" ] }") + Each(setting)), "1=a", "2=b");
@@ -68,10 +67,7 @@ sequence:
         [InlineData("fan_out_model: ")]
         [InlineData("fan_out_model: ''")]
         public void FanOutModel_Blank_IsTheSameAsLeavingItOut(string setting)
-        {
-            RunYaml(Make("[ \"a\", \"b\" ]") + Each(setting)).Output.Trim().Should().StartWith("\"0=");
-            ShouldBe(RunYaml(Make("[ \"a\", \"b\" ]") + Each($"{setting}\n    is_model_array: true")), "1=a", "2=b");
-        }
+            => RunYaml(Make("[ \"a\", \"b\" ]") + Each(setting)).Output.Trim().Should().StartWith("\"0=");
 
         [Fact]
         public void FanOutModel_StraightAfterALoad_UsesItsVariable()
@@ -104,14 +100,15 @@ sequence:
         [Fact]
         public void FanOutModel_DoesntUseUpAUniqueNo()
         {
-            string Run(string setting) => RunYaml(Make("[ 1, 2 ]") + $"\n  - name: each\n    {setting}\n    transform:\n      new_model_template: '{{{{unique_no}}}}'\n").Output;
+            var result = RunYaml(Make("[ 1, 2 ]") + "\n  - name: each\n    fan_out_model: '{{model}}'\n    transform:\n      new_model_template: '{{unique_no}}'\n");
 
-            Run("fan_out_model: '{{model}}'").Should().Be(Run("is_model_array: true"));
+            // The first step has 1
+            JArray.Parse(result.Output).Values<int>().Should().Equal(2, 3);
         }
 
         [Fact]
         public void FanOutModel_CanFanOutAgain()
-            => ShouldBe(RunYaml(Make("[ { \"list\": [ 1, 2 ] } ]") + "\n  - name: outer\n    is_model_array: true\n    transform:\n      new_model_template: '{ \"inner\": [ 3, 4 ] }'" + Each("fan_out_model: '{{model.inner}}'") + @"
+            => ShouldBe(RunYaml(Make("[ { \"list\": [ 1, 2 ] } ]") + "\n  - name: outer\n    fan_out_model: '{{model}}'\n    transform:\n      new_model_template: '{ \"inner\": [ 3, 4 ] }'" + Each("fan_out_model: '{{model.inner}}'") + @"
   - name: join
     transform:
       is_new_model_plain_text: true
@@ -313,13 +310,13 @@ sequence:
         [Fact]
         public void MaxAtOnce_CanBeMoreThanThereAre_OrThereCanBeNone()
         {
-            ShouldBe(RunYaml(Make("[ \"a\", \"b\" ]") + Each("is_model_array: true\n    fan_out_max_at_once: 50")), "1=a", "2=b");
-            RunYaml(Make("[]") + Each("is_model_array: true\n    fan_out_max_at_once: 50")).IsSuccess.Should().BeTrue();
+            ShouldBe(RunYaml(Make("[ \"a\", \"b\" ]") + Each("fan_out_model: '{{model}}'\n    fan_out_max_at_once: 50")), "1=a", "2=b");
+            RunYaml(Make("[]") + Each("fan_out_model: '{{model}}'\n    fan_out_max_at_once: 50")).IsSuccess.Should().BeTrue();
         }
 
         [Theory]
-        [InlineData("is_model_array: true\n    fan_out_max_at_once: 0", "'each' has a fan_out_max_at_once of 0. It must be at least 1")]
-        [InlineData("is_model_array: true\n    fan_out_max_at_once: -2", "'each' has a fan_out_max_at_once of -2. It must be at least 1")]
+        [InlineData("fan_out_model: '{{model}}'\n    fan_out_max_at_once: 0", "'each' has a fan_out_max_at_once of 0. It must be at least 1")]
+        [InlineData("fan_out_model: '{{model}}'\n    fan_out_max_at_once: -2", "'each' has a fan_out_max_at_once of -2. It must be at least 1")]
         [InlineData("fan_out_max_at_once: 5", "'each' has a fan_out_max_at_once, but doesn't fan out")]
         public void MaxAtOnce_Mistakes_AreFoundBeforeAnythingRuns(string setting, string expected)
         {
@@ -358,7 +355,7 @@ sequence:
         #region nothing to fan out
 
         [Theory]
-        [InlineData("is_model_array: true", "there is no model")]
+        [InlineData("fan_out_model: '{{model}}'", "there is no model")]
         [InlineData("fan_out_model: '{{args.nope}}'", "fan_out_model gave null")]
         [InlineData("fan_out_model: '{{nope.nope}}'", "nope.nope")]
         public void FirstStep_WithNothingToFanOut_FailsWithAClearError(string setting, string expected)
@@ -372,11 +369,11 @@ sequence:
         }
 
         [Fact]
-        public void IsModelArray_StraightAfterALoad_Fails_InsteadOfSkippingTheRest()
+        public void FanOutModel_OfTheModelStraightAfterALoad_Fails_InsteadOfSkippingTheRest()
         {
             File.WriteAllText(Path.Combine(folder, "in.json"), "[1, 2]");
 
-            var result = RunYaml("sequence:\n  - name: load it\n    load:\n      json: '{{args.folder}}/in.json'" + Each("is_model_array: true"));
+            var result = RunYaml("sequence:\n  - name: load it\n    load:\n      json: '{{args.folder}}/in.json'" + Each("fan_out_model: '{{model}}'"));
 
             result.IsSuccess.Should().BeFalse();
             result.Error.Should().Contain("there is no model").And.Contain("fan_out_model");
@@ -394,7 +391,7 @@ fail_hole:
       save:
         filename: '{{args.folder}}/fail.txt'
         content_template: '{{model.sequence_item_node.Name}} {{model.sequence_item_run.ActionExecuteCount}} {{model.sequence_item_run.FailMessage}}'
-sequence:" + Each("is_model_array: true\n    max_retries: 3"));
+sequence:" + Each("fan_out_model: '{{model}}'\n    max_retries: 3"));
 
             result.IsSuccess.Should().BeFalse();
             File.ReadAllText(Path.Combine(folder, "fail.txt")).Should().StartWith("each 0 ").And.Contain("there is no model");
@@ -405,7 +402,7 @@ sequence:" + Each("is_model_array: true\n    max_retries: 3"));
         {
             var result = RunYaml(@"
 is_output_after_failure: true
-sequence:" + Each("is_model_array: true\n    is_continue_on_failure: true") + @"
+sequence:" + Each("fan_out_model: '{{model}}'\n    is_continue_on_failure: true") + @"
   - name: after
     transform:
       is_new_model_plain_text: true
@@ -417,7 +414,7 @@ sequence:" + Each("is_model_array: true\n    is_continue_on_failure: true") + @"
         }
 
         [Theory]
-        [InlineData("is_model_array: true", "[]")]
+        [InlineData("fan_out_model: '{{model}}'", "[]")]
         [InlineData("fan_out_model: '{{model.list}}'", "{ \"list\": [] }")]
         public void EmptyList_IsNothingToDo(string setting, string json)
         {
@@ -442,7 +439,7 @@ sequence:" + Each("is_model_array: true\n    is_continue_on_failure: true") + @"
         [InlineData("[ null, 1 ]", "1=", "2=1")]
         [InlineData("[ 1, null ]", "1=1", "2=")]
         public void NullInAList_IsAnItemLikeAnyOther(string json, params string[] expected)
-            => ShouldBe(RunYaml(Make(json) + Each("is_model_array: true")), expected);
+            => ShouldBe(RunYaml(Make(json) + Each("fan_out_model: '{{model}}'")), expected);
 
         #endregion
 

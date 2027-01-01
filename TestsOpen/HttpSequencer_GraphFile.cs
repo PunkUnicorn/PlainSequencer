@@ -58,7 +58,7 @@ sequence:
     transform:
       new_model_template: '[ ""one"", ""two"" ]'
   - name: each
-    is_model_array: true
+    fan_out_model: '{{model}}'
     transform:
       is_new_model_plain_text: true
       new_model_template: 'got {{model}}'
@@ -311,7 +311,7 @@ sequence:
     transform:
       new_model_template: '[ ""</script><script>alert(1)</script>"", ""<!--<script>"" ]'
   - name: each
-    is_model_array: true
+    fan_out_model: '{{model}}'
     max_retries: 1
     retry_type: fast-backoff
     check:

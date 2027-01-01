@@ -172,7 +172,6 @@ sequence:
         [InlineData("is_output_after_failure:", "is_output_after_failure")]
         [InlineData("fail_hole:\n  is_silent_on_stderr:", "fail_hole.is_silent_on_stderr")]
         [InlineData("fail_hole:\n  is_fail_to_sequence:", "fail_hole.is_fail_to_sequence")]
-        [InlineData("sequence:\n  - is_model_array:", "sequence[0].is_model_array")]
         [InlineData("sequence:\n  - is_continue_on_failure:", "sequence[0].is_continue_on_failure")]
         [InlineData("sequence:\n  - transform:\n      is_new_model_plain_text:", "sequence[0].transform.is_new_model_plain_text")]
         [InlineData("sequence:\n  - save:\n      is_content_binary:", "sequence[0].save.is_content_binary")]
@@ -287,7 +286,7 @@ sequence:
     transform:
       new_model_template: '[1, 2, 3]'
   - name: each
-    is_model_array: true
+    fan_out_model: '{{model}}'
     transform:
       new_model_template: '{{model}}'
     new_variables:

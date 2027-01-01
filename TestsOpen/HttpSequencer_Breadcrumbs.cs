@@ -79,11 +79,11 @@ sequence:
     transform:
       new_model_template: '[[1, 2], [3]]'
   - name: outer
-    is_model_array: true
+    fan_out_model: '{{model}}'
     transform:
       new_model_template: '{{model}}'
   - name: inner
-    is_model_array: true
+    fan_out_model: '{{model}}'
     transform:
       new_model_template: '{{model}}'
   - name: last

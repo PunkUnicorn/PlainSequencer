@@ -16,7 +16,7 @@ namespace TestsOpen
             => new SequenceItem { name = name, transform = new Transform { new_model_template = template, is_new_model_plain_text = isText } };
 
         private static SequenceItem Check(string name, string template, bool isArray = false)
-            => new SequenceItem { name = name, is_model_array = isArray, check = new Check { pass_template = template } };
+            => new SequenceItem { name = name, fan_out_model = isArray ? "{{model}}" : null, check = new Check { pass_template = template } };
 
         private static ScriptRunner.Result Run(bool isNoExpandable, params SequenceItem[] items)
             => ScriptRunner.Run(new CommandLineOptions

@@ -27,7 +27,7 @@ sequence:
 
   # Everything from here on happens once for each church
   - name: find the city
-    is_model_array: true
+    fan_out_model: '{{model}}'
     max_retries: 3
     retry_type: fast-backoff
     http:

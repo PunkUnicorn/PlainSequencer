@@ -151,13 +151,8 @@ end{{end}}";
 		public string retry_type;
         		
 		/// <summary>
-		/// Set to true to treat the model as an array, where each array item fans out. The same as a fan_out_model of {{model}}
-		/// Set to false to treat the model as a single object
-		/// </summary>
-		public bool is_model_array { get; set; }
-		/// <summary>
-		/// A scriban template for the list to fan out over, such as {{csv}} or {{model.results}}. The model is then each item of it.
-		/// It works with or without is_model_array. Text that is a json list works too, and anything else that isn't a list is one item.
+		/// A scriban template for the list to fan out over, such as {{model}}, {{model.results}} or {{csv}}. The model is then each item of it.
+		/// Text that is a json list works too, and anything else that isn't a list is one item.
 		/// An empty list skips this step and those after it, and null is a fail
 		/// </summary>
 		public string fan_out_model { get; set; }
@@ -168,7 +163,7 @@ end{{end}}";
 		/// </summary>
 		public int? fan_out_max_at_once { get; set; }
 		// A method, because a property would be a setting
-		public bool IsFanOut() => is_model_array || !string.IsNullOrWhiteSpace(fan_out_model);
+		public bool IsFanOut() => !string.IsNullOrWhiteSpace(fan_out_model);
 		/// <summary>
 		/// If this step's result is a list, keep only this many from the start of it
 		/// </summary>
