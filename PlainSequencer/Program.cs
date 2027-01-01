@@ -5,6 +5,7 @@ using PlainSequencer.Graphs;
 using PlainSequencer.Live;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
+using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.SequenceScriptLoader;
 using PlainSequencer.Stuff;
@@ -41,7 +42,10 @@ namespace PlainSequencer
                 Console.SetError(new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true });
         }
 
-        static int Main(string[] args)
+        /// <summary>Kept apart from the rest, so that the helper starts quickly</summary>
+        static int Main(string[] args) => Utf8Console.IsHelper(args) ? Utf8Console.RunHelper() : Run(args);
+
+        private static int Run(string[] args)
         {
             KeepAllText();
 

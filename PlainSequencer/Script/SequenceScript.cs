@@ -21,7 +21,7 @@ namespace PlainSequencer.Script
 		/// <summary>
 		/// Folder that the script's saves and loads use, instead of the one PlainSequencer was started in. Saves make it if it doesn't exist.
 		/// A save's own working_directory is relative to this. Full paths are left alone.
-		/// A scriban template with run_id, args, command_args, start_directory and now.
+		/// A scriban template with run_id, args, command_args, start_directory, is_windows and now.
 		/// </summary>
 		public string working_directory { get; set; }
 		/// <summary>
@@ -77,6 +77,7 @@ end{{end}}";
             working_directory = the script's working_directory, as a full path, or blank if it doesn't have one
             command_directory = the folder that commands run in, as a full path
             start_directory = the folder PlainSequencer was started in, such as to load {{start_directory}}/people.csv
+            is_windows = whether this computer runs Windows, such as for {{if is_windows}}cmd{{else}}sh{{end}}
             command_args 
 				.IsStdIn
 				.IsStdInModel
@@ -316,7 +317,8 @@ end{{end}}";
 	{
 		/// <summary>
 		/// The program to run. It is looked for in the script's command_directory first, then as usual, such as on the path.
-		/// It gets the model as json through stdin, and what it writes to stdout is the result. Both are utf-8
+		/// It gets the model as json through stdin, and what it writes to stdout is the result. Both are utf-8,
+		/// so on Windows its console is set to that, for programs such as cmd and PowerShell that write in whatever their console uses
 		/// </summary>
 		public string exec { get; set; }
 		public string args { get; set; }

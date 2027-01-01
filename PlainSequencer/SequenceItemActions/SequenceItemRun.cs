@@ -60,7 +60,7 @@ namespace PlainSequencer.SequenceItemActions
 		/// <returns>The contents of the executables stdout</returns>
 		private async Task<string> ProcessExecuteAsync(Run run, string workingExec, string workingArgs, string inputmodel)
 		{
-			var (exitCode, output, errorDetail) = await ProcessRunner.ExecuteAsync(new ProcessStartInfo(workingExec, workingArgs), inputmodel, session.CommandDirectory);
+			var (exitCode, output, errorDetail) = await ProcessRunner.ExecuteAsync(new ProcessStartInfo(workingExec, workingArgs), inputmodel, session.CommandDirectory, isUtf8Console: true);
 			var hasErrorDetail = errorDetail.Length > 0;
 
 			if (exitCode != 0 && !run.is_ignore_exitcode)

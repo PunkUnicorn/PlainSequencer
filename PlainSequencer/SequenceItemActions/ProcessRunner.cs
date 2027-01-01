@@ -14,7 +14,8 @@ namespace PlainSequencer.SequenceItemActions
 
         /// <param name="startInfo">The program and its arguments</param>
         /// <param name="directory">Where to run it, which is made if it doesn't exist</param>
-        public static async Task<Result> ExecuteAsync(ProcessStartInfo startInfo, string input, string directory)
+        /// <param name="isUtf8Console">True for programs that use their console's encoding, which on Windows isn't utf-8 otherwise. It takes a little longer</param>
+        public static async Task<Result> ExecuteAsync(ProcessStartInfo startInfo, string input, string directory, bool isUtf8Console = false)
         {
             var outputLines = new List<string>();
             var errorOutputLines = new List<string>();
@@ -36,6 +37,8 @@ namespace PlainSequencer.SequenceItemActions
             var inDirectory = Path.Combine(directory, startInfo.FileName);
             if (File.Exists(inDirectory))
                 startInfo.FileName = inDirectory;
+
+            var failMark = isUtf8Console && OperatingSystem.IsWindows() ? Utf8Console.Wrap(startInfo) : null;
 
             using var process = new Process { StartInfo = startInfo };
             process.OutputDataReceived += (sender, e) => { if (e.Data != null) outputLines.Add(e.Data); };
@@ -61,7 +64,11 @@ namespace PlainSequencer.SequenceItemActions
             process.CancelOutputRead();
             process.CancelErrorRead();
 
-            return new Result(process.ExitCode, string.Join(Environment.NewLine, outputLines), string.Join(Environment.NewLine, errorOutputLines));
+            var error = string.Join(Environment.NewLine, errorOutputLines);
+            if (failMark is not null)
+                Utf8Console.ThrowIfNotStarted(error, failMark);
+
+            return new Result(process.ExitCode, string.Join(Environment.NewLine, outputLines), error);
         }
     }
 }

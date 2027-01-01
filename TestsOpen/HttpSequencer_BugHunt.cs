@@ -664,6 +664,16 @@ sequence:
             => RunProgram($"sequence:\n  - name: a\n    transform:\n      new_model_template: '{NonEnglish}'\n", "--quiet")
                 .StdOut.Trim().Should().Be($"\"{NonEnglish}\"");
 
+        /// <summary>This is started with dotnet, and so is the helper that changes the console on Windows. In other tests it's PlainSequencer.exe</summary>
+        [Fact]
+        public void CommandLine_NonEnglishText_IsKeptFromCommands()
+        {
+            var command = Shell($"echo {NonEnglish}", $"echo {NonEnglish}");
+
+            RunProgram($"sequence:\n  - name: a\n    run:\n      exec: {command.exec}\n      args: '{command.args}'\n", "--quiet")
+                .StdOut.Trim().Should().Be($"\"{NonEnglish}\"");
+        }
+
         [Theory]
         [InlineData("--quiet", false)]
         [InlineData("--quiet --errors-to-stdout", true)]
