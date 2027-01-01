@@ -168,7 +168,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | Name | What it is |
 |---|---|
 | `model` | What the step was given. In the first step of the `fail_hole`, it's all of this list, as the failed step had it |
-| `args` | The command line's `--args`. It's null if there are none at all, so use `{{args?.name}}` for an optional one |
+| `args` | The command line's `--args`, such as `{{args.city}}`. One that wasn't given is blank |
 | Any variable | From the `new_variables` and loads of earlier steps. One with the same name as something in this list replaces it |
 | `now` | The date and time |
 | `run_id` | The script's `run_id`, or 8 random letters and numbers |
@@ -447,6 +447,24 @@ To save a step's result, put the `save` inside its `http`, `run` or other sectio
 ```
 
 All the mistakes are listed at once, including those in the `fail_hole`. Things that are meant to work together, such as `save` with `saves`, or a `python` step's `file` with `code`, aren't mistakes. Nor is a section with nothing in it.
+
+## What goes wrong quietly
+
+These don't give an error, so they're worth knowing about if a script does something odd:
+
+| What's in the script | What quietly happens |
+|---|---|
+| A name that doesn't exist, such as `{{modle}}` or `{{model.nmae}}` | It's blank. Something inside it, such as `{{modle.id}}`, fails the step |
+| An `--args` value that wasn't given, such as `{{args.city}}` | It's blank |
+| `{{this_model}}`, where there's [no result yet](#what-each-setting-can-use) | It's blank. Something inside it fails the step |
+| A variable with the same name as [a built-in one](#what-each-setting-can-use), such as `run_id` | It replaces the built-in one in later steps |
+| A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
+| `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
+| A fan out with an empty list | The step and everything after it are skipped |
+| A result that isn't quite JSON, such as `{ "a": 1, "b": }` | It's kept as text, so `{{model.a}}` won't find anything |
+| A space in a `run` step's argument, as in `args: report.py {{args.city}}` for `New York` | The program gets two arguments, unless it's [in quotes](#quotes-around-arguments) |
+
+To see what each step was really given, and what it gave, look at the [web page](#the-run-as-a-web-page) of the run.
 
 ## Doing something for each item of a list
 
@@ -1033,7 +1051,7 @@ Playwright only promises to work with the browsers it supports, so others might 
 A browser can be somewhere different on each computer, so rather than writing the path in the script, you could give it with `--args`:
 
 ```yaml
-browser_executable_path: '{{args?.browser}}'
+browser_executable_path: '{{args.browser}}'
 sequence:
   - name: look at the shop
     browser:
@@ -1046,7 +1064,7 @@ sequence:
 PlainSequencer --yaml shop.yml --args "browser=C:\Users\paul\AppData\Local\Programs\Opera\opera.exe"
 ```
 
-Anyone who leaves out `browser=` gets Edge or Chrome as usual, because a blank path is the same as not setting it. The `?` is for when there are no `--args` at all, which would otherwise fail the step.
+Anyone who leaves out `browser=` gets Edge or Chrome as usual, because a blank path is the same as not setting it.
 
 ### Signing in as someone different for each item
 
