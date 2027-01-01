@@ -140,7 +140,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `run_id` | The script's `run_id`, or 8 random letters and numbers |
 | `fan_out_no` | Which item this is, in the step that fans out and every step after it, such as `3`, or `2-1` for the first item inside the second. It's blank without a fan out. See [Telling items apart](#telling-items-apart) |
 | `peer_index` | Which item this is as a number, starting at 1. Only in the step that fans out, and 0 in any other |
-| `unique_no` | This step's own number, which no other step in the run has. Each item of a fan out has its own, and retries keep the same one |
+| `unique_no` | This step's own number, which no other step in the run has. Each item of a fan out has its own, and retries keep the same one. The numbers can have gaps |
 | `is_windows` | Whether this computer runs Windows. See [Commands for both Windows and Linux](#commands-for-both-windows-and-linux) |
 | `start_directory`, `working_directory`, `command_directory` | See [Settings for longer sequences](#settings-for-longer-sequences) |
 
@@ -187,7 +187,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `next_sequence_items` | The settings of the steps after this one, as a list |
 | `command_args` | The command line's options: `.YamlFile`, `.JsonFile`, `.IsStdIn`, `.IsStdInModel`, `.Direct`, `.Args`, `.Hide`, `.IsQuiet`, `.IsVerbose`, `.ProgressFile`, `.IsErrorsToStdOut`, `.IsNoExpandable`, `.HtmlFile` and `.GraphFiles` |
 
-In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is from any earlier fan out, and `unique_no` is only what the next number will probably be.
+In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is from any earlier fan out, and `unique_no` is the fan out's own, which none of its items has.
 
 </details>
 
@@ -602,7 +602,7 @@ Two runs of it could give:
 | | First run | Second run | |
 |---|---|---|---|
 | Order that they finish in the progress | milk, jam, tea | jam, tea, milk | Changes |
-| Files named by `unique_no` | `unique 4.txt` has milk<br>`unique 5.txt` has jam<br>`unique 8.txt` has tea | `unique 4.txt` has tea<br>`unique 5.txt` has jam<br>`unique 6.txt` has milk | Changes |
+| Files named by `unique_no` | `unique 5.txt` has milk<br>`unique 6.txt` has jam<br>`unique 9.txt` has tea | `unique 5.txt` has tea<br>`unique 6.txt` has jam<br>`unique 7.txt` has milk | Changes |
 | Files named by `fan_out_no` | `item 1.txt` has tea<br>`item 2.txt` has milk<br>`item 3.txt` has jam | `item 1.txt` has tea<br>`item 2.txt` has milk<br>`item 3.txt` has jam | Always the same |
 | The result | tea, milk, jam | tea, milk, jam | Always the same |
 

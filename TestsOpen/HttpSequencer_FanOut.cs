@@ -122,15 +122,6 @@ sequence:
         }
 
         [Fact]
-        public void FanOutModel_DoesntUseUpAUniqueNo()
-        {
-            var result = RunYaml(Make("[ 1, 2 ]") + "\n  - name: each\n    is_fan_out: true\n    transform:\n      new_model_template: '{{unique_no}}'\n");
-
-            // The first step has 1
-            JArray.Parse(result.Output).Values<int>().Should().Equal(2, 3);
-        }
-
-        [Fact]
         public void FanOutModel_CanFanOutAgain()
             => ShouldBe(RunYaml(Make("[ { \"list\": [ 1, 2 ] } ]") + "\n  - name: outer\n    is_fan_out: true\n    transform:\n      new_model_template: '{ \"inner\": [ 3, 4 ] }'" + Each("is_fan_out: true\n    fan_out_model: '{{model.inner}}'") + @"
   - name: join

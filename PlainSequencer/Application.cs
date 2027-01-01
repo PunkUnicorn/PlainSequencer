@@ -65,8 +65,6 @@ namespace PlainSequencer
 
         public int TakeUniqueNo() => Interlocked.Increment(ref uniqueNo);
 
-        public int NextUniqueNo => Volatile.Read(ref uniqueNo) + 1;
-
         public SavedFiles SavedFiles { get; } = new SavedFiles();
 
         public SequenceScript Script { get; set; }

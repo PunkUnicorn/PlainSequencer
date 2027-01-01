@@ -110,7 +110,7 @@ end{{end}}";
             prev_sequence_item_run = the same as sequence_item_run, for the step behind us
             prev_sequence_item_result = the same as sequence_item_result, for the step behind us
             next_sequence_items = array of sequence items in front of us
-            unique_no = this step's own number, the same in all of its templates and retries. Each item of a fan out has its own
+            unique_no = this step's own number, the same in all of its templates and retries. Each item of a fan out has its own, and so does its fan_out_model
             and any variables from the new_variables and loads of earlier steps
 
 		Breadcrumb, display_title and display_model_title templates have the same model, except that settings in the sequence_item's http, run, load etc which are templates

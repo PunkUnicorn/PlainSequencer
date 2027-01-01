@@ -20,11 +20,8 @@ namespace PlainSequencer
         /// <summary>The script's first step, or null if that is a fan out</summary>
         ISequenceItemActionHierarchy Top { get; }
 
-        /// <summary>A number that nothing else in this run has. Each step takes one</summary>
+        /// <summary>A number that nothing else in this run has. Each step takes one, and so does each fan out</summary>
         int TakeUniqueNo();
-
-        /// <summary>What <see cref="TakeUniqueNo"/> will probably give next, without using it up. Another step can take it first</summary>
-        int NextUniqueNo { get; }
 
         /// <summary>Every file that a step saves goes through this</summary>
         SavedFiles SavedFiles { get; }

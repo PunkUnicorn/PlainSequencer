@@ -67,10 +67,10 @@ namespace PlainSequencer.SequenceItemActions
         internal StepTitles Titles { get; private set; }
 
         /// <summary>What this step's templates can see. They all have the same unique_no, which the step takes the first time</summary>
-        protected Dictionary<string, object> MakeScribanModel() => MakeScribanModel(uniqueNo ??= session.TakeUniqueNo());
-
-        private Dictionary<string, object> MakeScribanModel(int uniqueNo)
+        protected Dictionary<string, object> MakeScribanModel()
         {
+            uniqueNo ??= session.TakeUniqueNo();
+
             var retval = new Dictionary<string, object>
             {
                 ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
@@ -140,9 +140,9 @@ namespace PlainSequencer.SequenceItemActions
 
         private object EvaluateFanOutModel()
         {
-            // Trimmed because text can be an item too, and a yaml block ends with a new line. It isn't a step yet, so it shouldn't use up a unique_no
+            // Trimmed because text can be an item too, and a yaml block ends with a new line
             var template = string.IsNullOrWhiteSpace(sequenceItem.fan_out_model) ? "{{model}}" : sequenceItem.fan_out_model.Trim();
-            var models = ScribanUtil.ScribanEvaluate(template, MakeScribanModel(session.NextUniqueNo))
+            var models = ScribanUtil.ScribanEvaluate(template, MakeScribanModel())
                 ?? throw new InvalidOperationException($"'{Name}' can't fan out, because " + (model is null && template.Contains("model")
                     ? "there is no model. The first step only has one with --stdin-model, and a load doesn't make one, so use fan_out_model to choose another list"
                     : $"its fan_out_model gave null: {template}"));
