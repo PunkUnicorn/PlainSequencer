@@ -153,6 +153,24 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
+8. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+   - Without repeating what is clear elsewhere. For example, `sequence_item`, or `settings` as it would be, is only the step's settings, so it doesn't need expanding, but every member of `sequence_item_result`, or `step` as it would be, does.
+   - Do this first: replace `sequence_item_run`, `sequence_item_result` and `sequence_item_node` with one name, `step`, and `prev_sequence_item_run` and `prev_sequence_item_result` with `prev_step`. So it would be `{{step.FailMessage}}` and `{{prev_step.Model}}`, and the list is only written once.
+   - Observation: those three names are already the same object, and so are the two `prev_` ones, for the step before. So one list of its 24 or so members covers them all.
+   - Also rename `sequence_item` to `settings`, and `prev_sequence_item` to `prev_settings`. So `settings` is what was written, such as `{{settings.http.url}}`, and `step` is what happened.
+   - Also make it an error for a variable to have the same name as a built-in one. Now it replaces the built-in one in every later step, without an error, and short names such as `settings` and `step` are much more likely to clash. A variable called `step` would also break the default `stderr_template`, just when something has failed.
+   - Observation: `ScriptChecker.cs` can find most of those before anything runs, from the keys of `new_variables` and the `variable_name` of loads. A key that is a template can only be checked when its step runs. `this_model`, `response`, `read` and `breadcrumb` are built-in names too, though only some templates have them.
+   - Observation: `settings` can't just be `step.SequenceItem`, because in breadcrumbs and titles it has its templates filled in.
+   - Observation: the old names are in the default `stderr_template`, the example scripts, the tests, the README and the comments in `SequenceScript.cs`. A mistake in a breadcrumb or title gives no error, so search for the old names rather than wait for something to fail.
+   - Observation: some kinds of step add members of their own, such as `WorkingUri`, `WorkingMethod` and `WorkingBody` for `http`.
+   - Observation: `.Parent` and `.Children` are steps too, with the same list, so say that once rather than go deeper. `response.Headers` and `response.RequestMessage` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
+   - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `HttpClientProvider`.
+   - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
+9. Rename 'script' to 'recipe', because it's fun
+   - Observation: it suits the project, and the rest still fits, as a recipe has steps. It also sets a recipe apart from the Python and shell scripts that its steps can run.
+   - Observation: no setting or option has 'script' in its name yet, so recipes and commands wouldn't change. It's the words in the README, `--help`, comments and errors, and C# names such as `SequenceScript` and `ScriptChecker`. `--check-script`, from above, would be `--check-recipe`.
+   - Observation: say once, early in the README, that a recipe is a YAML or JSON file of steps, as people will look for the word 'script'.
+   - Observation: it would touch nearly every file, so do it by itself, and perhaps with the new name for PlainSequencer, as both change the same places.
 
 ## Previous trip-over points, now resolved
 
