@@ -141,6 +141,31 @@ sequence:
             JArray.Parse(result.Output).SelectMany(item => item.Values<int>()).Should().HaveCount(6).And.OnlyHaveUniqueItems();
         }
 
+        /// <summary>It used to be only a guess at the next number, which an item then had, or several fan outs at the same time</summary>
+        [Theory]
+        [InlineData(1)]
+        [InlineData(6)]
+        public void UniqueNo_InAFanOutModel_IsntAnythingElses(int atOnce)
+        {
+            var result = RunYaml($@"
+sequence:
+  - name: outer
+    is_fan_out: true
+    fan_out_model: '{{{{1..6}}}}'
+    fan_out_max_at_once: {atOnce}
+    transform:
+      new_model_template: '{{{{unique_no}}}}'
+  - name: inner
+    is_fan_out: true
+    fan_out_model: '[ [ {{{{model}}}}, {{{{unique_no}}}} ] ]'
+    transform:
+      new_model_template: '[ {{{{model[0]}}}}, {{{{model[1]}}}}, {{{{unique_no}}}} ]'
+");
+
+            result.IsSuccess.Should().BeTrue(result.Error);
+            JArray.Parse(result.Output).SelectMany(outer => outer).SelectMany(inner => inner.Values<int>()).Should().HaveCount(18).And.OnlyHaveUniqueItems();
+        }
+
         [Fact]
         public void UniqueNo_TakenAtOnce_IsNeverRepeated()
         {
