@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 
@@ -19,12 +20,14 @@ namespace PlainSequencer.Logging
 
         private readonly RunRecord run;
         private readonly SecretHider secrets;
+        private readonly Dictionary<StepRecord, string> ids;
         private readonly StringBuilder dot = new StringBuilder();
 
         private DotWriter(RunRecord run, SecretHider secrets)
         {
             this.run = run;
             this.secrets = secrets;
+            ids = run.Steps.Select((step, index) => (step, index)).ToDictionary(place => place.step, place => StepId(place.index));
         }
 
         public static string Write(RunRecord run, SecretHider secrets) => new DotWriter(run, secrets).Write();
@@ -57,9 +60,8 @@ namespace PlainSequencer.Logging
             foreach (var step in run.Steps.Where(step => step.Parent is not null))
                 Line($"  {Id(step.Parent)} -> {Id(step)} [label={ArrowLabel(step.Model)}];");
 
-            foreach (var step in failHole.Where(step => step.Parent is null))
-                if (FindCause(step) is StepRecord cause)
-                    Line($"  {Id(cause)} -> {Id(step)} [style=dashed, color=\"{FailColour}\"];");
+            foreach (var step in failHole.Where(step => step.CausedBy is not null))
+                Line($"  {Id(step.CausedBy)} -> {Id(step)} [style=dashed, color=\"{FailColour}\"];");
 
             WriteResult(steps);
             Line("}");
@@ -105,12 +107,8 @@ namespace PlainSequencer.Logging
                 Line($"  {Id(last)} -> result [label={ArrowLabel(last.Result)}{(last.IsFail ? $", color=\"{FailColour}\"" : "")}];");
         }
 
-        /// <summary>The fail hole runs as soon as a step fails, so it was the last one to fail before this</summary>
-        private StepRecord FindCause(StepRecord failHoleStep)
-            => run.Steps.TakeWhile(step => step != failHoleStep).LastOrDefault(step => step.IsFail && !step.IsInFailHole);
-
         /// <summary>Not its name, as a fan out has many steps with the same one</summary>
-        private string Id(StepRecord step) => StepId(run.Steps.IndexOf(step));
+        private string Id(StepRecord step) => ids[step];
 
         /// <summary>What a step is called in the notation, from its place in the run's steps</summary>
         internal static string StepId(int index) => $"step{index + 1}";

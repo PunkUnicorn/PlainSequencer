@@ -41,8 +41,9 @@ namespace PlainSequencer.Logging
             if (failHole.Any())
             {
                 html.Append("<h2>Fail hole</h2>");
-                foreach (var first in FailHoleRuns(failHole))
-                    WriteLines(first, isMain: false);
+                // It runs once for each fail, and each of those can be a fan out
+                foreach (var first in failHole.GroupBy(step => step.CausedBy))
+                    WriteLines(first.ToArray(), isMain: false);
             }
 
             return page[0] + Encode(Hide(Title)) + page[1] + html + page[2];
@@ -54,22 +55,6 @@ namespace PlainSequencer.Logging
             if (run.Steps.Any(step => step.IsFail))
                 html.Append("<button type=\"button\" id=\"fail\">Show next fail</button>");
             html.Append("</div>");
-        }
-
-        /// <summary>The fail hole runs once for each fail, and each of those can be a fan out</summary>
-        private static IEnumerable<StepRecord[]> FailHoleRuns(StepRecord[] firstSteps)
-        {
-            var current = new List<StepRecord>();
-            foreach (var step in firstSteps)
-            {
-                if (current.Any() && step.PeerIndex <= 1)
-                {
-                    yield return current.ToArray();
-                    current.Clear();
-                }
-                current.Add(step);
-            }
-            yield return current.ToArray();
         }
 
         private void WriteLines(StepRecord[] firstSteps, bool isMain)

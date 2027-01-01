@@ -48,6 +48,7 @@ namespace PlainSequencer
             this.graphDrawer = graphDrawer;
         }
 
+        private readonly SemaphoreSlim failHoleTurn = new SemaphoreSlim(1);
         private int uniqueNo = 0;
         private string commandDirectory;
 
@@ -243,6 +244,21 @@ namespace PlainSequencer
         {
             _ = scribanModel ?? throw new ArgumentNullException(nameof(scribanModel));
 
+            // One fail at a time, so that what each one shows stays together. Fails inside the fail hole don't come here, so it can't wait for itself
+            await failHoleTurn.WaitAsync(cancellationToken);
+            try
+            {
+                logSequence.StartFailHole(sequenceItemAbstract);
+                await RunFailHoleAsync(scribanModel, cancellationToken);
+            }
+            finally
+            {
+                failHoleTurn.Release();
+            }
+        }
+
+        private async Task RunFailHoleAsync(IDictionary<string, object> scribanModel, CancellationToken cancellationToken)
+        {
             if (!(Script?.fail_hole?.is_silent_on_stderr ?? false))
                 outputter.ErrorLine(Scriban.ScribanUtil.ScribanParse(Script?.fail_hole?.stderr_template ?? $"{new SequenceScript.FailHole().stderr_template}", scribanModel));
 

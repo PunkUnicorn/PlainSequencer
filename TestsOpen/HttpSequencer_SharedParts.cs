@@ -10,8 +10,10 @@ using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using TestsShared;
@@ -164,13 +166,22 @@ sequence:
             }
         }
 
-        private static ISequenceItemAction MakeStep(string name)
+        private static ISequenceItemAction MakeStep(string name, ISequenceItemAction parent = null, int peerIndex = 0)
         {
             var step = new Mock<ISequenceItemAction>();
-            step.Setup(s => s.SequenceItem).Returns(new SequenceItem { name = name, check = new Check() });
+            var item = new SequenceItem { name = name, check = new Check() };
+            step.Setup(s => s.SequenceItem).Returns(item);
             var place = step.As<ISequenceItemActionHierarchy>();
+            place.Setup(s => s.SequenceItem).Returns(item);
             place.Setup(s => s.Name).Returns(name);
-            place.Setup(s => s.GetParents()).Returns(Array.Empty<ISequenceItemActionHierarchy>());
+            place.Setup(s => s.PeerIndex).Returns(peerIndex);
+            place.Setup(s => s.PeerCount).Returns(peerIndex > 0 ? 2 : 0);
+
+            var parentPlace = (ISequenceItemActionHierarchy)parent;
+            place.Setup(s => s.Parent).Returns(parentPlace);
+            place.Setup(s => s.GetParents()).Returns(parent is null
+                ? Array.Empty<ISequenceItemActionHierarchy>()
+                : new[] { parentPlace }.Concat(parentPlace.GetParents()).ToArray());
             return step.Object;
         }
 
@@ -196,6 +207,124 @@ sequence:
             log.Record.Steps[0].Notes.Should().HaveCount(Many);
             log.Record.Steps.Skip(1).Should().OnlyContain(step => step.Notes.Count == 1 && step.Attempts.Count == 1 && step.Finished != null
                 && step.FailMessage == step.Name.Replace("step", "fail"));
+        }
+
+        /// <summary>Two items that both fail, run the fail hole, then carry on. Each is in the same order as in a real run, but they can be mixed together</summary>
+        private static RunRecord RecordTwoItems(bool isAtOnce)
+        {
+            var log = new LogSequence();
+            log.Record.Name = "two items";
+            log.Record.RunId = "r1";
+            log.Record.Started = log.Record.Finished = new DateTime(2027, 1, 1);
+
+            void Do(ISequenceItemAction step, string fail = null)
+            {
+                log.StartItem(step);
+                log.Progress(step, $"did {((ISequenceItemActionHierarchy)step).Name}", SequenceProgressLogLevel.Brief);
+                if (fail is not null)
+                    log.Fail(step, fail);
+                log.FinishedItem(step);
+            }
+
+            var list = MakeStep("list");
+            var items = new[] { MakeStep("first", list, 1), MakeStep("second", list, 2) };
+            Do(list);
+
+            var parts = new Action<int>[]
+            {
+                i => Do(items[i], $"fail {i + 1}"),
+                i =>
+                {
+                    log.StartFailHole(items[i]);
+                    Do(MakeStep($"save fail {i + 1}"));
+                },
+                i => Do(MakeStep($"after {i + 1}", items[i]))
+            };
+
+            if (isAtOnce)
+            {
+                foreach (var part in parts)
+                foreach (var i in new[] { 1, 0 })
+                    part(i);
+            }
+            else
+            {
+                foreach (var i in new[] { 0, 1 })
+                foreach (var part in parts)
+                    part(i);
+            }
+
+            log.SequenceComplete(false, "the result");
+            return log.Record;
+        }
+
+        [Fact]
+        public void StepsAtOnce_AreDrawnTheSameAsOneAtATime()
+        {
+            var atOnce = RecordTwoItems(isAtOnce: true);
+            atOnce.Steps.Select(step => step.Name).Should().Equal("list", "first", "save fail 1", "after 1", "second", "save fail 2", "after 2");
+            atOnce.Steps.Where(step => step.IsInFailHole).Select(step => step.CausedBy.Name).Should().Equal("first", "second");
+            atOnce.Result.From.Name.Should().Be("after 1");
+
+            var oneAtATime = RecordTwoItems(isAtOnce: false);
+            var secrets = new SecretHider(new CommandLineOptions());
+
+            // Apart from when each step ran, and how long it took
+            static string WithoutTimes(string drawing) => Regex.Replace(drawing, @"\d+(\.\d+)?( ms\b| s\b|%)", "TIME");
+            foreach (var draw in new Func<RunRecord, string>[]
+            {
+                run => DotWriter.Write(run, secrets),
+                run => HtmlWriter.Write(run, secrets),
+                run => GraphPageWriter.Write(run, secrets, ""),
+                run => SequenceDiagramWriter.Write(run, "test", SequenceProgressLogLevel.Diagnostic, isExpandable: true)
+            })
+                WithoutTimes(draw(atOnce)).Should().Be(WithoutTimes(draw(oneAtATime)));
+        }
+
+        /// <summary>Each run of the fail hole waits to retry, so they would overlap if they could</summary>
+        [Fact]
+        public async Task FailHole_RunsForOneFailAtATime()
+        {
+            using var container = AutofacTestSession.ConfigureTestSession(new CommandLineOptions());
+            var app = (Application)container.Resolve<IApplication>();
+            app.Script = new SequenceScript
+            {
+                fail_hole = new SequenceScript.FailHole
+                {
+                    is_fail_to_sequence = true,
+                    is_silent_on_stderr = true,
+                    sequence = new()
+                    {
+                        new SequenceItem
+                        {
+                            name = "tidy up",
+                            max_retries = 1,
+                            retry_type = "fast-backoff",
+                            start_breadcrumb = "start {{model.fail}}",
+                            success_breadcrumb = "end {{model.fail}}",
+                            check = new Check { pass_template = "{{sequence_item_run.ActionExecuteCount == 2}}" }
+                        }
+                    }
+                }
+            };
+
+            var log = container.Resolve<ILogSequence>();
+            var factory = container.Resolve<ISequenceItemActionBuilderFactory>();
+            var fails = Enumerable.Range(1, 4)
+                .Select(i => (SequenceItemAbstract)factory.Fetch(null, null, new SequenceItem { name = $"fail {i}", check = new Check() }, Array.Empty<SequenceItem>()))
+                .ToArray();
+            foreach (var fail in fails)
+                log.StartItem(fail);
+
+            await Task.WhenAll(fails.Select(fail => Task.Run(() =>
+                app.AddToFailHoleAsync(fail, new Dictionary<string, object> { ["fail"] = fail.Name }, CancellationToken.None))));
+
+            var lines = container.Resolve<ConsoleOutputterTest>().Progress.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            lines.Should().HaveCount(8);
+            for (var i = 0; i < lines.Length; i += 2)
+                lines[i + 1].Should().Be(lines[i].Replace("start", "end"));
+
+            log.Record.Steps.Where(step => step.Name == "tidy up").Select(step => step.CausedBy?.Name).Should().BeEquivalentTo(fails.Select(fail => fail.Name));
         }
 
         [Fact]

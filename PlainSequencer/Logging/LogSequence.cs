@@ -17,6 +17,7 @@ namespace PlainSequencer.Logging
         private readonly bool isPictureKept;
         private readonly object recordLock = new object();
         private readonly Dictionary<ISequenceItemAction, StepRecord> steps = new Dictionary<ISequenceItemAction, StepRecord>();
+        private StepRecord failHoleCause;
 
         /// <param name="outputter">Where to show progress as it happens, or null to only record it</param>
         public LogSequence(IConsoleOutputter outputter = null, ICommandLineOptions options = null)
@@ -39,21 +40,30 @@ namespace PlainSequencer.Logging
 
             lock (recordLock)
             {
+                var parent = place.Parent is ISequenceItemAction parentItem ? steps.GetValueOrDefault(parentItem) : null;
+                var isInFailHole = steps.Any() && !IsSameStart(place, (ISequenceItemActionHierarchy)steps.Keys.First());
                 var step = new StepRecord
                 {
                     Name = place.Name,
                     Kind = StepType.Of(item.SequenceItem).Name,
-                    Parent = place.Parent is ISequenceItemAction parent ? steps.GetValueOrDefault(parent) : null,
+                    Parent = parent,
+                    CausedBy = isInFailHole && parent is null ? failHoleCause : null,
                     PeerIndex = place.PeerIndex,
                     PeerCount = place.PeerCount,
-                    IsInFailHole = steps.Any() && !IsSameStart(place, (ISequenceItemActionHierarchy)steps.Keys.First()),
+                    IsInFailHole = isInFailHole,
                     Started = DateTime.Now,
                     Model = model
                 };
 
                 steps.Add(item, step);
-                Record.Steps.Add(step);
+                Record.AddStep(step);
             }
+        }
+
+        public void StartFailHole(ISequenceItemAction failedStep)
+        {
+            lock (recordLock)
+                failHoleCause = steps.GetValueOrDefault(failedStep);
         }
 
         /// <summary>The fail hole has its own first step. Every item of a fan out shares theirs</summary>
@@ -123,15 +133,22 @@ namespace PlainSequencer.Logging
             lock (recordLock)
             {
                 // The result comes from the furthest step reached, which isn't in the fail hole
-                var furthest = steps
-                    .Where(step => !step.Value.IsInFailHole)
-                    .OrderByDescending(step => ((ISequenceItemActionHierarchy)step.Key).GetParents().Length)
-                    .Select(step => step.Value)
+                var furthest = Record.Steps
+                    .Where(step => !step.IsInFailHole)
+                    .OrderByDescending(CountParents)
                     .FirstOrDefault();
 
                 if (furthest is not null)
                     Record.Result = new ResultRecord { Data = data, From = furthest, IsSuccess = isSuccess };
             }
+        }
+
+        private static int CountParents(StepRecord step)
+        {
+            var count = 0;
+            for (var parent = step.Parent; parent is not null; parent = parent.Parent)
+                count++;
+            return count;
         }
 
         public string GetSequenceDiagramNotation(string title, SequenceProgressLogLevel level = SequenceProgressLogLevel.Diagnostic, bool isExpandable = false)

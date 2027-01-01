@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace PlainSequencer.Logging
 {
@@ -8,6 +9,9 @@ namespace PlainSequencer.Logging
     /// </summary>
     public class RunRecord
     {
+        private readonly List<StepRecord> started = new List<StepRecord>();
+        private IReadOnlyList<StepRecord> steps;
+
         public string Name { get; set; }
         public string RunId { get; set; }
         public DateTime Started { get; set; }
@@ -17,8 +21,35 @@ namespace PlainSequencer.Logging
         /// <summary>What stopped the whole run, rather than failing a step, or null</summary>
         public string Error { get; set; }
 
-        /// <summary>In the order they started. Those in the fail hole are here too</summary>
-        public List<StepRecord> Steps { get; } = new List<StepRecord>();
+        /// <summary>
+        /// As if they ran one at a time, whatever order they started in. So each step is followed by the fail hole's steps if it failed, then all that it led to,
+        /// and the items of a fan out are in the list's order
+        /// </summary>
+        public IReadOnlyList<StepRecord> Steps => steps ??= PutInOrder();
+
+        public void AddStep(StepRecord step)
+        {
+            started.Add(step);
+            steps = null;
+        }
+
+        private IReadOnlyList<StepRecord> PutInOrder()
+        {
+            var stepsAfter = started.ToLookup(step => step.Parent ?? step.CausedBy);
+            var retval = new List<StepRecord>();
+
+            void Add(IEnumerable<StepRecord> steps)
+            {
+                foreach (var step in steps)
+                {
+                    retval.Add(step);
+                    Add(stepsAfter[step].OrderBy(next => next.Parent is not null).ThenBy(next => next.PeerIndex));
+                }
+            }
+
+            Add(stepsAfter[null].OrderBy(first => first.IsInFailHole).ThenBy(first => first.PeerIndex));
+            return retval;
+        }
 
         /// <summary>Null if there wasn't one, which includes a fail without is_output_after_failure</summary>
         public ResultRecord Result { get; set; }
@@ -40,6 +71,9 @@ namespace PlainSequencer.Logging
 
         /// <summary>The step before it, or null</summary>
         public StepRecord Parent { get; init; }
+
+        /// <summary>The failed step that the fail hole ran for, or null. Only the fail hole's first step has it, as the rest have a parent</summary>
+        public StepRecord CausedBy { get; init; }
 
         /// <summary>Which item of a fan out it is, starting at 1, or 0 if it isn't in one</summary>
         public int PeerIndex { get; init; }

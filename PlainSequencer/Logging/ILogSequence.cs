@@ -9,6 +9,8 @@ namespace PlainSequencer.Logging
         RunRecord Record { get; }
 
         void StartItem(ISequenceItemAction item);
+        /// <summary>The fail hole is about to run for this step. It only runs for one at a time, so its steps are for this one until the next call</summary>
+        void StartFailHole(ISequenceItemAction failedStep);
         /// <summary>Shows where the run has got to in the progress output. It isn't part of the diagram</summary>
         void Breadcrumb(string breadcrumb);
         void Progress(ISequenceItemAction sequenceItemCheck, string v, SequenceProgressLogLevel level);
