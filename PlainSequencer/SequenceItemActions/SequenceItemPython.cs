@@ -43,7 +43,7 @@ namespace PlainSequencer.SequenceItemActions
 
             scribanModel = MakeScribanModel();
 
-            exec = new[] { python.exec, session.Script?.python_exec }
+            exec = new[] { python.exec, session.Recipe?.python_exec }
                 .Select(template => ScribanUtil.ScribanParse(template ?? "", scribanModel).Trim())
                 .Append(OperatingSystem.IsWindows() ? "python" : "python3")
                 .First(name => name.Length > 0);
@@ -89,7 +89,7 @@ namespace PlainSequencer.SequenceItemActions
             }
             catch (Win32Exception e)
             {
-                throw new InvalidOperationException($"Couldn't start python as '{exec}'. If it is somewhere else, set the step's exec or the script's python_exec\n{e.Message}", e);
+                throw new InvalidOperationException($"Couldn't start python as '{exec}'. If it is somewhere else, set the step's exec or the recipe's python_exec\n{e.Message}", e);
             }
 
             if (process.Error.Length > 0)

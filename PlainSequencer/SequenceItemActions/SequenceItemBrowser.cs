@@ -4,7 +4,7 @@ using PlainSequencer.Browser;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Scriban;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff;
 using System;
@@ -52,8 +52,8 @@ namespace PlainSequencer.SequenceItemActions
             if (url.Length == 0)
                 throw new InvalidOperationException("The browser has no url to go to");
 
-            var executablePath = Fill(session.Script?.browser_executable_path);
-            var channel = Fill(session.Script?.browser_channel);
+            var executablePath = Fill(session.Recipe?.browser_executable_path);
+            var channel = Fill(session.Recipe?.browser_channel);
             if (channel.Length == 0)
                 channel = OperatingSystem.IsWindows() ? "msedge" : "chrome";
 

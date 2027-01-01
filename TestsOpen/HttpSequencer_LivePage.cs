@@ -19,7 +19,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// --live and --live-no-open. These run whole scripts, with a viewer that only reads the updates. HttpSequencer_BrowserLivePage.cs has the ones with a real browser
+    /// --live and --live-no-open. These run whole recipes, with a viewer that only reads the updates. HttpSequencer_BrowserLivePage.cs has the ones with a real browser
     /// </summary>
     public class HttpSequencer_LivePage : LivePageTest
     {
@@ -157,10 +157,10 @@ namespace TestsOpen
         public async Task EndOfTheRun_IsSent_WithoutWaitingForTheGapAfterAnUpdate()
         {
             Task<List<JObject>> watching = null;
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, Many(2));
 
-            ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Live = address },
+            RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Live = address },
                 livePage: new LivePage(url => watching = Task.Run(() => WatchAsync(url)), TimeSpan.FromMinutes(1), updateGap: TimeSpan.FromMinutes(10))).IsSuccess.Should().BeTrue();
 
             ((string)(await watching).Last()["Heading"]).Should().Contain("Succeeded in");
@@ -222,11 +222,11 @@ namespace TestsOpen
         public async Task OtherPages_CanBeWrittenInTheSameRun()
         {
             var (html, graph) = (Path.Combine(folder, "run.html"), Path.Combine(folder, "graph.html"));
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, Many(2));
             Task<List<JObject>> watching = null;
 
-            ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Live = address, HtmlFile = html, GraphFiles = new[] { graph } },
+            RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Live = address, HtmlFile = html, GraphFiles = new[] { graph } },
                 livePage: new LivePage(url => watching = Task.Run(() => WatchAsync(url)), TimeSpan.FromMinutes(1))).IsSuccess.Should().BeTrue();
 
             ((string)(await watching).Last()["Heading"]).Should().Contain("Succeeded in");
@@ -242,9 +242,9 @@ namespace TestsOpen
             api.Prefixes.Add(apiUrl);
             api.Start();
 
-            var script = Path.Combine(folder, "real.yaml");
-            File.WriteAllText(script, $"sequence:\n  - name: waits\n    http: {{ method: get, url: '{apiUrl}' }}\n{lastStep}");
-            var start = new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{script}\" {options}")
+            var recipe = Path.Combine(folder, "real.yaml");
+            File.WriteAllText(recipe, $"sequence:\n  - name: waits\n    http: {{ method: get, url: '{apiUrl}' }}\n{lastStep}");
+            var start = new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{recipe}\" {options}")
             {
                 RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             };

@@ -21,21 +21,21 @@ namespace TestsOpen
 
         public void Dispose() => Directory.Delete(folder, true);
 
-        private ScriptRunner.Result Run(string exec, string args, string firstStep = "")
+        private RecipeRunner.Result Run(string exec, string args, string firstStep = "")
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, $"command_directory: '{folder}'\nsequence:\n{firstStep}  - name: run\n    run:\n      exec: {exec}\n      args: |-\n        {args}\n");
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename });
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename });
         }
 
-        private static ScriptRunner.Result Passed(ScriptRunner.Result result)
+        private static RecipeRunner.Result Passed(RecipeRunner.Result result)
         {
             result.Error.Should().BeEmpty();
             result.IsSuccess.Should().BeTrue();
             return result;
         }
 
-        private static string Text(ScriptRunner.Result result) => JsonConvert.DeserializeObject<string>(Passed(result).Output);
+        private static string Text(RecipeRunner.Result result) => JsonConvert.DeserializeObject<string>(Passed(result).Output);
 
         [Fact]
         public void Filenames_KeepEveryAlphabet()

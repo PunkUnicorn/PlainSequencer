@@ -42,10 +42,10 @@ namespace TestsOpen
             }
         }
 
-        private ScriptRunner.Result Run(string script, IHttpClientProvider httpClientProvider = null)
-            => ScriptRunner.Run(new CommandLineOptions
+        private RecipeRunner.Result Run(string recipe, IHttpClientProvider httpClientProvider = null)
+            => RecipeRunner.Run(new CommandLineOptions
             {
-                YamlFile = Path.Combine(AppContext.BaseDirectory, script),
+                YamlFile = Path.Combine(AppContext.BaseDirectory, recipe),
                 Args = new[] { $"output={folder}" }
             }, httpClientProvider);
 
@@ -55,7 +55,7 @@ namespace TestsOpen
         private static string Dog(string picture) => $@"{{""message"":""https://images.dog.ceo/breeds/{picture}"",""status"":""success""}}";
         private static string TalkingCat(string says) => $@"{{""id"":""abc"",""tags"":[""cute""],""url"":""https://cataas.com/cat/abc/says/{says}"",""mimetype"":""image/jpeg""}}";
 
-        /// <summary>Four cats, of which the script should only take three, that all lead to different places</summary>
+        /// <summary>Four cats, of which the recipe should only take three, that all lead to different places</summary>
         private static CannedApis FreeApis() => new CannedApis()
             .Reply("https://api.thecatapi.com/v1/images/search?limit=10", $"[{Cat("one")},{Cat("two")},{Cat("three")},{Cat("four")}]")
             .Reply("https://catfact.ninja/fact",
@@ -146,7 +146,7 @@ namespace TestsOpen
             result.Notation.Should().NotContain("meet the", "those steps have is_display_off");
         }
 
-        private static string[] Posts(ScriptRunner.Result result) => JsonConvert.DeserializeObject<string[]>(result.Output);
+        private static string[] Posts(RecipeRunner.Result result) => JsonConvert.DeserializeObject<string[]>(result.Output);
 
         private static string Post(string fact, string cat, string pokemon, string breed, string dog, string otherDog) => string.Join("\n",
             fact,
@@ -166,7 +166,7 @@ namespace TestsOpen
 
         private static readonly string[] Test2Icons = { "📜", "📍", "🌍", "📖", "📖", "🔍", "✅", "🏺", "💌" };
 
-        /// <summary>Both scripts fan out by three after the first step</summary>
+        /// <summary>Both recipes fan out by three after the first step</summary>
         private static void ShouldDrawEveryStep(string notation, string[] steps, string[] icons = null)
         {
             if (icons is null)

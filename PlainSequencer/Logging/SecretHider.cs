@@ -9,7 +9,7 @@ using System.Text.Encodings.Web;
 namespace PlainSequencer.Logging
 {
     /// <summary>
-    /// Replaces the values of secret --args wherever they are in some text. It can't know about a secret that is written in the script, or comes from a reply
+    /// Replaces the values of secret --args wherever they are in some text. It can't know about a secret that is written in the recipe, or comes from a reply
     /// </summary>
     public class SecretHider
     {

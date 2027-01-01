@@ -42,17 +42,17 @@ The program is then in `PlainSequencer/bin/Debug/net10.0`. Building the solution
 
 Some kinds of step need something else installed: `python` steps need [Python](#python), and `browser` steps need [Edge or Chrome](#web-browser), or [another browser based on Chromium](#using-another-browser).
 
-## Running a script
+## Running a recipe
 
-Give it a YAML or JSON file, or use `--stdin` to read the script itself from stdin, in either format:
+A recipe is a YAML or JSON file of steps to run, which other tools might call a script. Give PlainSequencer the file, or use `--stdin` to read the recipe itself from stdin, in either format:
 
 ```
-PlainSequencer --yaml script.yml
-PlainSequencer --json script.json
-make-a-script | PlainSequencer --stdin
+PlainSequencer --yaml recipe.yml
+PlainSequencer --json recipe.json
+make-a-recipe | PlainSequencer --stdin
 ```
 
-A script is a list of steps, where each gets the last one's result as its `{{model}}`:
+Each step gets the last one's result as its `{{model}}`:
 
 ```yaml
 name: hello
@@ -67,19 +67,19 @@ sequence:
       new_model_template: 'Hello {{model}}'
 ```
 
-Give a script values with `--args`, and use them as `{{args.name}}`. This is the way to pass passwords and keys too, rather than writing them in the script:
+Give a recipe values with `--args`, and use them as `{{args.name}}`. This is the way to pass passwords and keys too, rather than writing them in the recipe:
 
 ```
-PlainSequencer --yaml script.yml --args city=Rome api_key=abc123
+PlainSequencer --yaml recipe.yml --args city=Rome api_key=abc123
 ```
 
 Use `--stdin-model` to give the first step its `{{model}}` from another program instead. JSON is loaded as data, and anything else is text:
 
 ```
-get-customers | PlainSequencer --yaml script.yml --stdin-model
+get-customers | PlainSequencer --yaml recipe.yml --stdin-model
 ```
 
-If that's a list, the first step can use `is_fan_out: true` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the script.
+If that's a list, the first step can use `is_fan_out: true` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the recipe.
 
 For example, if `people.json` has `[ { "name": "Ann" }, { "name": "Bob" } ]`, this greets both of them:
 
@@ -103,8 +103,8 @@ If the list is inside something else, such as `{ "people": [...] }`, add `fan_ou
 | Code | Means |
 |---|---|
 | 0 | Every step succeeded |
-| 1 | A step failed, or the script couldn't be loaded or has a [mistake](#mistakes-in-scripts), so none of it ran |
-| 2 | An option is wrong, or something went wrong outside of the steps, such as in the script's own `stderr_template` |
+| 1 | A step failed, or the recipe couldn't be loaded or has a [mistake](#mistakes-in-recipes), so none of it ran |
+| 2 | An option is wrong, or something went wrong outside of the steps, such as in the recipe's own `stderr_template` |
 
 ## Kinds of step
 
@@ -137,7 +137,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | Any variable | From the `new_variables` and loads of earlier steps, such as `{{csv}}` or `{{place.latitude}}` |
 | `read` | What earlier actions in the same `browser` step read. Only in its actions and saves |
 | `response` | The http response, such as `{{response.StatusCode}}`. Only in the saves of an `http` step |
-| `run_id` | The script's `run_id`, or 8 random letters and numbers |
+| `run_id` | The recipe's `run_id`, or 8 random letters and numbers |
 | `fan_out_no` | Which item this is, in the step that fans out and every step after it, such as `3`, or `2-1` for the first item inside the second. It's blank without a fan out. See [Telling items apart](#telling-items-apart) |
 | `peer_index` | Which item this is as a number, starting at 1. Only in the step that fans out, and 0 in any other |
 | `unique_no` | This step's own number, which no other step in the run has. Each item of a fan out has its own, and retries keep the same one. The numbers can have gaps |
@@ -158,8 +158,8 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | A `breadcrumb` | The usual, with the step's own settings filled in |
 | `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb`, `display_title` and `display_model_title` | The same as a `breadcrumb`, and the `breadcrumb` itself |
 | `fan_out_model` | The usual, but from before the fan out, so `model` is the whole list |
-| `python_exec`, `browser_channel` and `browser_executable_path`, at the top of the script | The usual, from the step that uses them |
-| `working_directory` and `command_directory`, at the top of the script | Only a few things, as no step has started yet |
+| `python_exec`, `browser_channel` and `browser_executable_path`, at the top of the recipe | The usual, from the step that uses them |
+| `working_directory` and `command_directory`, at the top of the recipe | Only a few things, as no step has started yet |
 | `stderr_template`, in the `fail_hole` | The usual, from the step that failed |
 
 <details>
@@ -169,17 +169,17 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 |---|---|
 | `model` | What the step was given. In the first step of the `fail_hole`, it's all of this list, as the failed step had it |
 | `args` | The command line's `--args`, such as `{{args.city}}`. One that wasn't given is blank |
-| Any variable | From the `new_variables` and loads of earlier steps. It [can't have the same name](#mistakes-in-scripts) as anything else that templates have |
+| Any variable | From the `new_variables` and loads of earlier steps. It [can't have the same name](#mistakes-in-recipes) as anything else that templates have |
 | `now` | The date and time |
-| `run_id` | The script's `run_id`, or 8 random letters and numbers |
+| `run_id` | The recipe's `run_id`, or 8 random letters and numbers |
 | `is_windows` | Whether this computer runs Windows |
 | `start_directory` | The folder PlainSequencer was started in |
-| `working_directory` | The script's `working_directory` as a full path, or blank if it doesn't have one |
+| `working_directory` | The recipe's `working_directory` as a full path, or blank if it doesn't have one |
 | `command_directory` | The folder that commands run in, as a full path |
 | `fan_out_no` | Which item this is, in every step after a fan out too, such as `2-1`. Blank without a fan out |
 | `peer_index` | Which item this is as a number, only in the step that fans out. 0 in any other |
 | `unique_no` | This step's own number |
-| `settings` | This step's settings, as they are in the script, such as `{{settings.name}}` |
+| `settings` | This step's settings, as they are in the recipe, such as `{{settings.name}}` |
 | `step` | What happened in this step, such as `.Model`, `.Started`, `.FailMessage`, and `.ActionResult` once it has one. Also its place in the run, such as `.Name`, `.PeerIndex`, `.PeerCount` and `.Parent` |
 | `prev_settings`, `prev_step` | The same two for the step before |
 | `next_settings` | The settings of the steps after this one, as a list |
@@ -219,7 +219,7 @@ They have the usual, with these differences:
 </details>
 
 <details>
-<summary><b>Folders at the top of the script:</b> the few things they can use</summary>
+<summary><b>Folders at the top of the recipe:</b> the few things they can use</summary>
 
 `working_directory` and `command_directory` can use `args`, `command_args`, `run_id`, `start_directory`, `is_windows` and `now`. `command_directory` can use `working_directory` too.
 
@@ -231,7 +231,7 @@ They have the usual, with these differences:
 - Names: a step's `name`, a load's `variable_name`, and the names of `header`, `query` and `read` values.
 - `display_icon`, and an `http` step's `method` and `content_type`.
 - The `code` of a `python` step, and the contents of its `file`. They get their values [as data](#python) instead.
-- The script's own `name` and `run_id`.
+- The recipe's own `name` and `run_id`.
 - Numbers, true or false settings, and `retry_type`.
 
 </details>
@@ -243,7 +243,7 @@ By default, stdout has the progress, then the sequence diagram notation of a suc
 To pipe the result into another program, use `--quiet` to leave out the progress and diagram, or `--progress-file progress.txt` to put them in a file. Stdout then only has the result:
 
 ```
-PlainSequencer --yaml script.yml --quiet | jq .
+PlainSequencer --yaml recipe.yml --quiet | jq .
 ```
 
 The progress is a line when each step starts and finishes. Add `--verbose` to also see what each step does in between, such as the data it was given and what it made of it. These details go wherever the progress goes, so `--verbose --progress-file progress.txt` puts everything in the file, and `--quiet` hides them too. The diagram has them either way.
@@ -270,9 +270,9 @@ The progress has a line when each step starts, and another when it succeeds or f
       url: https://pokeapi.co/api/v2/pokemon-form/{{model.pokemon_id}}
 ```
 
-The run ID is the script's `run_id`. Without one, each run gets a new one of 8 random letters and numbers.
+The run ID is the recipe's `run_id`. Without one, each run gets a new one of 8 random letters and numbers.
 
-The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a group below, and each step's notes are in a group too. They all start collapsed, so click one to open it. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the script has its own `stderr_template`.
+The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a group below, and each step's notes are in a group too. They all start collapsed, so click one to open it. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the recipe has its own `stderr_template`.
 
 
 ## The run as a web page
@@ -280,7 +280,7 @@ The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a sho
 Use `--html-file` to also write the run as a web page, whether or not it succeeds:
 
 ```
-PlainSequencer --yaml script.yml --html-file run.html
+PlainSequencer --yaml recipe.yml --html-file run.html
 ```
 
 It draws the run as a railway line. Each step is a stop, which opens to show what it was given, what it did and its result. A fan out splits into a line for each item, and the result is at the end. It also has things that the diagram doesn't, such as how long each step took, and why each try failed before a retry. It's a single file that needs nothing else, and the other output stays the same.
@@ -288,10 +288,10 @@ It draws the run as a railway line. Each step is a stop, which opens to show wha
 **Check it before you share it.** The page has all of the run's data. It hides the values of any `--args` with names ending in `key`, `token`, `secret`, `password`, `pwd`, `auth` or `credentials`, and you can name others with `--hide`:
 
 ```
-PlainSequencer --yaml script.yml --args api_key=abc123 user=paul --html-file run.html --hide user
+PlainSequencer --yaml recipe.yml --args api_key=abc123 user=paul --html-file run.html --hide user
 ```
 
-It can't hide secrets that are written in the script itself, or that come from a reply, such as a token from logging in. Nor can it hide anything in a screenshot.
+It can't hide secrets that are written in the recipe itself, or that come from a reply, such as a token from logging in. Nor can it hide anything in a screenshot.
 
 Only the web pages and graphs hide secrets. The console output doesn't, including its progress, sequence diagram and errors, so check that before you share it too.
 
@@ -302,8 +302,8 @@ The page is most use when something fails, as you can open the step that failed 
 Use `--graph-file` to also write the run as a graph, whether or not it succeeds. The end of the filename is its format, and you can give several:
 
 ```
-PlainSequencer --yaml script.yml --graph-file run.html
-PlainSequencer --yaml script.yml --graph-file run.dot run.svg run.png
+PlainSequencer --yaml recipe.yml --graph-file run.html
+PlainSequencer --yaml recipe.yml --graph-file run.dot run.svg run.png
 ```
 
 | Ending | What it is | What it needs |
@@ -327,14 +327,14 @@ Images are drawn by [Graphviz](https://graphviz.org) if its `dot` program is in 
 sudo apt install graphviz
 ```
 
-If there is nothing to draw an image with, that's an error before the script runs. If the drawing itself goes wrong, the script has already run, so its result is still there, but the exit code is 1.
+If there is nothing to draw an image with, that's an error before the recipe runs. If the drawing itself goes wrong, the recipe has already run, so its result is still there, but the exit code is 1.
 
 ## Watching a run as it happens
 
-Use `--live` with a port to watch the graph grow while the script runs:
+Use `--live` with a port to watch the graph grow while the recipe runs:
 
 ```
-PlainSequencer --yaml script.yml --live 8080
+PlainSequencer --yaml recipe.yml --live 8080
 ```
 
 It opens a page in your browser, and the run starts once the page is ready, or after 10 seconds without it. Steps are amber while they're running, with a dashed border while they wait to retry. Click one to see what it has done so far. It's the same page as `--graph-file run.html`, so moving around works in the same way.
@@ -351,11 +351,11 @@ You can close the page at any time, and the run carries on. It only shows the ru
 
 The address is shown with the progress. `--quiet` hides that, so to use it with `--live-no-open`, give a whole address or a `--progress-file`.
 
-Only the computer that's running the script can see the page. To watch from another one, such as for a Raspberry Pi without a screen, forward the same port with `ssh`:
+Only the computer that's running the recipe can see the page. To watch from another one, such as for a Raspberry Pi without a screen, forward the same port with `ssh`:
 
 ```
 ssh -L 8080:localhost:8080 pi@raspberrypi
-PlainSequencer --yaml script.yml --live http://localhost:8080/my-run --live-no-open
+PlainSequencer --yaml recipe.yml --live http://localhost:8080/my-run --live-no-open
 ```
 
 Then open `http://localhost:8080/my-run` on your own computer while it runs.
@@ -364,7 +364,7 @@ Secrets are hidden in the same way as on the other pages, including any named wi
 
 A graph of more than 200 steps is redrawn without an animation. One with hundreds of items is very wide, so zoom in to read it.
 
-If the port is already in use, or the address isn't for `localhost`, that's an error before the script runs.
+If the port is already in use, or the address isn't for `localhost`, that's an error before the recipe runs.
 
 ## Choosing what the pictures show
 
@@ -402,23 +402,23 @@ Choose emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Ol
 
 `test2.yaml` uses the titles and icons, and `test1.yml` uses `is_display_off`.
 
-## Mistakes in scripts
+## Mistakes in recipes
 
-A setting that PlainSequencer doesn't know, such as a typo, stops the script before any of it runs. The error lists all of them, and where they are:
+A setting that PlainSequencer doesn't know, such as a typo, stops the recipe before any of it runs. The error lists all of them, and where they are:
 
 ```
-Unknown settings in the script:
+Unknown settings in the recipe:
   sequence[0].max_retrys (in step 'find the city')
 ```
 
 Names starting with an underscore, such as `_note`, are left alone, so you can use them for your own notes.
 
-A true or false setting with nothing after it, such as `is_continue_on_failure:`, also stops the script. Give it a value, or leave the line out for false.
+A true or false setting with nothing after it, such as `is_continue_on_failure:`, also stops the recipe. Give it a value, or leave the line out for false.
 
-A step can only be one kind, so one with both `http` and `load` stops the script too, before any of it runs. So does a step with nothing to do, or a `load` of more than one file:
+A step can only be one kind, so one with both `http` and `load` stops the recipe too, before any of it runs. So does a step with nothing to do, or a `load` of more than one file:
 
 ```
-Mistakes in the script:
+Mistakes in the recipe:
   'get people' has http and load. A step can only be one kind, so make each a step of its own
 ```
 
@@ -450,9 +450,9 @@ All the mistakes are listed at once, including those in the `fail_hole`. Things 
 
 ## What goes wrong quietly
 
-These don't give an error, so they're worth knowing about if a script does something odd:
+These don't give an error, so they're worth knowing about if a recipe does something odd:
 
-| What's in the script | What quietly happens |
+| What's in the recipe | What quietly happens |
 |---|---|
 | A name that doesn't exist, such as `{{modle}}` or `{{model.nmae}}` | It's blank. Something inside it, such as `{{modle.id}}`, fails the step |
 | An `--args` value that wasn't given, such as `{{args.city}}` | It's blank |
@@ -588,7 +588,7 @@ Some things to watch for:
 
 `fan_out_max_at_once` must be at least 1, which is one at a time. That's the limit, not the number of items: an empty list is fine, and skips the step and everything after it.
 
-Only `is_fan_out: true` makes a step fan out. Leaving it out beside `fan_out_model` or `fan_out_max_at_once` is a [mistake in the script](#mistakes-in-scripts), as it's easy to forget. To try a step without its fan out, set `is_fan_out: false`, and the other two are ignored.
+Only `is_fan_out: true` makes a step fan out. Leaving it out beside `fan_out_model` or `fan_out_max_at_once` is a [mistake in the recipe](#mistakes-in-recipes), as it's easy to forget. To try a step without its fan out, set `is_fan_out: false`, and the other two are ignored.
 
 ### What changes from run to run
 
@@ -724,7 +724,7 @@ Without a `content_template`, the whole result is saved. Templates that are used
 - `fast-backoff` starts at a tenth of a second, up to 2 seconds.
 - `auto`, or leaving it out, is slow for up to 5 retries and fast for more.
 
-`working_directory` at the top of a script is the folder that its saves and loads use, instead of the one you started PlainSequencer in. It's made if it doesn't exist. A save's own `working_directory` is relative to it. Use `{{run_id}}` for a new folder each run:
+`working_directory` at the top of a recipe is the folder that its saves and loads use, instead of the one you started PlainSequencer in. It's made if it doesn't exist. A save's own `working_directory` is relative to it. Use `{{run_id}}` for a new folder each run:
 
 ```yaml
 working_directory: 'runoutput/{{run_id}}'
@@ -749,7 +749,7 @@ A new folder starts empty, so to load a file from where you started PlainSequenc
 
 To run commands in the same folder as the saves, use `command_directory: '{{working_directory}}'`.
 
-Templates can use all three, and they are always full paths, except that `{{working_directory}}` is blank if the script doesn't have one.
+Templates can use all three, and they are always full paths, except that `{{working_directory}}` is blank if the recipe doesn't have one.
 
 | Setting | Used by | If left out |
 |---|---|---|
@@ -809,8 +809,8 @@ Python can also be in a `file`. With both, the file runs first, then the code, w
 
 If both set `result`, the code's is used. With `code` as well, an `if __name__ == "__main__":` block in the file doesn't run, as if the file was imported.
 
-- `file` is a template, and is relative to the script's `command_directory`. `code` isn't a template, because Python uses braces itself.
-- Python is started as `python` on Windows and `python3` elsewhere. To use another, such as one in a virtual environment, set `python_exec` at the top of the script, or `exec` in the step.
+- `file` is a template, and is relative to the recipe's `command_directory`. `code` isn't a template, because Python uses braces itself.
+- Python is started as `python` on Windows and `python3` elsewhere. To use another, such as one in a virtual environment, set `python_exec` at the top of the recipe, or `exec` in the step.
 - Every step starts Python again, for each item of a fan out. For a long list, it's much quicker to loop inside one step.
 - A `python` step can have a `save`, `new_variables`, `max_retries` and everything else that other steps can.
 
@@ -844,7 +844,7 @@ sequence:
 PlainSequencer --yaml tickets.yml --args adult_age=18
 ```
 
-A `python` step or a `run` step can both run Python. Use `python` for code that is part of the script, or functions in a file. Use `run` for a program that already reads stdin and writes stdout.
+A `python` step or a `run` step can both run Python. Use `python` for code that is part of the recipe, or functions in a file. Use `run` for a program that already reads stdin and writes stdout.
 
 ### Python in a `run` step
 
@@ -885,7 +885,7 @@ A `browser` step does things on a web page, in a browser that you already have. 
 dotnet build PlainSequencer.JitBrowserStep
 ```
 
-That puts it in a `jit_browser_step` folder next to PlainSequencer, where it's loaded just in time, when a script first needs it. Building the whole solution makes it too. To do without it, delete that folder. Everything but `browser` steps still works.
+That puts it in a `jit_browser_step` folder next to PlainSequencer, where it's loaded just in time, when a recipe first needs it. Building the whole solution makes it too. To do without it, delete that folder. Everything but `browser` steps still works.
 
 ```yaml
   - name: search the shop
@@ -1031,7 +1031,7 @@ Every step, retry and item of a fan out starts with a new page, which isn't sign
 
 Wait for something that is only there once signed in, as above, or the session could be saved too soon. Sessions are only kept in memory, until the end of the run.
 
-- If the step fails, how the page was is saved in the script's `working_directory`, such as `failed 1a2b3c4d search the shop.png`.
+- If the step fails, how the page was is saved in the recipe's `working_directory`, such as `failed 1a2b3c4d search the shop.png`.
 - A page with an http status code of 400 or more, such as not found, fails the step.
 - `is_visible: true` shows the browser while it works.
 - It uses Edge on Windows, and Chrome elsewhere. To change that, see [Using another browser](#using-another-browser).
@@ -1039,7 +1039,7 @@ Wait for something that is only there once signed in, as above, or the session c
 
 ### Using another browser
 
-These go at the top of the script, and work like Playwright's `channel` and `executablePath`. Use one or the other:
+These go at the top of the recipe, and work like Playwright's `channel` and `executablePath`. Use one or the other:
 
 | Setting | What it is |
 |---|---|
@@ -1048,7 +1048,7 @@ These go at the top of the script, and work like Playwright's `channel` and `exe
 
 Playwright only promises to work with the browsers it supports, so others might not do everything. Opera 142 passed the `browser` step's tests on Windows, where it's usually `C:\Users\<your name>\AppData\Local\Programs\Opera\opera.exe`.
 
-A browser can be somewhere different on each computer, so rather than writing the path in the script, you could give it with `--args`:
+A browser can be somewhere different on each computer, so rather than writing the path in the recipe, you could give it with `--args`:
 
 ```yaml
 browser_executable_path: '{{args.browser}}'
@@ -1162,7 +1162,7 @@ These settings go in the step's `run` section, and are both false if left out:
       is_fail_on_stderr: true
 ```
 
-To do something about any step that fails, give the script a `fail_hole` with steps of its own. In the first of them, `model` is everything that the failed step's templates could use:
+To do something about any step that fails, give the recipe a `fail_hole` with steps of its own. In the first of them, `model` is everything that the failed step's templates could use:
 
 ```yaml
 fail_hole:
@@ -1202,4 +1202,4 @@ These chain several free APIs that need no key.
 PlainSequencer --yaml test2.yaml
 ```
 
-The tests in `HttpSequencer_FreeApis.cs` run the same scripts against canned replies. To also run them against the real APIs, set the environment variable `PLAINSEQUENCER_LIVE_TESTS=1`. Those tests are skipped otherwise, because they fail whenever one of the APIs is down.
+The tests in `HttpSequencer_FreeApis.cs` run the same recipes against canned replies. To also run them against the real APIs, set the environment variable `PLAINSEQUENCER_LIVE_TESTS=1`. Those tests are skipped otherwise, because they fail whenever one of the APIs is down.

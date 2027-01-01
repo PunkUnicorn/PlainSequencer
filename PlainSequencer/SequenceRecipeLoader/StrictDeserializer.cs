@@ -5,9 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace PlainSequencer.SequenceScriptLoader
+namespace PlainSequencer.SequenceRecipeLoader
 {
-    /// <summary>The script has settings that don't exist, such as typos. The message lists all of them</summary>
+    /// <summary>The recipe has settings that don't exist, such as typos. The message lists all of them</summary>
     public class UnknownSettingsException : Exception
     {
         public UnknownSettingsException(string message) : base(message) { }
@@ -20,7 +20,7 @@ namespace PlainSequencer.SequenceScriptLoader
 
         /// <summary>
         /// Deserialises json, and throws an <see cref="UnknownSettingsException"/> if any of it doesn't belong to T.
-        /// Names starting with an underscore are left alone, so scripts can use them for notes
+        /// Names starting with an underscore are left alone, so recipes can use them for notes
         /// </summary>
         public static T Deserialize<T>(string json)
         {
@@ -30,7 +30,7 @@ namespace PlainSequencer.SequenceScriptLoader
 
             var unknown = FindUnknown(JToken.Parse(json), typeof(T)).Select(Describe).ToArray();
             if (unknown.Any())
-                throw new UnknownSettingsException($"Unknown settings in the script:\n{string.Join("\n", unknown)}");
+                throw new UnknownSettingsException($"Unknown settings in the recipe:\n{string.Join("\n", unknown)}");
 
             return result;
         }

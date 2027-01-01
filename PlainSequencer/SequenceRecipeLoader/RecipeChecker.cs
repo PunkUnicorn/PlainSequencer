@@ -1,33 +1,33 @@
 ﻿using PlainSequencer.Scriban;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemSupport;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace PlainSequencer.SequenceScriptLoader
+namespace PlainSequencer.SequenceRecipeLoader
 {
     /// <summary>
-    /// Finds settings that can't be used together, steps with nothing to do, and variables with a built-in name, before any of the script runs. Otherwise some of the script would be ignored
+    /// Finds settings that can't be used together, steps with nothing to do, and variables with a built-in name, before any of the recipe runs. Otherwise some of the recipe would be ignored
     /// </summary>
-    public static class ScriptChecker
+    public static class RecipeChecker
     {
         /// <returns>All of the mistakes, or null if there are none</returns>
-        public static string FindProblems(SequenceScript script)
+        public static string FindProblems(SequenceRecipe recipe)
         {
-            var problems = FindSettingProblems(script)
-                .Concat(FindProblems(script.sequence, ""))
-                .Concat(FindProblems(script.fail_hole?.sequence, " in the fail hole"))
+            var problems = FindSettingProblems(recipe)
+                .Concat(FindProblems(recipe.sequence, ""))
+                .Concat(FindProblems(recipe.fail_hole?.sequence, " in the fail hole"))
                 .ToArray();
 
             return problems.Any()
-                ? $"Mistakes in the script:\n{string.Join("\n", problems.Select(problem => $"  {problem}"))}"
+                ? $"Mistakes in the recipe:\n{string.Join("\n", problems.Select(problem => $"  {problem}"))}"
                 : null;
         }
 
-        private static IEnumerable<string> FindSettingProblems(SequenceScript script)
+        private static IEnumerable<string> FindSettingProblems(SequenceRecipe recipe)
         {
-            if (!string.IsNullOrWhiteSpace(script.browser_channel) && !string.IsNullOrWhiteSpace(script.browser_executable_path))
-                yield return "The script has browser_channel and browser_executable_path. They both choose the browser, so only use one";
+            if (!string.IsNullOrWhiteSpace(recipe.browser_channel) && !string.IsNullOrWhiteSpace(recipe.browser_executable_path))
+                yield return "The recipe has browser_channel and browser_executable_path. They both choose the browser, so only use one";
         }
 
         private static IEnumerable<string> FindProblems(List<SequenceItem> sequence, string place)

@@ -5,7 +5,7 @@ using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.Stuff;
 using System;
 using System.Collections.Generic;
@@ -86,7 +86,7 @@ sequence:
             /*
             * One sequence, the simplest GET with no params
             */
-            var testYamlSequence = new SequenceScript
+            var testYamlSequence = new SequenceRecipe
             {
                 sequence = new List<SequenceItem> {
                     new SequenceItem
@@ -133,7 +133,7 @@ sequence:
 
             api.ExpectGetJson("/second/00000001", new { detail = expectedMoreDetailString });
 
-            var testYamlSequence = new SequenceScript
+            var testYamlSequence = new SequenceRecipe
             {
                 sequence = new List<SequenceItem> {
                     /* First
@@ -207,7 +207,7 @@ sequence:
             local_MakeMockProviderFor("Item2", expectedMoreDetailForItem2);
             local_MakeMockProviderFor("Item3", expectedMoreDetailForItem3);
 
-            var testYamlSequence = new SequenceScript
+            var testYamlSequence = new SequenceRecipe
             {
                 sequence = new List<SequenceItem> {
                     /* First
@@ -285,7 +285,7 @@ sequence:
 
             api.ExpectGetJson("/second/00000001", new { detail = expectedMoreDetailString });
 
-            var testYamlSequence = new SequenceScript
+            var testYamlSequence = new SequenceRecipe
             {
                 sequence = new List<SequenceItem> {
                     /* First */
@@ -357,7 +357,7 @@ sequence:
 
             api.ExpectGetJson("/second/00000001", new { detail = expectedMoreDetailString });
 
-            var testYamlSequence = new SequenceScript
+            var testYamlSequence = new SequenceRecipe
             {
                 is_output_after_failure = outputDespiteErrors,
                 sequence = new List<SequenceItem> {
@@ -455,7 +455,7 @@ sequence:
 
             using var t = new TempFile();
             File.WriteAllText(t.Filename, "colA,colB,colC\nrow1a,row1b,row1c\nrow2a,row2b,row2c");
-            var testYamlSequence = new SequenceScript
+            var testYamlSequence = new SequenceRecipe
             {
                 sequence = new List<SequenceItem> {
                     /* First - http get */

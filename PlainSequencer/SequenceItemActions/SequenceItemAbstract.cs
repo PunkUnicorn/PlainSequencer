@@ -2,7 +2,7 @@
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Scriban;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff;
 using Polly;
@@ -102,7 +102,7 @@ namespace PlainSequencer.SequenceItemActions
         protected Dictionary<string, object> GetVariables()
         {
             // Furthest back first, so that newer variables replace older ones with the same name.
-            // Steps in the fail hole have different parents, but can still use the variables of the script's first step
+            // Steps in the fail hole have different parents, but can still use the variables of the recipe's first step
             var variableLayers = new List<ISequenceItemActionHierarchy> { this };
             variableLayers.AddRange(GetParents());
             if (session.Top is not null && session.Top != this)
@@ -166,7 +166,7 @@ namespace PlainSequencer.SequenceItemActions
                 if (name.Length == 0)
                     throw new InvalidOperationException("new_variables has an entry with a blank key");
 
-                // ScriptChecker finds the others before anything runs, but not a name that comes from a template
+                // RecipeChecker finds the others before anything runs, but not a name that comes from a template
                 if (BuiltInNames.FindProblem(name) is string problem)
                     throw new InvalidOperationException($"new_variables has {problem}");
 
@@ -227,7 +227,7 @@ namespace PlainSequencer.SequenceItemActions
                 Directory.CreateDirectory(folder);
         }
 
-        /// <summary>A filename relative to the script's working_directory, unless it is already a full path</summary>
+        /// <summary>A filename relative to the recipe's working_directory, unless it is already a full path</summary>
         protected string InWorkingDirectory(string filename) => Path.Combine(session.WorkingDirectory ?? "", filename);
 
         private AsyncRetryPolicy MakeRetryPolicy()

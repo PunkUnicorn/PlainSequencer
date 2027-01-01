@@ -7,7 +7,7 @@ using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
-using PlainSequencer.SequenceScriptLoader;
+using PlainSequencer.SequenceRecipeLoader;
 using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
@@ -115,7 +115,7 @@ namespace PlainSequencer
                     .As<IApplication>()
                     .SingleInstance();
 
-                builder.RegisterInstance(new LoadScript()).As<ILoadScript>()
+                builder.RegisterInstance(new LoadRecipe()).As<ILoadRecipe>()
                     .SingleInstance();
 
                 builder.RegisterType<AutofacSequenceItemActionFactory>().As<ISequenceItemActionFactory>()

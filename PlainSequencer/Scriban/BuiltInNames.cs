@@ -3,11 +3,11 @@ using System.Collections.Generic;
 namespace PlainSequencer.Scriban
 {
     /// <summary>
-    /// The names that templates always have a meaning for, which a script's variables can't use. Otherwise a variable would replace one in every later step
+    /// The names that templates always have a meaning for, which a recipe's variables can't use. Otherwise a variable would replace one in every later step
     /// </summary>
     public static class BuiltInNames
     {
-        /// <summary>A test checks that none are missing. What each one is, is explained in SequenceScript.cs</summary>
+        /// <summary>A test checks that none are missing. What each one is, is explained in SequenceRecipe.cs</summary>
         public static IReadOnlySet<string> All { get; } = new HashSet<string>
         {
             // Every step's templates have these, from MakeScribanModel in SequenceItemAbstract

@@ -3,7 +3,7 @@ using SharpYaml.Serialization;
 using System;
 using System.IO;
 
-namespace PlainSequencer.SequenceScriptLoader
+namespace PlainSequencer.SequenceRecipeLoader
 {
     public static class YamlLoad
 	{

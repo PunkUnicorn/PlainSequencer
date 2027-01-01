@@ -1,7 +1,7 @@
 ﻿using Newtonsoft.Json;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemSupport;
 using System;
 using System.Threading;

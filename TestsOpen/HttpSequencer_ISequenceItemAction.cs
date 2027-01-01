@@ -5,7 +5,7 @@ using Newtonsoft.Json;
 using TestsShared;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using System;

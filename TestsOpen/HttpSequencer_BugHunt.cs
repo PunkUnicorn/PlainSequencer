@@ -6,8 +6,8 @@ using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
-using PlainSequencer.SequenceScriptLoader;
+using PlainSequencer.Recipe;
+using PlainSequencer.SequenceRecipeLoader;
 using PlainSequencer.Stuff;
 using System;
 using System.Collections.Generic;
@@ -24,7 +24,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// One test per bug found in the bug hunt. These run whole scripts.
+    /// One test per bug found in the bug hunt. These run whole recipes.
     /// </summary>
     public class HttpSequencer_BugHunt : IDisposable
     {
@@ -45,7 +45,7 @@ namespace TestsOpen
             public object Model => JsonConvert.DeserializeObject(Output);
         }
 
-        private static RunResult RunScript(CommandLineOptions options)
+        private static RunResult RunRecipe(CommandLineOptions options)
         {
             using var container = AutofacTestSession.ConfigureTestSession(options);
             var app = container.Resolve<IApplication>();
@@ -62,8 +62,8 @@ namespace TestsOpen
             };
         }
 
-        private static RunResult RunScript(params SequenceItem[] items)
-            => RunScript(new CommandLineOptions { Direct = new SequenceScript { sequence = items.ToList() } });
+        private static RunResult RunRecipe(params SequenceItem[] items)
+            => RunRecipe(new CommandLineOptions { Direct = new SequenceRecipe { sequence = items.ToList() } });
 
         private static SequenceItem Transform(string name, string template, bool isText = false, bool isArray = false)
             => new SequenceItem { name = name, is_fan_out = isArray, transform = new Transform { new_model_template = template, is_new_model_plain_text = isText } };
@@ -152,7 +152,7 @@ namespace TestsOpen
         [Fact]
         public void Run_KeepsLineBreaksInOutput()
         {
-            var result = RunScript(new SequenceItem { name = "two-lines", run = Shell("echo one&echo two", "echo one; echo two") });
+            var result = RunRecipe(new SequenceItem { name = "two-lines", run = Shell("echo one&echo two", "echo one; echo two") });
 
             result.IsSuccess.Should().BeTrue();
             result.Model.ToString().Split('\n').Select(s => s.Trim()).Should().Equal("one", "two");
@@ -163,7 +163,7 @@ namespace TestsOpen
         {
             var bigFile = WriteFile("big.json", JsonConvert.SerializeObject(new { big = new string('x', 5_000_000) }));
 
-            var result = RunScript(
+            var result = RunRecipe(
                 new SequenceItem { name = "load", load = new Load { json = bigFile } },
                 Transform("big-model", "{{json.big}}", isText: true),
                 new SequenceItem { name = "ignores-stdin", run = Shell("echo done", "echo done") });
@@ -185,7 +185,7 @@ namespace TestsOpen
         {
             var bigFile = WriteFile("big.json", JsonConvert.SerializeObject(new { big = new string('x', 2_000_000) }));
 
-            var result = RunScript(
+            var result = RunRecipe(
                 new SequenceItem { name = "load", load = new Load { json = bigFile } },
                 Transform("big-text", template, isText: true));
 
@@ -202,7 +202,7 @@ namespace TestsOpen
         {
             var listFile = WriteFile("list.json", JsonConvert.SerializeObject(Enumerable.Range(1, 1500).Select(n => new { n })));
 
-            var result = RunScript(
+            var result = RunRecipe(
                 new SequenceItem { name = "load", load = new Load { json = listFile } },
                 Transform("long-list", template, isText: true));
 
@@ -217,7 +217,7 @@ namespace TestsOpen
             transform.new_variables = new NamedStringList { new KeyValuePair<string, string>("numbers", "{{json | array.map 'n'}}") };
             var listFile = WriteFile("list.json", JsonConvert.SerializeObject(Enumerable.Range(1, 1500).Select(n => new { n })));
 
-            var result = RunScript(
+            var result = RunRecipe(
                 new SequenceItem { name = "load", load = new Load { json = listFile } },
                 transform,
                 Transform("use-list", "{{numbers.size}} up to {{numbers[1499]}}", isText: true));
@@ -235,7 +235,7 @@ namespace TestsOpen
         {
             var csv = WriteFile("header-only.csv", "a,b\n");
 
-            var result = RunScript(
+            var result = RunRecipe(
                 new SequenceItem { name = "load", load = new Load { csv = csv } },
                 Transform("count", "{{csv.size}}", isText: true));
 
@@ -248,10 +248,10 @@ namespace TestsOpen
         {
             WriteFile("note-dev.txt", "hello");
 
-            var result = RunScript(new CommandLineOptions
+            var result = RunRecipe(new CommandLineOptions
             {
                 Args = new[] { "env=dev" },
-                Direct = new SequenceScript
+                Direct = new SequenceRecipe
                 {
                     sequence = new List<SequenceItem>
                     {
@@ -269,10 +269,10 @@ namespace TestsOpen
         {
             File.WriteAllBytes(Path.Combine(folder, "blob-dev.bin"), new byte[] { 0, 255, 7 });
 
-            var result = RunScript(new CommandLineOptions
+            var result = RunRecipe(new CommandLineOptions
             {
                 Args = new[] { "env=dev" },
-                Direct = new SequenceScript
+                Direct = new SequenceRecipe
                 {
                     sequence = new List<SequenceItem>
                     {
@@ -290,7 +290,7 @@ namespace TestsOpen
         {
             var json = WriteFile("a.json", "{\"id\":\"seven\"}");
 
-            var result = RunScript(
+            var result = RunRecipe(
                 new SequenceItem { name = "load", load = new Load { json = json, variable_name = "" } },
                 Transform("show", "{{json.id}}", isText: true));
 
@@ -316,7 +316,7 @@ namespace TestsOpen
         {
             using var server = new TinyServer(Reply(503, "busy"), Reply(200, "{\"id\":\"a\"}"));
 
-            var result = RunScript(Http(server.Url, "POST", retries: 1, with: h => { h.query = Pair("page", "1"); h.body = "hi"; }));
+            var result = RunRecipe(Http(server.Url, "POST", retries: 1, with: h => { h.query = Pair("page", "1"); h.body = "hi"; }));
 
             server.Requests.Select(s => $"{s.Method} {s.Url} {s.Body}").Should().Equal("POST /?page=1 hi", "POST /?page=1 hi");
             result.IsSuccess.Should().BeTrue();
@@ -328,7 +328,7 @@ namespace TestsOpen
         {
             using var server = new TinyServer(Reply(503, "busy"));
 
-            var result = RunScript(Http(server.Url, retries: 1));
+            var result = RunRecipe(Http(server.Url, retries: 1));
 
             server.Requests.Should().HaveCount(2);
             result.IsSuccess.Should().BeFalse();
@@ -342,7 +342,7 @@ namespace TestsOpen
             using (var server = new TinyServer(Reply(200, "")))
                 closedUrl = server.Url;
 
-            var result = RunScript(Http(closedUrl, retries: 1));
+            var result = RunRecipe(Http(closedUrl, retries: 1));
 
             result.IsSuccess.Should().BeFalse();
             result.Notation.Should().NotContain("same request message");
@@ -353,7 +353,7 @@ namespace TestsOpen
         {
             using var server = new TinyServer(Reply(200, "{}"));
 
-            var result = RunScript(Http(server.Url, "POST"));
+            var result = RunRecipe(Http(server.Url, "POST"));
 
             result.IsSuccess.Should().BeTrue();
             server.Requests.Should().ContainSingle(s => s.Method == "POST" && s.Body == "");
@@ -366,7 +366,7 @@ namespace TestsOpen
         {
             using var server = new TinyServer(Reply(200, "{}"));
 
-            RunScript(Http(server.Url, "POST", with: h => { h.content_type = contentType; h.header = Pair("Accept", "text/csv"); h.body = "{}"; }));
+            RunRecipe(Http(server.Url, "POST", with: h => { h.content_type = contentType; h.header = Pair("Accept", "text/csv"); h.body = "{}"; }));
 
             server.Requests.Single().ContentType.Should().Be("application/json; charset=utf-8");
             server.Requests.Single().Accept.Should().Be("text/csv");
@@ -377,7 +377,7 @@ namespace TestsOpen
         {
             using var server = new TinyServer(Reply(200, "{}"));
 
-            var result = RunScript(Http(server.Url, with: h => h.header = Pair("Accept", "text/html, application/json;q=0.9")));
+            var result = RunRecipe(Http(server.Url, with: h => h.header = Pair("Accept", "text/html, application/json;q=0.9")));
 
             result.IsSuccess.Should().BeTrue();
             server.Requests.Single().Accept.Replace(" ", "").Should().Be("text/html,application/json;q=0.9");
@@ -389,7 +389,7 @@ namespace TestsOpen
         {
             using var server = new TinyServer(true, Reply(200, "{\"id\":\"a\"}"));
 
-            RunScript(Http(server.Url)).Output.Should().Contain("\"id\": \"a\"");
+            RunRecipe(Http(server.Url)).Output.Should().Contain("\"id\": \"a\"");
         }
 
         #endregion
@@ -401,7 +401,7 @@ namespace TestsOpen
         {
             using var server = new TinyServer(Reply(200, "{\"id\":\"a\"}"));
 
-            var result = RunScript(Http(server.Url, with: h =>
+            var result = RunRecipe(Http(server.Url, with: h =>
             {
                 h.save = new Save { working_directory = Path.Combine(folder, "out"), filename = "{{response.StatusCode}}.json" };
                 h.saves = new List<Save> { new Save { filename = Path.Combine(folder, "id.txt"), content_template = "id is {{response.Content.id}}" } };
@@ -420,7 +420,7 @@ namespace TestsOpen
             var filename = Path.Combine(folder, "picture.bin");
             File.WriteAllBytes(filename, new byte[1000]); // longer than the new content
 
-            var result = RunScript(Http(server.Url, with: h => h.save = new Save { filename = filename, is_content_binary = true }));
+            var result = RunRecipe(Http(server.Url, with: h => h.save = new Save { filename = filename, is_content_binary = true }));
 
             result.IsSuccess.Should().BeTrue();
             File.ReadAllBytes(filename).Should().Equal(bytes);
@@ -433,7 +433,7 @@ namespace TestsOpen
             var step = Transform("make-text", "fresh", isText: true);
             step.transform.save = new Save { filename = filename };
 
-            RunScript(step).IsSuccess.Should().BeTrue();
+            RunRecipe(step).IsSuccess.Should().BeTrue();
 
             File.ReadAllText(filename).Should().Be("fresh");
         }
@@ -449,7 +449,7 @@ namespace TestsOpen
         public void FailedStep_WhoseSaveFailsToo_KeepsBothErrors(string step, string expected)
         {
             var htmlFile = Path.Combine(folder, "run.html");
-            var result = ScriptRunner.Run(new CommandLineOptions
+            var result = RecipeRunner.Run(new CommandLineOptions
             {
                 YamlFile = WriteFile("both.yaml", $@"
 working_directory: '{folder.Replace('\\', '/')}'
@@ -476,7 +476,7 @@ sequence:
         [Fact]
         public void Check_FailedCheckIsRetried()
         {
-            var result = RunScript(new SequenceItem
+            var result = RunRecipe(new SequenceItem
             {
                 name = "passes-second-time",
                 max_retries = 1,
@@ -492,7 +492,7 @@ sequence:
             var first = Transform("single", "{\"id\":\"a\"}");
             first.take_only_n = 5;
 
-            RunScript(first, Transform("show", "{{model.id}}", isText: true)).Model.Should().Be("a");
+            RunRecipe(first, Transform("show", "{{model.id}}", isText: true)).Model.Should().Be("a");
         }
 
         [Theory]
@@ -500,10 +500,10 @@ sequence:
         [InlineData("verbose", "got[{{args.verbose}}]", "got[]")]
         public void Args_UnusualValues(string arg, string template, string expected)
         {
-            var result = RunScript(new CommandLineOptions
+            var result = RunRecipe(new CommandLineOptions
             {
                 Args = new[] { arg },
-                Direct = new SequenceScript { sequence = new List<SequenceItem> { Transform("show", template, isText: true) } }
+                Direct = new SequenceRecipe { sequence = new List<SequenceItem> { Transform("show", template, isText: true) } }
             });
 
             result.Model.Should().Be(expected);
@@ -512,13 +512,13 @@ sequence:
         [Fact]
         public void StepWithoutAName_DoesntCrash()
         {
-            RunScript(Transform(null, "hi", isText: true)).Notation.Should().Contain("unnamed->Result:hi");
+            RunRecipe(Transform(null, "hi", isText: true)).Notation.Should().Contain("unnamed->Result:hi");
         }
 
         [Fact]
         public void SameNameTwice_StillDrawsTheResult()
         {
-            var result = RunScript(Transform("same", "one", isText: true), Transform("same", "two", isText: true));
+            var result = RunRecipe(Transform("same", "one", isText: true), Transform("same", "two", isText: true));
 
             result.Notation.Should().Contain("same->Result:two");
         }
@@ -527,9 +527,9 @@ sequence:
 
         #region fail hole
 
-        private static SequenceScript FailingFanOut(string list, params SequenceItem[] failSequence) => new SequenceScript
+        private static SequenceRecipe FailingFanOut(string list, params SequenceItem[] failSequence) => new SequenceRecipe
         {
-            fail_hole = new SequenceScript.FailHole { is_fail_to_sequence = true, stderr_template = "oops", sequence = failSequence.ToList() },
+            fail_hole = new SequenceRecipe.FailHole { is_fail_to_sequence = true, stderr_template = "oops", sequence = failSequence.ToList() },
             sequence = new List<SequenceItem>
             {
                 Transform("list", list),
@@ -542,7 +542,7 @@ sequence:
         [InlineData("[1,2]", 2)]
         public void FailHoleSequence_RunsForEachFail(string list, int expectedFails)
         {
-            var result = RunScript(new CommandLineOptions { Direct = FailingFanOut(list, Transform("report", "fail report", isText: true)) });
+            var result = RunRecipe(new CommandLineOptions { Direct = FailingFanOut(list, Transform("report", "fail report", isText: true)) });
 
             result.IsSuccess.Should().BeFalse();
             result.Error.Split('\n').Count(line => line.Trim() == "fail report").Should().Be(expectedFails);
@@ -551,10 +551,10 @@ sequence:
         [Fact]
         public void FailHoleSequence_DoesntDisturbTheResultArrow()
         {
-            var script = FailingFanOut("[1]", Transform("report", "fail report", isText: true));
-            script.is_output_after_failure = true;
+            var recipe = FailingFanOut("[1]", Transform("report", "fail report", isText: true));
+            recipe.is_output_after_failure = true;
 
-            RunScript(new CommandLineOptions { Direct = script }).Notation.Should().Contain("always fails-xResult:");
+            RunRecipe(new CommandLineOptions { Direct = recipe }).Notation.Should().Contain("always fails-xResult:");
         }
 
         [Fact]
@@ -562,7 +562,7 @@ sequence:
         {
             var json = WriteFile("a.json", "{\"id\":\"seven\"}");
 
-            var result = RunScript(new CommandLineOptions
+            var result = RunRecipe(new CommandLineOptions
             {
                 Direct = FailingFanOut("[1]",
                     new SequenceItem { name = "load", load = new Load { json = json } },
@@ -580,9 +580,9 @@ sequence:
         [InlineData("is_fail_to_sequence: false", true)]
         public void FailHole_IsSilentOnStdErr_MissingIsFalse(string setting, bool isErrorExpected)
         {
-            var script = LoadYaml($"fail_hole:\n  {setting}\nsequence:\n  - name: first\n    check:\n      pass_template: 'false'\n");
+            var recipe = LoadYaml($"fail_hole:\n  {setting}\nsequence:\n  - name: first\n    check:\n      pass_template: 'false'\n");
 
-            var result = RunScript(new CommandLineOptions { Direct = script });
+            var result = RunRecipe(new CommandLineOptions { Direct = recipe });
 
             result.IsSuccess.Should().BeFalse();
             (result.Error.Length > 0).Should().Be(isErrorExpected);
@@ -590,14 +590,14 @@ sequence:
 
         #region command line
 
-        private const string PassingScript = "name: my journey\nrun_id: my run\nsequence:\n  - name: first\n    transform:\n      new_model_template: one\n  - name: second\n    transform:\n      new_model_template: two\n";
-        private const string FailingScript = "sequence:\n  - name: first\n    check:\n      pass_template: 'false'\n";
-        private const string CrashingScript = "fail_hole:\n  stderr_template: '{{nope.nope}}'\n" + FailingScript;
+        private const string PassingRecipe = "name: my journey\nrun_id: my run\nsequence:\n  - name: first\n    transform:\n      new_model_template: one\n  - name: second\n    transform:\n      new_model_template: two\n";
+        private const string FailingRecipe = "sequence:\n  - name: first\n    check:\n      pass_template: 'false'\n";
+        private const string CrashingRecipe = "fail_hole:\n  stderr_template: '{{nope.nope}}'\n" + FailingRecipe;
 
         private (int ExitCode, string StdOut, string StdErr) RunProgram(string yaml, string options = "")
         {
-            var script = WriteFile("script.yml", yaml);
-            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{script}\" {options}")
+            var recipe = WriteFile("recipe.yml", yaml);
+            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{recipe}\" {options}")
             {
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
@@ -612,8 +612,8 @@ sequence:
         [Fact]
         public void CommandLine_StdInThatIsLeftOpen_DoesntHangWithoutTheStdInOption()
         {
-            var script = WriteFile("script.yml", PassingScript);
-            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{script}\" --quiet")
+            var recipe = WriteFile("recipe.yml", PassingRecipe);
+            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{recipe}\" --quiet")
             {
                 RedirectStandardInput = true, RedirectStandardOutput = true
             });
@@ -629,14 +629,14 @@ sequence:
         }
 
         [Fact]
-        public void CommandLine_StdInOption_ReadsTheScriptFromStdIn()
+        public void CommandLine_StdInOption_ReadsTheRecipeFromStdIn()
         {
             using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" --stdin --quiet")
             {
                 RedirectStandardInput = true, RedirectStandardOutput = true
             });
             var stdOut = process.StandardOutput.ReadToEndAsync();
-            process.StandardInput.Write(PassingScript);
+            process.StandardInput.Write(PassingRecipe);
             process.StandardInput.Close();
             process.WaitForExit();
 
@@ -651,7 +651,7 @@ sequence:
         public void Run_NonEnglishText_ReachesTheCommandAndComesBack()
         {
             // These copy stdin to stdout
-            var result = RunScript(
+            var result = RunRecipe(
                 Transform("make", $"{{ \"text\": \"{NonEnglish}\" }}"),
                 new SequenceItem { name = "copy", run = Shell("findstr /r .", "cat") });
 
@@ -694,10 +694,10 @@ sequence:
                 RedirectStandardInput = true, RedirectStandardOutput = true, StandardOutputEncoding = Encoding.UTF8
             });
             var stdOut = process.StandardOutput.ReadToEndAsync();
-            var script = Encoding.UTF8.GetBytes($"sequence:\n  - name: a\n    transform:\n      new_model_template: '{NonEnglish}'\n");
+            var recipe = Encoding.UTF8.GetBytes($"sequence:\n  - name: a\n    transform:\n      new_model_template: '{NonEnglish}'\n");
             if (isByteOrderMark)
                 process.StandardInput.BaseStream.Write(Encoding.UTF8.GetPreamble());
-            process.StandardInput.BaseStream.Write(script);
+            process.StandardInput.BaseStream.Write(recipe);
             process.StandardInput.Close();
             process.WaitForExit();
 
@@ -707,7 +707,7 @@ sequence:
         [Fact]
         public void CommandLine_Success_ShowsProgressThenDiagramThenResult()
         {
-            var (exitCode, stdOut, stdErr) = RunProgram(PassingScript);
+            var (exitCode, stdOut, stdErr) = RunProgram(PassingRecipe);
 
             exitCode.Should().Be(0);
             stdErr.Should().BeEmpty();
@@ -718,7 +718,7 @@ sequence:
         [Fact]
         public void CommandLine_Quiet_StdOutOnlyHasTheResult()
         {
-            var (exitCode, stdOut, stdErr) = RunProgram(PassingScript, "--quiet");
+            var (exitCode, stdOut, stdErr) = RunProgram(PassingRecipe, "--quiet");
 
             exitCode.Should().Be(0);
             stdErr.Should().BeEmpty();
@@ -730,7 +730,7 @@ sequence:
         {
             var progressFile = Path.Combine(folder, "progress.txt");
 
-            var (exitCode, stdOut, stdErr) = RunProgram(PassingScript, $"--progress-file \"{progressFile}\"");
+            var (exitCode, stdOut, stdErr) = RunProgram(PassingRecipe, $"--progress-file \"{progressFile}\"");
 
             exitCode.Should().Be(0);
             stdErr.Should().BeEmpty();
@@ -746,8 +746,8 @@ sequence:
         {
             var progressFile = Path.Combine(folder, "progress.txt");
 
-            var toStdOut = RunProgram(PassingScript, options).StdOut.Replace("\r", "");
-            var toFile = RunProgram(PassingScript, $"{options} --progress-file \"{progressFile}\"");
+            var toStdOut = RunProgram(PassingRecipe, options).StdOut.Replace("\r", "");
+            var toFile = RunProgram(PassingRecipe, $"{options} --progress-file \"{progressFile}\"");
 
             toFile.StdOut.Trim().Should().Be("\"two\"");
             foreach (var progress in new[] { toStdOut, File.ReadAllText(progressFile).Replace("\r", "") })
@@ -765,14 +765,14 @@ sequence:
 
         [Fact]
         public void CommandLine_QuietWinsOverVerbose()
-            => RunProgram(PassingScript, "--quiet --verbose").StdOut.Trim().Should().Be("\"two\"");
+            => RunProgram(PassingRecipe, "--quiet --verbose").StdOut.Trim().Should().Be("\"two\"");
 
         [Theory]
         [InlineData("", false)]
         [InlineData("--verbose", true)]
         public void CommandLine_AFail_AlwaysShowsItsBreadcrumb_AndItsMessageOnStdErr(string options, bool isDetailExpected)
         {
-            var (exitCode, stdOut, stdErr) = RunProgram(FailingScript, options);
+            var (exitCode, stdOut, stdErr) = RunProgram(FailingRecipe, options);
 
             exitCode.Should().Be(1);
             stdOut.Should().Contain(" - first - Failed");
@@ -781,8 +781,8 @@ sequence:
         }
 
         [Theory]
-        [InlineData(FailingScript, 1, "Failed check: 'first'")]
-        [InlineData(CrashingScript, 2, "nope.nope")]
+        [InlineData(FailingRecipe, 1, "Failed check: 'first'")]
+        [InlineData(CrashingRecipe, 2, "nope.nope")]
         public void CommandLine_Errors_GoToStdErr_OrToStdOutWhenAsked(string yaml, int expectedExitCode, string expectedError)
         {
             var byDefault = RunProgram(yaml, "--quiet");
@@ -798,9 +798,9 @@ sequence:
 
         #endregion
 
-        #region loading scripts
+        #region loading recipes
 
-        private SequenceScript LoadYaml(string yaml) => new LoadScript().LoadYamlFile(WriteFile("script.yml", yaml));
+        private SequenceRecipe LoadYaml(string yaml) => new LoadRecipe().LoadYamlFile(WriteFile("recipe.yml", yaml));
 
         [Theory]
         [InlineData("'00123'", "00123")]
@@ -814,41 +814,41 @@ sequence:
         [InlineData("12345678901", "12345678901")]
         public void Yaml_TextIsKeptAsWritten(string written, string expected)
         {
-            var script = LoadYaml($"sequence:\n  - name: a\n    http:\n      url: {written}\n");
+            var recipe = LoadYaml($"sequence:\n  - name: a\n    http:\n      url: {written}\n");
 
-            script.sequence.Single().http.url.Should().Be(expected);
+            recipe.sequence.Single().http.url.Should().Be(expected);
         }
 
         [Fact]
         public void Yaml_NumbersAndBooleansStillLoad()
         {
-            var script = LoadYaml("client_timeout_seconds: 5\nis_output_after_failure: true\nsequence:\n  - name: a\n    max_retries: 2\n    is_continue_on_failure: true\n");
+            var recipe = LoadYaml("client_timeout_seconds: 5\nis_output_after_failure: true\nsequence:\n  - name: a\n    max_retries: 2\n    is_continue_on_failure: true\n");
 
-            script.client_timeout_seconds.Should().Be(5);
-            script.is_output_after_failure.Should().BeTrue();
-            script.sequence.Single().max_retries.Should().Be(2);
-            script.sequence.Single().is_continue_on_failure.Should().BeTrue();
+            recipe.client_timeout_seconds.Should().Be(5);
+            recipe.is_output_after_failure.Should().BeTrue();
+            recipe.sequence.Single().max_retries.Should().Be(2);
+            recipe.sequence.Single().is_continue_on_failure.Should().BeTrue();
         }
 
         [Fact]
         public void Yaml_KeyStartingWithUnderscore_DoesntCrash()
         {
-            var script = LoadYaml("_comment: hello\nname: my script\n");
+            var recipe = LoadYaml("_comment: hello\nname: my recipe\n");
 
-            script.Should().NotBeNull();
-            script.name.Should().Be("my script");
+            recipe.Should().NotBeNull();
+            recipe.name.Should().Be("my recipe");
         }
 
         [Theory]
         [InlineData("sequence:\n  - name: a\n    transform:\n      new_model_template: '{\"id\":\"a\"}'\n")]
         [InlineData("{\"sequence\":[{\"name\":\"a\",\"transform\":{\"new_model_template\":\"{\\\"id\\\":\\\"a\\\"}\"}}]}")]
-        public void StdIn_ScriptIsRead_YamlOrJson(string contents)
+        public void StdIn_RecipeIsRead_YamlOrJson(string contents)
         {
             var original = Console.In;
             try
             {
                 Console.SetIn(new StringReader(contents));
-                RunScript(new CommandLineOptions { IsStdIn = true }).Output.Should().Contain("\"id\": \"a\"");
+                RunRecipe(new CommandLineOptions { IsStdIn = true }).Output.Should().Contain("\"id\": \"a\"");
             }
             finally { Console.SetIn(original); }
         }

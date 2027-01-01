@@ -15,7 +15,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// What a script can change in its sequence diagram, web page and graph: display_icon, display_title, display_model_title and is_display_off. These run whole scripts.
+    /// What a recipe can change in its sequence diagram, web page and graph: display_icon, display_title, display_model_title and is_display_off. These run whole recipes.
     /// They check the text that is written, and not how an emoji looks, as that differs between computers
     /// </summary>
     public class HttpSequencer_Pictures : IDisposable
@@ -32,14 +32,14 @@ namespace TestsOpen
             public string Dot;
             public string GraphPage;
             public string Railway;
-            /// <summary>With its groups, or what the script's fails wrote</summary>
+            /// <summary>With its groups, or what the recipe's fails wrote</summary>
             public string Diagram;
             public string Error;
         }
 
         private CommandLineOptions MakeOptions(string yaml)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, yaml);
             return new CommandLineOptions { YamlFile = filename };
         }
@@ -53,7 +53,7 @@ namespace TestsOpen
             options.IsNoExpandable = isNoExpandable;
             options.HtmlFile = InFolder("railway.html");
             options.GraphFiles = new[] { InFolder("run.dot"), InFolder("run.html") };
-            var result = ScriptRunner.Run(options);
+            var result = RecipeRunner.Run(options);
 
             var pictures = new Pictures
             {
@@ -311,7 +311,7 @@ sequence:
             update.Details["step2"].Should().Contain($"{Encode("🌍 weather in Rome")}</h2><p class=\"when\">get, http, running</p>");
         }
 
-        /// <summary>A script of steps that are each named after their result. Those with a dash after them aren't drawn</summary>
+        /// <summary>A recipe of steps that are each named after their result. Those with a dash after them aren't drawn</summary>
         private static string Steps(string names, string indent = "  ") => string.Concat(names.Split(' ').Select(name
             => $"{indent}- name: {name.TrimEnd('-')}\n{indent}  is_display_off: {(name.EndsWith('-') ? "true" : "false")}\n{indent}  transform: {{ is_new_model_plain_text: true, new_model_template: from {name.TrimEnd('-')} }}\n"));
 
@@ -421,7 +421,7 @@ sequence:
         [Fact]
         public void DisplayOff_WithFanOut_IsAnError_BeforeAnythingRuns()
         {
-            var result = ScriptRunner.Run(MakeOptions(@"
+            var result = RecipeRunner.Run(MakeOptions(@"
 sequence:
   - name: each
     is_fan_out: true

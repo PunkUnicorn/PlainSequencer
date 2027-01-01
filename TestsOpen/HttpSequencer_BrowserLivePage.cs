@@ -19,7 +19,7 @@ namespace TestsOpen
         {
             var filename = Path.Combine(folder, $"{name}.yaml");
             File.WriteAllText(filename, $"sequence:\n  - name: look\n    browser:\n      url: '{address}'\n      max_wait_seconds: 60\n      actions:\n{actions}");
-            var result = ScriptRunner.Run(new CommandLineOptions { YamlFile = filename }, jitBrowserStep: new JitBrowserStep(HttpSequencer_Browser.BuiltFolder));
+            var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = filename }, jitBrowserStep: new JitBrowserStep(HttpSequencer_Browser.BuiltFolder));
             result.IsSuccess.Should().BeTrue(result.Error);
             return result.Output;
         }

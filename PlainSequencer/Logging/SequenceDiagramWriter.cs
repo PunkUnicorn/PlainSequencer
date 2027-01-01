@@ -16,7 +16,7 @@ namespace PlainSequencer.Logging
             public string To { get; init; }
             public bool IsFail { get; init; }
             public DataSnapshot Data { get; init; }
-            /// <summary>The script's own title for the data, or null</summary>
+            /// <summary>The recipe's own title for the data, or null</summary>
             public string DataTitle { get; init; }
             public NoteRecord[] Notes { get; init; } = Array.Empty<NoteRecord>();
         }

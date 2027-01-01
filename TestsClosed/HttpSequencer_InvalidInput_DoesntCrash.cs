@@ -3,8 +3,8 @@ using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
-using PlainSequencer.SequenceScriptLoader;
+using PlainSequencer.Recipe;
+using PlainSequencer.SequenceRecipeLoader;
 using PlainSequencer.Stuff;
 using System.Collections.Generic;
 using System.IO;
@@ -43,7 +43,7 @@ namespace TestsClosed
         public void InvalidUrl()
         {
             /* Arrange */
-            var testYamlSequence = new SequenceScript
+            var testYamlSequence = new SequenceRecipe
             {
                 sequence = new List<SequenceItem> {
                     new SequenceItem
@@ -82,7 +82,7 @@ namespace TestsClosed
                 .ExpectGetJson("/first", new { Id = "00000001" })
                 .ExpectGetFromMissingServer("http://doesnt-even-exist-7djemd/totally-invalid-url/00000001", "application/json");
 
-            var testYamlSequence = new SequenceScript
+            var testYamlSequence = new SequenceRecipe
             {
                 sequence = new List<SequenceItem> {
                     /* First */
@@ -143,7 +143,7 @@ sequence_items:
                 var testOptions = new CommandLineOptions { YamlFile = t.Filename };
 
                 /* 𝓐𝓬𝓽 */
-                var provider = new Application(testOptions, new LoadScript(), null, null, new ConsoleOutputter(), new LogSequence(), new PlainSequencer.Browser.JitBrowserStep(), new PlainSequencer.Graphs.GraphDrawer(), new PlainSequencer.Live.LivePage());
+                var provider = new Application(testOptions, new LoadRecipe(), null, null, new ConsoleOutputter(), new LogSequence(), new PlainSequencer.Browser.JitBrowserStep(), new PlainSequencer.Graphs.GraphDrawer(), new PlainSequencer.Live.LivePage());
                 var result = Task.Run(() => provider.RunAsync(null)).Result;
 
                 /* 𝓐𝓼𝓼𝓮𝓻𝓽 */

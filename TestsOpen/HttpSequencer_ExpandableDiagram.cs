@@ -1,6 +1,6 @@
 using FluentAssertions;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using System.Collections.Generic;
 using System.Linq;
 using Xunit;
@@ -8,7 +8,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// The expandable groups in the sequence diagrams, and --no-expandable. These run whole scripts.
+    /// The expandable groups in the sequence diagrams, and --no-expandable. These run whole recipes.
     /// </summary>
     public class HttpSequencer_ExpandableDiagram
     {
@@ -18,15 +18,15 @@ namespace TestsOpen
         private static SequenceItem Check(string name, string template, bool isArray = false)
             => new SequenceItem { name = name, is_fan_out = isArray, check = new Check { pass_template = template } };
 
-        private static ScriptRunner.Result Run(bool isNoExpandable, params SequenceItem[] items)
-            => ScriptRunner.Run(new CommandLineOptions
+        private static RecipeRunner.Result Run(bool isNoExpandable, params SequenceItem[] items)
+            => RecipeRunner.Run(new CommandLineOptions
             {
                 IsNoExpandable = isNoExpandable,
-                Direct = new SequenceScript { name = "diagram", sequence = items.ToList() }
+                Direct = new SequenceRecipe { name = "diagram", sequence = items.ToList() }
             });
 
         /// <summary>The diagram, as it was written out. It comes after the progress messages</summary>
-        private static string[] Diagram(ScriptRunner.Result result)
+        private static string[] Diagram(RecipeRunner.Result result)
         {
             result.Error.Should().BeEmpty();
             result.IsSuccess.Should().BeTrue();
@@ -125,12 +125,12 @@ namespace TestsOpen
         [Fact]
         public void Fail_WithItsOwnTemplate_IsLeftAlone()
         {
-            var result = ScriptRunner.Run(new CommandLineOptions
+            var result = RecipeRunner.Run(new CommandLineOptions
             {
                 IsNoExpandable = true,
-                Direct = new SequenceScript
+                Direct = new SequenceRecipe
                 {
-                    fail_hole = new SequenceScript.FailHole { stderr_template = "expandable+ mine\nend" },
+                    fail_hole = new SequenceRecipe.FailHole { stderr_template = "expandable+ mine\nend" },
                     sequence = new List<SequenceItem> { Check("never", "false") }
                 }
             });

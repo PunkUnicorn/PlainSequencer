@@ -1,5 +1,5 @@
 ﻿using Autofac;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 

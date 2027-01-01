@@ -13,7 +13,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// --html-file and --hide. These run whole scripts.
+    /// --html-file and --hide. These run whole recipes.
     /// </summary>
     public class HttpSequencer_HtmlFile : IDisposable
     {
@@ -25,11 +25,11 @@ namespace TestsOpen
 
         private string HtmlFile => Path.Combine(folder, "run.html");
 
-        private ScriptRunner.Result Run(string yaml, string[] args = null, string[] hide = null, bool isHtml = true)
+        private RecipeRunner.Result Run(string yaml, string[] args = null, string[] hide = null, bool isHtml = true)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, yaml);
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Args = args, HtmlFile = isHtml ? HtmlFile : null, Hide = hide });
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Args = args, HtmlFile = isHtml ? HtmlFile : null, Hide = hide });
         }
 
         /// <summary>The page's text, as someone would read it</summary>
@@ -126,7 +126,7 @@ sequence:
         }
 
         [Fact]
-        public void FilenameThatCantBeWritten_StopsBeforeTheScriptDoesAnything()
+        public void FilenameThatCantBeWritten_StopsBeforeTheRecipeDoesAnything()
         {
             var saved = Path.Combine(folder, "saved.txt").Replace('\\', '/');
             Directory.CreateDirectory(HtmlFile);
@@ -169,9 +169,9 @@ sequence:
         [Fact]
         public void Hide_NameThatIsntAnArg_IsAnError()
         {
-            var script = Path.Combine(folder, "script.yml");
-            File.WriteAllText(script, UsesArgs);
-            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{script}\" --args other=1 --html-file \"{HtmlFile}\" --hide othr")
+            var recipe = Path.Combine(folder, "recipe.yml");
+            File.WriteAllText(recipe, UsesArgs);
+            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{recipe}\" --args other=1 --html-file \"{HtmlFile}\" --hide othr")
             {
                 RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             });

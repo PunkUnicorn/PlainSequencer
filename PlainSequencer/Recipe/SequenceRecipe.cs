@@ -2,9 +2,9 @@
 using PlainSequencer.Stuff;
 using System.Collections.Generic;
 
-namespace PlainSequencer.Script
+namespace PlainSequencer.Recipe
 {
-    public class SequenceScript
+    public class SequenceRecipe
 	{
 		public string name;
 
@@ -19,7 +19,7 @@ namespace PlainSequencer.Script
         /// </summary>
         public int? client_timeout_seconds { get; set; }
 		/// <summary>
-		/// Folder that the script's saves and loads use, instead of the one PlainSequencer was started in. Saves make it if it doesn't exist.
+		/// Folder that the recipe's saves and loads use, instead of the one PlainSequencer was started in. Saves make it if it doesn't exist.
 		/// A save's own working_directory is relative to this. Full paths are left alone.
 		/// A scriban template with run_id, args, command_args, start_directory, is_windows and now.
 		/// </summary>
@@ -73,8 +73,8 @@ end{{end}}";
 	/*
 		Scriban substitute strings have access to this model:
             now = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}";
-            run_id = the script's run_id, or else 8 random letters and numbers
-            working_directory = the script's working_directory, as a full path, or blank if it doesn't have one
+            run_id = the recipe's run_id, or else 8 random letters and numbers
+            working_directory = the recipe's working_directory, as a full path, or blank if it doesn't have one
             command_directory = the folder that commands run in, as a full path
             start_directory = the folder PlainSequencer was started in, such as to load {{start_directory}}/people.csv
             is_windows = whether this computer runs Windows, such as for {{if is_windows}}cmd{{else}}sh{{end}}
@@ -99,7 +99,7 @@ end{{end}}";
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
                 of an http, run, load, check, transform, python or browser, as the other templates are used before there is a result
             response = the http response. Only in the save and saves of an http, see there
-            settings = this step's settings, as they are in the script, such as .name or .http.url
+            settings = this step's settings, as they are in the recipe, such as .name or .http.url
             step = what happened in this step, such as
                 .Model (what it was given), .ActionResult, .IsFail, .FailMessage, .Started, .ActionExecuteCount
                 .Name, .PeerIndex, .PeerCount, .Parent, .Children (its place in the run)
@@ -212,7 +212,7 @@ end{{end}}";
 		public bool is_continue_on_failure { get; set; }
 
 
-		/* A step has exactly one of these. ScriptChecker.cs makes sure of it, and StepType.cs has the list of them */
+		/* A step has exactly one of these. RecipeChecker.cs makes sure of it, and StepType.cs has the list of them */
 		public Http http { get; set; }
 		public Run run { get; set; }
 		public Check check { get; set; }
@@ -263,7 +263,7 @@ end{{end}}";
 	public class Save : IStepSettings
 	{
 		/// <summary>
-		/// Folder to save in, relative to the script's working_directory. Made if it doesn't exist
+		/// Folder to save in, relative to the recipe's working_directory. Made if it doesn't exist
 		/// </summary>
 		public string working_directory { get; set; }
 		/// <summary>
@@ -315,7 +315,7 @@ end{{end}}";
 	public class Run : IStepSettingsWithSaves
 	{
 		/// <summary>
-		/// The program to run. It is looked for in the script's command_directory first, then as usual, such as on the path.
+		/// The program to run. It is looked for in the recipe's command_directory first, then as usual, such as on the path.
 		/// It gets the model as json through stdin, and what it writes to stdout is the result. Both are utf-8,
 		/// so on Windows its console is set to that, for programs such as cmd and PowerShell that write in whatever their console uses
 		/// </summary>
@@ -350,12 +350,12 @@ end{{end}}";
 		/// </summary>
 		public string code { get; set; }
 		/// <summary>
-		/// A python file to run, relative to the script's command_directory. A scriban template.
+		/// A python file to run, relative to the recipe's command_directory. A scriban template.
 		/// Its __name__ is only __main__ if there is no code
 		/// </summary>
 		public string file { get; set; }
 		/// <summary>
-		/// The Python to use, such as one in a virtual environment. A scriban template. By default it is the script's python_exec
+		/// The Python to use, such as one in a virtual environment. A scriban template. By default it is the recipe's python_exec
 		/// </summary>
 		public string exec { get; set; }
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.python.file}}";
@@ -367,7 +367,7 @@ end{{end}}";
 	/// Does things in a web browser that is already installed. Its result has everything that its actions read, by name.
 	/// It needs an optional part of PlainSequencer, which is built by the PlainSequencer.JitBrowserStep project.
 	/// Each attempt has a new page, which starts signed out unless there is a session.
-	/// If it fails, how the page was is saved as a picture in the script's working_directory
+	/// If it fails, how the page was is saved as a picture in the recipe's working_directory
 	/// </summary>
 	public class Browser : IStepSettingsWithSaves
 	{
@@ -453,7 +453,7 @@ end{{end}}";
 		/// </summary>
 		public BrowserRead read_all { get; set; }
 		/// <summary>
-		/// A filename to save what can be seen of the page, as a png, relative to the script's working_directory
+		/// A filename to save what can be seen of the page, as a png, relative to the recipe's working_directory
 		/// </summary>
 		public string screenshot { get; set; }
 	}
@@ -511,7 +511,7 @@ end{{end}}";
 		/// </summary>
 		public string variable_name;
 
-        /* A load has one of these. More than one is an error, from ScriptChecker.cs */
+        /* A load has one of these. More than one is an error, from RecipeChecker.cs */
         /// <summary>
         /// Csv filename to load
         /// </summary>

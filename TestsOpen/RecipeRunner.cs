@@ -18,8 +18,8 @@ using System.Threading.Tasks;
 
 namespace TestsOpen
 {
-    /// <summary>Runs a whole script, as the program would</summary>
-    internal static class ScriptRunner
+    /// <summary>Runs a whole recipe, as the program would</summary>
+    internal static class RecipeRunner
     {
         public class Result
         {

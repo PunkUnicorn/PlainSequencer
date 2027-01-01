@@ -28,10 +28,10 @@ namespace TestsOpen
             return InFolder(name);
         }
 
-        private ScriptRunner.Result Run(string yaml, params string[] args) =>
-            ScriptRunner.Run(new CommandLineOptions { YamlFile = WriteFile("script.yaml", yaml), IsVerbose = true, Args = args.Any() ? args : null });
+        private RecipeRunner.Result Run(string yaml, params string[] args) =>
+            RecipeRunner.Run(new CommandLineOptions { YamlFile = WriteFile("recipe.yaml", yaml), IsVerbose = true, Args = args.Any() ? args : null });
 
-        /// <summary>A script with one python step, which has this code</summary>
+        /// <summary>A recipe with one python step, which has this code</summary>
         private static string Code(string code, string settings = "") =>
             $"sequence:\n  - name: calculate\n{settings}    python:\n      code: |\n        {code.Replace("\r", "").Replace("\n", "\n        ")}\n";
 
@@ -67,7 +67,7 @@ sequence:
         [Fact]
         public void ItemsAtOnce_InTheRealProgram_EachGetTheirOwnData_InOrder()
         {
-            var script = WriteFile("script.yaml", @"
+            var recipe = WriteFile("recipe.yaml", @"
 sequence:
   - name: meet
     is_fan_out: true
@@ -91,7 +91,7 @@ sequence:
       is_new_model_plain_text: true
       new_model_template: '{{model.id}} {{who}} {{prev_step.PeerIndex}}'
 ");
-            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(PlainSequencer.Program).Assembly.Location}\" -y \"{script}\" --quiet --graph-file \"{InFolder("run.dot")}\" --args \"folder={InFolder("")}\"")
+            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(PlainSequencer.Program).Assembly.Location}\" -y \"{recipe}\" --quiet --graph-file \"{InFolder("run.dot")}\" --args \"folder={InFolder("")}\"")
             {
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
@@ -277,9 +277,9 @@ sequence:
         [Theory]
         [InlineData("python_exec: no-such-python\n", "")]
         [InlineData("python_exec: '{{args.unused}}'\n", "      exec: no-such-python\n")]
-        public void PythonThatIsntThere_SaysHowToChooseAnother(string scriptSetting, string stepSetting)
+        public void PythonThatIsntThere_SaysHowToChooseAnother(string recipeSetting, string stepSetting)
         {
-            Run(scriptSetting + Code("result = 1") + stepSetting).Error.Should().ContainAll("Couldn't start python as 'no-such-python'", "python_exec");
+            Run(recipeSetting + Code("result = 1") + stepSetting).Error.Should().ContainAll("Couldn't start python as 'no-such-python'", "python_exec");
         }
     }
 }
