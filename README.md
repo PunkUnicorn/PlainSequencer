@@ -828,6 +828,37 @@ PlainSequencer --yaml tickets.yml --args adult_age=18
 
 A `python` step or a `run` step can both run Python. Use `python` for code that is part of the script, or functions in a file. Use `run` for a program that already reads stdin and writes stdout.
 
+### Python in a `run` step
+
+A `run` step can use any version of Python, even Python 2, which a `python` step can't:
+
+```yaml
+  - name: use the old script
+    run:
+      exec: python2
+      args: old_script.py "{{args.city}}"
+```
+
+`exec` can also be a full path, such as `C:\Python27\python.exe`. This could be `old_script.py`, which works in both Python 2 and 3:
+
+```python
+import json, sys
+
+model = json.load(sys.stdin)
+sys.stderr.write("Working on it\n")
+print(json.dumps({"total": len(model), "city": sys.argv[1]}))
+```
+
+You do a few things yourself that a `python` step does for you:
+
+| | `python` step | `run` step |
+|---|---|---|
+| Getting the model | `model` is already there | Read it from stdin, as JSON. Stdin is empty if there's no model |
+| Getting `--args` and variables | `args` and `variables` are already there | Put them in the step's `args`, such as `"{{args.city}}"`. Without the quotes, `New York` would be two arguments |
+| Giving the result | Set `result` | Print it. If it's JSON, the next step gets it as data |
+| Printing anything else | Kept out of the result | Goes in the result, so print it to stderr instead |
+| Keeping every alphabet | Done for you | Python 3 on Windows needs `-X utf8`, as in `args: -X utf8 old_script.py`. In Python 2, encode any text that you print, such as `print(text.encode("utf-8"))`. What `json.dumps` gives is safe as it is. On Windows, Python 2 also can't read every alphabet from the step's `args`, so give it that text in the model instead |
+
 ## Web browser
 
 A `browser` step does things on a web page, in a browser that you already have. It needs an optional part of PlainSequencer, which adds about 110 MB. To make it, run this from the project's folder:
@@ -1063,13 +1094,23 @@ sequence:
 
 `dir` isn't a program, but a command inside `cmd`, so `cmd` is what to run. The `/c` tells it to do one command, then finish.
 
+### Quotes around arguments
+
+`args` is split at its spaces, after its templates are filled in. So put quotes around anything that could have a space in it, or `New York` would be two arguments, without an error:
+
+```yaml
+      args: report.py "{{args.city}}"
+```
+
+If YAML needs quotes around the whole value as well, use single ones, as in `args: '"{{args.city}}" report.txt'`. In `args: "report.py {{args.city}}"` the quotes are only YAML's, and the program never gets them.
+
 ### Why the encoding matters
 
 Programs hand each other bytes, not letters, so both sides have to agree which bytes mean which letters. PlainSequencer always reads a program's output as UTF-8, which covers every alphabet. But on Windows, each command window (a "console") has its own encoding, and it's usually an old one, such as 437, a set of 256 characters from the 1980s. Tools such as `cmd` and PowerShell write in whatever their console is set to. Plain English letters have the same bytes in both, so everything looks fine until a `é` or a `£` comes along and turns into `�`. Letters that the old encoding doesn't have at all, such as some Greek ones, are lost before PlainSequencer sees them, so it can't repair them afterwards.
 
 So on Windows, PlainSequencer switches each `run` step's console to UTF-8 before the program starts. Both sides then agree, and the letters arrive whole. It only affects that step's own hidden console, not your terminal or the rest of Windows, and adds a fraction of a second to the step. Linux and Mac normally use UTF-8 already, so nothing is changed there.
 
-If you still see `�` in a step's output, its program ignores the console and writes an older encoding of its own. Look for an option of the program's to change that. For example, older versions of Python need `-X utf8`, as in `args: -X utf8 script.py`. A `python` step does this for you.
+If you still see `�` in a step's output, its program ignores the console and writes an older encoding of its own. Look for an option of the program's to change that. For example, Python 3 needs `-X utf8`, as in `args: -X utf8 script.py`, unless it's 3.15 or later. A `python` step does this for you.
 
 ### Commands for both Windows and Linux
 

@@ -95,6 +95,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 - With `fan_out_max_at_once`, these change from run to run: the order of the progress and fails, which item has which `unique_no`, a step's `Number`, and so the step ids in the `--live` page. Everything else stays in the list's order, including the ids in the finished files. For a name that's the same every run, use `fan_out_no`.
 - `args` is null when there are no `--args` at all, so `{{args.name}}` fails the step, but is blank if there are only others. For an optional one use `{{args?.name}}`.
+- A `run` step's `args` is one line of text, which is split at the spaces after its template is filled in. So `script.py {{args.city}}` gives `New York` as two arguments, without an error. Put quotes around anything that could have a space in it, as in `script.py "{{args.city}}"`. This is the same for any program, not only Python.
+- Those quotes have to reach the program. In `args: "script.py {{args.city}}"` they are YAML's own, and do nothing. If the whole value needs quotes, use `args: 'script.py "{{args.city}}"'`. A `"` inside the value still splits it, unless it's escaped with `string.replace '"' '\\"'`.
 - Items that save to the same file clash, even one at a time. The first to save wins and the others fail, unless they use `is_append`. With `fan_out_max_at_once`, which one is first can change.
 - `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
 - `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.
