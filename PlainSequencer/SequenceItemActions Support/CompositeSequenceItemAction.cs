@@ -1,4 +1,5 @@
 ﻿using PlainSequencer.SequenceItemActions;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -29,15 +30,38 @@ namespace PlainSequencer.SequenceItemSupport
 
         public async Task<object> ActionAsync(AddToFailHoleAsync addToFailHoleAsync, CancellationToken cancelToken)
         {
-            var results = new List<object>();
-            foreach (var step in Steps)
+            var results = new object[Steps.Count];
+            var lastStarted = -1;
+            var isStopped = false;
+
+            // Takes the next item as soon as it has finished with one, until there are none left
+            async Task RunItemsAsync()
             {
-                var result = await step.ActionAsync(addToFailHoleAsync, cancelToken);
-                if (((ISequenceItemResult)step).IsItemSuccess || step.SequenceItem.is_continue_on_failure)
-                    results.Add(result);
+                try
+                {
+                    for (var i = Interlocked.Increment(ref lastStarted); i < Steps.Count && !Volatile.Read(ref isStopped); i = Interlocked.Increment(ref lastStarted))
+                        results[i] = await Steps[i].ActionAsync(addToFailHoleAsync, cancelToken);
+                }
+                catch (Exception)
+                {
+                    // A step's fail doesn't throw, so this stops the whole run, once any items that have started are finished
+                    Volatile.Write(ref isStopped, true);
+                    throw;
+                }
             }
 
-            return results.ToArray();
+            var atOnce = Math.Min(Steps.FirstOrDefault()?.SequenceItem.fan_out_max_at_once ?? 1, Steps.Count);
+
+            // Task.Run because some steps, such as a transform, never wait for anything, so would otherwise finish before the next could start
+            if (atOnce > 1)
+                await Task.WhenAll(Enumerable.Range(0, atOnce).Select(_ => Task.Run(RunItemsAsync)));
+            else
+                await RunItemsAsync();
+
+            // In the list's order, whichever finished first
+            return results
+                .Where((_, i) => ((ISequenceItemResult)Steps[i]).IsItemSuccess || Steps[i].SequenceItem.is_continue_on_failure)
+                .ToArray();
         }
     }
 }

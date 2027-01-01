@@ -48,7 +48,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
 - `PlainSequencer.JitBrowserStep` is the half of the `browser` step that uses Playwright, and is optional because of its size. It builds into PlainSequencer's `jit_browser_step` folder, and `Browser/JitBrowserStep.cs` loads it from there the first time it's needed. `Browser/IBrowser.cs` is all that the two share, so only use types there that are in .NET itself. PlainSequencer must never reference that project or Playwright.
 
-Steps will be able to run at the same time, so anything they share, such as `LogSequence`, `Application`, `JitBrowserStep` and `IConsoleOutputter`, must be safe for that. A step's `Children` is a list that never changes, which `AddChildren` replaces, because another item's templates can be reading it.
+Steps can run at the same time, with `fan_out_max_at_once`, so anything they share, such as `LogSequence`, `Application`, `JitBrowserStep` and `IConsoleOutputter`, must be safe for that. A step's `Children` is a list that never changes, which `AddChildren` replaces, because another item's templates can be reading it.
 
 To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, such as its breadcrumb and the check for steps with more than one kind, comes from that list. A test checks that nothing is missing from it.
 
@@ -83,8 +83,8 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 
 1. Run a fan-out's items at the same time, with `fan_out_max_at_once: 5` beside `fan_out_model`
    - Decided: leaving it out means one at a time, as now. Each item runs all its later steps within its slot, and the results stay in the list's order. Each fan-out has its own limit, so 5 inside 5 can be 25 at once. Less than 1, or on a step that doesn't fan out, is a mistake for `ScriptChecker.cs` to find.
-   - Done: what the steps share is safe to use at the same time, and each step has one `unique_no`. Everything is drawn in the list's order, and the fail hole runs for one fail at a time.
-   - Next: change the loop in `CompositeSequenceItemAction`, which is the only one. Start each item with `Task.Run`, as a step such as `transform` never waits for anything. Test that items overlap by having them wait for each other, not by timing them.
+   - Done: what the steps share is safe to use at the same time, and each step has one `unique_no`. Everything is drawn in the list's order, and the fail hole runs for one fail at a time. The setting itself works, with its checks and main tests.
+   - Next: explain it in the README. Test nested fan-outs, the fail hole's own fan-outs, the `browser` step, and the real program. Test that items overlap by having them wait for each other, not by timing them.
    - Observation: the order of the progress and fails, and which item has which `unique_no`, will change from run to run. Items that save to the same filename will clash, so the README should suggest `{{peer_index}}` in the name.
    - Observation: starting a step in the background and carrying on is much harder. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
    - Observation: many requests at once can overload or be refused by an API, so it should never be on by default.

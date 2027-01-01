@@ -39,6 +39,12 @@ namespace PlainSequencer.SequenceScriptLoader
             var loads = FindLoads(item?.load).ToArray();
             if (loads.Length > 1)
                 yield return $"has a load with {JoinWithAnd(loads)}. A load can only be of one file, so make each a step of its own";
+
+            if (item?.fan_out_max_at_once < 1)
+                yield return $"has a fan_out_max_at_once of {item.fan_out_max_at_once}. It must be at least 1, which is one at a time";
+
+            if (item?.fan_out_max_at_once is not null && !item.IsFanOut())
+                yield return "has a fan_out_max_at_once, but doesn't fan out. It also needs a fan_out_model, or is_model_array: true";
         }
 
         /// <summary>A save beside the step's kind, instead of inside it, is an easy mistake to make</summary>

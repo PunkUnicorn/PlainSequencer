@@ -161,6 +161,12 @@ end{{end}}";
 		/// An empty list skips this step and those after it, and null is a fail
 		/// </summary>
 		public string fan_out_model { get; set; }
+		/// <summary>
+		/// How many items of this step's fan out can run at the same time. The default is 1, so one after another.
+		/// Each item runs all of its later steps before the next item takes its place, and the results stay in the list's order.
+		/// A fan out inside another has its own limit for each outer item, so 5 inside 5 can be 25 at once
+		/// </summary>
+		public int? fan_out_max_at_once { get; set; }
 		// A method, because a property would be a setting
 		public bool IsFanOut() => is_model_array || !string.IsNullOrWhiteSpace(fan_out_model);
 		/// <summary>

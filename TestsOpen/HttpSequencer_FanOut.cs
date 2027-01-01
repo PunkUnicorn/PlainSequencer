@@ -4,6 +4,11 @@ using PlainSequencer.Options;
 using System;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+using PlainSequencer.Stuff.Interfaces;
 using Xunit;
 
 namespace TestsOpen
@@ -112,6 +117,147 @@ sequence:
       is_new_model_plain_text: true
       new_model_template: '{{model}} of {{prev_sequence_item_run.Parent.Name}}'
 ").Flatten(), "1=3 of outer", "2=4 of outer");
+
+        #endregion
+
+        #region several at once
+
+        /// <summary>Counts how many requests it has at once. Item 1's reply waits for the request from item 3, so they have to overlap</summary>
+        private class OverlappingApi : HttpMessageHandler, IHttpClientProvider
+        {
+            private readonly bool isWaiting;
+            private readonly TaskCompletionSource thirdArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int current;
+
+            public OverlappingApi(bool isWaiting)
+            {
+                this.isWaiting = isWaiting;
+                Client = new HttpClient(this);
+            }
+
+            public HttpClient Client { get; }
+            public CookieContainer CookieContainer { get; } = new CookieContainer();
+            public int Most { get; private set; }
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                lock (thirdArrived)
+                    Most = Math.Max(Most, ++current);
+
+                var item = request.RequestUri.Segments.Last();
+                if (item == "3")
+                    thirdArrived.SetResult();
+
+                if (isWaiting && item == "1")
+                    await thirdArrived.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+                else
+                    await Task.Delay(20, cancellationToken);
+
+                lock (thirdArrived)
+                    current--;
+
+                return new HttpResponseMessage(item == "2" ? HttpStatusCode.BadRequest : HttpStatusCode.OK) { Content = new StringContent(item) };
+            }
+        }
+
+        private ScriptRunner.Result RunRequests(string setting, OverlappingApi api)
+        {
+            var filename = Path.Combine(folder, "script.yaml");
+            File.WriteAllText(filename, $@"
+is_output_after_failure: true
+fail_hole:
+  is_fail_to_sequence: true
+  sequence:
+    - name: note
+      save:
+        filename: '{{{{args.folder}}}}/failed {{{{model.peer_index}}}}.txt'
+        content_template: '{{{{model.sequence_item_run.FailMessage}}}}'
+sequence:
+  - name: get
+    fan_out_model: '{{{{1..4}}}}'
+    {setting}
+    http:
+      method: get
+      url: http://canned/{{{{model}}}}
+  - name: after
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'got {{{{model}}}}'
+");
+            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Args = new[] { $"folder={folder.Replace('\\', '/')}" } }, api);
+        }
+
+        [Fact]
+        public void MaxAtOnce_ItemsOverlap_ButNoMoreThanThat_AndStayInOrder()
+        {
+            // With 2 at once, item 3 can only start if it takes item 2's place while item 1 is still running
+            var api = new OverlappingApi(isWaiting: true);
+
+            var result = RunRequests("fan_out_max_at_once: 2", api);
+
+            api.Most.Should().Be(2);
+            JArray.Parse(result.Output).Values<string>().Should().Equal("got 1", "got 3", "got 4");
+
+            result.IsSuccess.Should().BeFalse("item 2's request fails");
+            Directory.GetFiles(folder, "failed*").Select(Path.GetFileName).Should().Equal("failed 2.txt");
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("fan_out_max_at_once:")]
+        [InlineData("fan_out_max_at_once: 1")]
+        public void MaxAtOnce_LeftOutOrBlank_IsOneAtATime(string setting)
+        {
+            var api = new OverlappingApi(isWaiting: false);
+
+            var result = RunRequests(setting, api);
+
+            api.Most.Should().Be(1);
+            JArray.Parse(result.Output).Values<string>().Should().Equal("got 1", "got 3", "got 4");
+        }
+
+        [Fact]
+        public void MaxAtOnce_CanBeMoreThanThereAre_OrThereCanBeNone()
+        {
+            ShouldBe(RunYaml(Make("[ \"a\", \"b\" ]") + Each("is_model_array: true\n    fan_out_max_at_once: 50")), "1=a", "2=b");
+            RunYaml(Make("[]") + Each("is_model_array: true\n    fan_out_max_at_once: 50")).IsSuccess.Should().BeTrue();
+        }
+
+        [Theory]
+        [InlineData("is_model_array: true\n    fan_out_max_at_once: 0", "'each' has a fan_out_max_at_once of 0. It must be at least 1")]
+        [InlineData("is_model_array: true\n    fan_out_max_at_once: -2", "'each' has a fan_out_max_at_once of -2. It must be at least 1")]
+        [InlineData("fan_out_max_at_once: 5", "'each' has a fan_out_max_at_once, but doesn't fan out")]
+        public void MaxAtOnce_Mistakes_AreFoundBeforeAnythingRuns(string setting, string expected)
+        {
+            var result = RunYaml(Make("[ 1 ]") + Each(setting));
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("Mistakes in the script").And.Contain(expected);
+            result.Progress.Should().BeEmpty();
+        }
+
+        /// <summary>An item that has already started is left to finish, but no more are started</summary>
+        [Fact]
+        public void MaxAtOnce_WhatStopsTheRun_StopsMoreItemsFromStarting()
+        {
+            // Every item fails, and a mistake in the stderr_template stops the run
+            Action run = () => RunYaml(@"
+fail_hole:
+  stderr_template: '{{nope.nope}}'
+sequence:
+  - name: note
+    fan_out_model: '{{1..50}}'
+    fan_out_max_at_once: 2
+    save:
+      filename: '{{args.folder}}/started {{model}}.txt'
+  - name: fail
+    check:
+      pass_template: 'false'
+");
+
+            run.Should().Throw<Exception>();
+            Directory.GetFiles(folder, "started*").Length.Should().BeInRange(1, 2);
+        }
 
         #endregion
 
