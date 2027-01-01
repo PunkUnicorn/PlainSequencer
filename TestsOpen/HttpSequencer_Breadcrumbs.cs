@@ -123,8 +123,8 @@ sequence:
 
         [Theory]
         [InlineData("{{run_id}} {{args.who}} {{model.id}} {{earlier}}", "r1 me 7 kept")]
-        [InlineData("{{sequence_item.name}} {{sequence_item_node.Name}} {{sequence_item_run.Model.id}} {{peer_index}}", "b b 7 0")]
-        [InlineData("{{prev_sequence_item.name}} {{prev_sequence_item_result.ActionResult.id}} {{next_sequence_items.size}}", "a 7 0")]
+        [InlineData("{{settings.name}} {{step.Name}} {{step.Model.id}} {{peer_index}}", "b b 7 0")]
+        [InlineData("{{prev_settings.name}} {{prev_step.ActionResult.id}} {{next_sequence_items.size}}", "a 7 0")]
         [InlineData("{{working_directory | string.size > 0}} {{command_args.YamlFile | string.size > 0}} {{now | string.size > 0}}", "true true true")]
         public void EveryBreadcrumb_HasTheSameModelAsOtherTemplates(string template, string expected)
         {
@@ -185,12 +185,12 @@ sequence:
 sequence:
   - name: a
     start_breadcrumb: 'r1 - go {{breadcrumb}}'
-    success_breadcrumb: 'r1 - {{sequence_item.name}} gave {{sequence_item_result.ActionResult}}'
+    success_breadcrumb: 'r1 - {{settings.name}} gave {{step.ActionResult}}'
     transform:
       new_model_template: hello
   - name: b
     start_breadcrumb:
-    fail_breadcrumb: 'r1 - oh no, {{sequence_item_run.FailMessage}}'
+    fail_breadcrumb: 'r1 - oh no, {{step.FailMessage}}'
     success_breadcrumb: '{{ oops. }}'
     check:
       pass_template: 'false'

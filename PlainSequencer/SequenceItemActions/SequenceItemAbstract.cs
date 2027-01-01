@@ -66,7 +66,7 @@ namespace PlainSequencer.SequenceItemActions
         /// <summary>Null until it starts</summary>
         internal StepTitles Titles { get; private set; }
 
-        /// <summary>What this step's templates can see. They all have the same unique_no, which the step takes the first time</summary>
+        /// <summary>What this step's templates can see. Anything new here needs to be in BuiltInNames too. They all have the same unique_no, which the step takes the first time</summary>
         protected Dictionary<string, object> MakeScribanModel()
         {
             uniqueNo ??= session.TakeUniqueNo();
@@ -82,15 +82,12 @@ namespace PlainSequencer.SequenceItemActions
                 ["command_args"] = commandLineOptions,
                 ["args"] = GetArgs(commandLineOptions),
                 ["model"] = model,
-                ["sequence_item"] = sequenceItem,
-                ["sequence_item_run"] = this,
-                ["sequence_item_result"] = this,
-                ["sequence_item_node"] = this,
+                ["settings"] = sequenceItem,
+                ["step"] = this,
                 ["peer_index"] = peerIndex,
                 ["fan_out_no"] = Place.FanOutNo,
-                ["prev_sequence_item"] = Parent?.SequenceItem,
-                ["prev_sequence_item_run"] = Parent,
-                ["prev_sequence_item_result"] = Parent,
+                ["prev_settings"] = Parent?.SequenceItem,
+                ["prev_step"] = Parent,
                 ["next_sequence_items"] = NextSequenceItems,
                 ["unique_no"] = uniqueNo
             };
@@ -168,6 +165,10 @@ namespace PlainSequencer.SequenceItemActions
                 var name = ScribanUtil.ScribanParse(newVariable.Key ?? "", scribanModel).Trim();
                 if (name.Length == 0)
                     throw new InvalidOperationException("new_variables has an entry with a blank key");
+
+                // ScriptChecker finds the others before anything runs, but not a name that comes from a template
+                if (BuiltInNames.FindProblem(name) is string problem)
+                    throw new InvalidOperationException($"new_variables has {problem}");
 
                 // Also add it to this model, so that the next new variable can use it
                 scribanModel[name] = NewVariables[name] = ScribanUtil.ScribanEvaluate(newVariable.Value ?? "", scribanModel);

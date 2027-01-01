@@ -62,7 +62,7 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - `Breadcrumb.cs` also fills in a step's `display_title` and `display_model_title`, before `StartItem`, so that they are in its `StepRecord` from the start. They are kept as they were written, because tidying their spaces before `Hide` could stop a secret from being found. The writers shorten them after hiding.
 - In the sequence diagram, a `display_icon` needs a `participant "🌍 name" as name` line. SequenceDiagram.org puts participants in the order it reads them, so if any step has an icon, all of them get a line.
 - `Logging/DrawnSteps.cs` decides which steps are in the pictures, and where their arrows come from, for `is_display_off`. Anything that draws a run must use it, instead of a step's own `Parent` and `CausedBy`. Counts and ids are still from all of the steps, so an id in the notation matches its details.
-- `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
+- `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result. Anything new that templates can use must be in `BuiltInNames.cs` too, which has the names that variables can't have.
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
 - On Windows, `Utf8Console.cs` makes a `run` step's console UTF-8. A console's encoding can only be changed from inside it, so `ProcessRunner` starts another PlainSequencer as a helper in a hidden console, which changes it then starts the real program. `Program.Main` checks for the helper before anything else, so that it starts quickly. It isn't done with `cmd` and `chcp`, because `cmd` changes characters such as `%`, `&` and `^` in the arguments.
 - `PlainSequencer.JitBrowserStep` is the half of the `browser` step that uses Playwright, and is optional because of its size. It builds into PlainSequencer's `jit_browser_step` folder, and `Browser/JitBrowserStep.cs` loads it from there the first time it's needed. `Browser/IBrowser.cs` is all that the two share, so only use types there that are in .NET itself. PlainSequencer must never reference that project or Playwright.
@@ -81,6 +81,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `display_model_title` belongs to the step that receives the data, because after a fan-out the step before only has the whole list. `display_title` isn't used for a diagram's participants, as 100 items would then be 100 lifelines.
 - Pictures can't be customised with colours, as red and amber already mean failed and running, or with Font Awesome, as only SequenceDiagram.org has it built in. Nor are there templates for a whole output, which would tie scripts to how the writers work inside. Leaving out a whole kind of step at once could be added, if setting `is_display_off` on each one gets tedious.
 - There are no default icons, and an emoji never changes which program draws a graph. Some older ones, such as 🌦 and 🏛, are boxes in a `.png` from an installed Graphviz on Windows, even with U+FE0F after them. The README suggests ones that work.
+- In templates, `settings` is what was written and `step` is what happened. `settings` can't just be `step.SequenceItem`, because in breadcrumbs and titles it has its templates filled in.
+- A variable with a built-in name is an error. It used to replace the built-in one in every later step, and one called `step` would break the default `stderr_template`, just when something has failed.
 - `is_fan_out` is the only switch for a fan-out, so that a script reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `ScriptChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
 - `fan_out_no` is text even when it's only `3`, so that a template doesn't break when a second fan-out is added. It isn't called an id, because it's the item's place in the list, and changes if the list does.
@@ -105,7 +107,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
 - `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
-- An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
+- An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_step.Model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, so `{{this_model}}` is blank without an error, but `{{this_model.x}}` fails the step.
 - A `new_variables` value only keeps its type if it is one `{{expression}}`, ignoring any spaces around it. Anything else is text, even `value: 5`. There's no setting for a type, because an expression can already give any of them, as the README shows.
 - The script's `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run, and is the folder PlainSequencer was started in if left out. Neither changes the other.
@@ -119,32 +121,24 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - Scriban's `string.split` drops empty parts.
 - Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those two limits off, so a template that loops forever will hang. Scriban's limit on nesting is still on, so writing out data that is nested about 20 levels deep, such as with `{{model}}`, fails the step.
 - JSON nested more than 64 levels deep is treated as text, without an error. That is Newtonsoft.Json's protection against a crash, so leave it on.
-- In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
+- In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.step.FailMessage}}`, as in `test1.yml`.
 
 ## Proposals
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Give what templates can use shorter names
-   - Replace `sequence_item_run`, `sequence_item_result` and `sequence_item_node` with one name, `step`, and `prev_sequence_item_run` and `prev_sequence_item_result` with `prev_step`. So it would be `{{step.FailMessage}}` and `{{prev_step.Model}}`.
-   - Observation: those three names are already the same object, and so are the two `prev_` ones, for the step before.
-   - Also rename `sequence_item` to `settings`, and `prev_sequence_item` to `prev_settings`. So `settings` is what was written, such as `{{settings.http.url}}`, and `step` is what happened.
-   - Also make it an error for a variable to have the same name as a built-in one. Now it replaces the built-in one in every later step, without an error, and short names such as `settings` and `step` are much more likely to clash. A variable called `step` would also break the default `stderr_template`, just when something has failed.
-   - Observation: `ScriptChecker.cs` can find most of those before anything runs, from the keys of `new_variables` and the `variable_name` of loads. A key that is a template can only be checked when its step runs. `this_model`, `response`, `read` and `breadcrumb` are built-in names too, though only some templates have them.
-   - Observation: `settings` can't just be `step.SequenceItem`, because in breadcrumbs and titles it has its templates filled in.
-   - Observation: the old names are in the default `stderr_template`, the example scripts, the tests, the README and the comments in `SequenceScript.cs`. A mistake in a breadcrumb or title gives no error, so search for the old names rather than wait for something to fail.
-   - Observation: do this and the next one before the documentation, or parts of it would need rewriting.
-2. Rename 'script' to 'recipe', because it's fun
+1. Rename 'script' to 'recipe', because it's fun
    - Observation: it suits the project, and the rest still fits, as a recipe has steps. It also sets a recipe apart from the Python and shell scripts that its steps can run.
    - Observation: no setting or option has 'script' in its name yet, so recipes and commands wouldn't change. It's the words in the README, `--help`, comments and errors, and C# names such as `SequenceScript` and `ScriptChecker`. `--check-script`, from below, would be `--check-recipe`.
    - Observation: say once, early in the README, that a recipe is a YAML or JSON file of steps, as people will look for the word 'script'.
+   - Observation: do this before the documentation, or parts of it would need rewriting.
    - Observation: it would touch nearly every file, so do it by itself, and perhaps with the new name for PlainSequencer, as both change the same places.
    - Related side note: could rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
-3. Fix two things in `http` steps
+2. Fix two things in `http` steps
    - Observation: a `body` on a `get` is dropped without an error, as `SequenceItemHttp.cs` only sends one with other methods. It could be a mistake that `ScriptChecker.cs` finds, or be sent, as some APIs want it. Otherwise it belongs in "What goes wrong quietly" in the README.
    - Observation: leaving out `method` fails the step with "Value cannot be null. (Parameter 'method')". It could default to `get`, as a missing setting should mean the default.
    - Observation: do this before the documentation, so that it doesn't have to explain them.
-4. Create Markdown or HTML documentation of the steps, with examples
+3. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there explain many of the settings, so start from those, but not most of the `http` ones, which need working out from `SequenceItemHttp.cs`.
@@ -156,18 +150,18 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: the test should look for each setting in the section it belongs to, as words such as `name` and `check` are everywhere.
    - Observation: GitHub skips the tests for pushes that only change `.md` files, so `tests.yml` needs an exception for the files that the test reads.
    - Observation: moving the Python and browser sections out of the README takes about 320 of its 1,205 lines. Leave a short example and a link for each.
-5. Add to the `--live` page
+4. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
-6. Find broken templates before a script runs
+5. Find broken templates before a script runs
    - Observation: a template is only parsed when its step runs, so a missing `}}` or `end` in the last step is found after the rest have run. In the fail hole, it's only found once something else has failed.
    - Observation: Scriban's `Template.Parse` finds these without running anything, so `ScriptChecker.cs` could list them with its other mistakes, in every run.
    - Observation: it needs to know which settings are templates. The code in a `python` step isn't one. A mistake in a breadcrumb template never fails the step, so that can't become an error here. It could be a hint in the next proposal.
    - Observation: a test could check that no template setting is missed, as one does for the kinds of step.
-7. Add `--check-script`, which checks a script without running it, and gives hints too
+6. Add `--check-script`, which checks a script without running it, and gives hints too
    - Observation: do the one above first, as every run already finds the other mistakes before its first step. This adds not running the script, and the hints.
    - Observation: hints are for things that work but might not be meant. Examples are `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`, and `{{this_model}}` where it's always blank. Two or three good ones are needed to make this worthwhile.
    - Observation: "What goes wrong quietly" in the README is a list of more, so see which of those can be found without running the script.
@@ -175,13 +169,13 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: only mistakes should change the exit code, so that a hint never fails a build.
    - Observation: it can't find a typo such as `{{model.nmae}}`, as the model depends on real replies. So it should say that it found no mistakes, not that the script works.
    - Observation: it isn't called `--check`, because `check` is a kind of step.
-8. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+7. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
-9. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+8. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
    - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
-   - Observation: this uses the names from the first proposal. `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
+   - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
    - Observation: some kinds of step add members of their own, such as `WorkingUri`, `WorkingMethod` and `WorkingBody` for `http`.
    - Observation: `.Parent` and `.Children` are steps too, with the same list, so say that once rather than go deeper. `response.Headers` and `response.RequestMessage` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `HttpClientProvider`.

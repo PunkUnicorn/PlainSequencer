@@ -169,7 +169,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 |---|---|
 | `model` | What the step was given. In the first step of the `fail_hole`, it's all of this list, as the failed step had it |
 | `args` | The command line's `--args`, such as `{{args.city}}`. One that wasn't given is blank |
-| Any variable | From the `new_variables` and loads of earlier steps. One with the same name as something in this list replaces it |
+| Any variable | From the `new_variables` and loads of earlier steps. It [can't have the same name](#mistakes-in-scripts) as anything else that templates have |
 | `now` | The date and time |
 | `run_id` | The script's `run_id`, or 8 random letters and numbers |
 | `is_windows` | Whether this computer runs Windows |
@@ -179,11 +179,9 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `fan_out_no` | Which item this is, in every step after a fan out too, such as `2-1`. Blank without a fan out |
 | `peer_index` | Which item this is as a number, only in the step that fans out. 0 in any other |
 | `unique_no` | This step's own number |
-| `sequence_item` | This step's settings, as they are in the script, such as `{{sequence_item.name}}` |
-| `sequence_item_run` | This step as it runs, such as `.Model`, `.FailMessage` and `.Started` |
-| `sequence_item_result` | This step's result once it has one, such as `.ActionResult` and `.IsFail` |
-| `sequence_item_node` | This step's place in the run, such as `.Name`, `.PeerIndex`, `.PeerCount` and `.Parent` |
-| `prev_sequence_item`, `prev_sequence_item_run`, `prev_sequence_item_result` | The same three for the step before |
+| `settings` | This step's settings, as they are in the script, such as `{{settings.name}}` |
+| `step` | What happened in this step, such as `.Model`, `.Started`, `.FailMessage`, and `.ActionResult` once it has one. Also its place in the run, such as `.Name`, `.PeerIndex`, `.PeerCount` and `.Parent` |
+| `prev_settings`, `prev_step` | The same two for the step before |
 | `next_sequence_items` | The settings of the steps after this one, as a list |
 | `command_args` | The command line's options: `.YamlFile`, `.JsonFile`, `.IsStdIn`, `.IsStdInModel`, `.Direct`, `.Args`, `.Hide`, `.IsQuiet`, `.IsVerbose`, `.ProgressFile`, `.IsErrorsToStdOut`, `.IsNoExpandable`, `.HtmlFile` and `.GraphFiles` |
 
@@ -213,9 +211,9 @@ In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is 
 
 They have the usual, with these differences:
 
-- `sequence_item` has the step's settings filled in, so `{{sequence_item.http.url}}` is the real address instead of its template.
+- `settings` has the step's settings filled in, so `{{settings.http.url}}` is the real address instead of its template.
 - `breadcrumb` is which item of a fan out this is, then the step's own `breadcrumb`. That one can't use itself.
-- There's no `this_model`, but `success_breadcrumb` can show the result with `{{sequence_item_result.ActionResult}}`. Titles can't, as they're filled in when the step starts.
+- There's no `this_model`, but `success_breadcrumb` can show the result with `{{step.ActionResult}}`. Titles can't, as they're filled in when the step starts.
 - A mistake never fails the step. The default is used instead, without an error.
 
 </details>
@@ -265,7 +263,7 @@ The progress has a line when each step starts, and another when it succeeds or f
 
 ```yaml
   - name: get pokemon
-    fail_breadcrumb: '{{run_id}} - {{breadcrumb}} - Failed: {{sequence_item_run.FailMessage}}'
+    fail_breadcrumb: '{{run_id}} - {{breadcrumb}} - Failed: {{step.FailMessage}}'
     http:
       breadcrumb: 'look up pokemon number {{model.pokemon_id}}'
       method: get
@@ -446,6 +444,8 @@ To save a step's result, put the `save` inside its `http`, `run` or other sectio
         filename: people.json
 ```
 
+A variable can't have the name of something that templates already have, such as `model`, `step` or `run_id`. [What each setting can use](#what-each-setting-can-use) lists them all. Otherwise it would replace that in every later step. If a name in `new_variables` is a template itself, it's only checked when its step runs, and fails the step.
+
 All the mistakes are listed at once, including those in the `fail_hole`. Things that are meant to work together, such as `save` with `saves`, or a `python` step's `file` with `code`, aren't mistakes. Nor is a section with nothing in it.
 
 ## What goes wrong quietly
@@ -457,7 +457,7 @@ These don't give an error, so they're worth knowing about if a script does somet
 | A name that doesn't exist, such as `{{modle}}` or `{{model.nmae}}` | It's blank. Something inside it, such as `{{modle.id}}`, fails the step |
 | An `--args` value that wasn't given, such as `{{args.city}}` | It's blank |
 | `{{this_model}}`, where there's [no result yet](#what-each-setting-can-use) | It's blank. Something inside it fails the step |
-| A variable with the same name as [a built-in one](#what-each-setting-can-use), such as `run_id` | It replaces the built-in one in later steps |
+| A variable with the same name as one of Scriban's own groups of functions, such as `date` or `string` | It replaces them in later steps, so `{{date.now}}` is blank |
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
@@ -1170,8 +1170,8 @@ fail_hole:
   sequence:
     - name: save fail
       save:
-        filename: 'failed {{model.sequence_item_node.Name}}.txt'
-        content_template: '{{model.sequence_item_run.FailMessage}}'
+        filename: 'failed {{model.step.Name}}.txt'
+        content_template: '{{model.step.FailMessage}}'
 ```
 
 A `browser` step can fail because a page was slow, so it can be worth a retry, with less of a wait for each try:
