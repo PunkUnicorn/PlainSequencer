@@ -144,7 +144,99 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `is_windows` | Whether this computer runs Windows. See [Commands for both Windows and Linux](#commands-for-both-windows-and-linux) |
 | `start_directory`, `working_directory`, `command_directory` | See [Settings for longer sequences](#settings-for-longer-sequences) |
 
-The full list is in the comments of `PlainSequencer/Script/SequenceScript.cs`.
+### What each setting can use
+
+Most settings can use the same things, called "the usual" here. Expand the lists below for everything in them.
+
+| Settings | What they can use |
+|---|---|
+| Most text settings in a step, such as `url`, `args`, `new_model_template` or `pass_template` | The usual |
+| `new_variables`, and a save inside another kind of step | The usual, and `this_model` |
+| A save inside an `http` step | The usual, `this_model` and `response` |
+| A `browser` step's actions | The usual, and `read` |
+| A save inside a `browser` step | The usual, `this_model` and `read` |
+| A `breadcrumb` | The usual, with the step's own settings filled in |
+| `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb`, `display_title` and `display_model_title` | The same as a `breadcrumb`, and the `breadcrumb` itself |
+| `fan_out_model` | The usual, but from before the fan out, so `model` is the whole list |
+| `python_exec`, `browser_channel` and `browser_executable_path`, at the top of the script | The usual, from the step that uses them |
+| `working_directory` and `command_directory`, at the top of the script | Only a few things, as no step has started yet |
+| `stderr_template`, in the `fail_hole` | The usual, from the step that failed |
+
+<details>
+<summary><b>The usual:</b> everything that most settings can use</summary>
+
+| Name | What it is |
+|---|---|
+| `model` | What the step was given. In the first step of the `fail_hole`, it's all of this list, as the failed step had it |
+| `args` | The command line's `--args`. It's null if there are none at all, so use `{{args?.name}}` for an optional one |
+| Any variable | From the `new_variables` and loads of earlier steps. One with the same name as something in this list replaces it |
+| `now` | The date and time |
+| `run_id` | The script's `run_id`, or 8 random letters and numbers |
+| `is_windows` | Whether this computer runs Windows |
+| `start_directory` | The folder PlainSequencer was started in |
+| `working_directory` | The script's `working_directory` as a full path, or blank if it doesn't have one |
+| `command_directory` | The folder that commands run in, as a full path |
+| `fan_out_no` | Which item this is, in every step after a fan out too, such as `2-1`. Blank without a fan out |
+| `peer_index` | Which item this is as a number, only in the step that fans out. 0 in any other |
+| `unique_no` | This step's own number |
+| `sequence_item` | This step's settings, as they are in the script, such as `{{sequence_item.name}}` |
+| `sequence_item_run` | This step as it runs, such as `.Model`, `.FailMessage` and `.Started` |
+| `sequence_item_result` | This step's result once it has one, such as `.ActionResult` and `.IsFail` |
+| `sequence_item_node` | This step's place in the run, such as `.Name`, `.PeerIndex`, `.PeerCount` and `.Parent` |
+| `prev_sequence_item`, `prev_sequence_item_run`, `prev_sequence_item_result` | The same three for the step before |
+| `next_sequence_items` | The settings of the steps after this one, as a list |
+| `command_args` | The command line's options: `.YamlFile`, `.JsonFile`, `.IsStdIn`, `.IsStdInModel`, `.Direct`, `.Args`, `.Hide`, `.IsQuiet`, `.IsVerbose`, `.ProgressFile`, `.IsErrorsToStdOut`, `.IsNoExpandable`, `.HtmlFile` and `.GraphFiles` |
+
+In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is from any earlier fan out, and `unique_no` is only what the next number will probably be.
+
+</details>
+
+<details>
+<summary><b><code>this_model</code>, <code>response</code> and <code>read</code>:</b> what some settings have as well</summary>
+
+| Name | What it is |
+|---|---|
+| `this_model` | The step's own result, which the next step gets as its `model`. A `save` that is a step of its own doesn't have it, and saves its `model` |
+| `response.StatusCode` | Such as `OK` or `NotFound` |
+| `response.ReasonPhrase` | The words the server sent with the status |
+| `response.IsSuccessStatusCode` | True or false |
+| `response.Headers` | The reply's headers |
+| `response.ContentLength` | The size of the reply |
+| `response.Content` | The same as `this_model` |
+| `response.RequestMessage` | What was sent, such as `{{response.RequestMessage.RequestUri}}` |
+| `read` | What earlier actions in the same `browser` step read, by name, such as `{{read.price}}` |
+
+</details>
+
+<details>
+<summary><b>Breadcrumbs and titles:</b> how they differ</summary>
+
+They have the usual, with these differences:
+
+- `sequence_item` has the step's settings filled in, so `{{sequence_item.http.url}}` is the real address instead of its template.
+- `breadcrumb` is which item of a fan out this is, then the step's own `breadcrumb`. That one can't use itself.
+- There's no `this_model`, but `success_breadcrumb` can show the result with `{{sequence_item_result.ActionResult}}`. Titles can't, as they're filled in when the step starts.
+- A mistake never fails the step. The default is used instead, without an error.
+
+</details>
+
+<details>
+<summary><b>Folders at the top of the script:</b> the few things they can use</summary>
+
+`working_directory` and `command_directory` can use `args`, `command_args`, `run_id`, `start_directory`, `is_windows` and `now`. `command_directory` can use `working_directory` too.
+
+</details>
+
+<details>
+<summary><b>Not templates:</b> settings that are used just as they're written</summary>
+
+- Names: a step's `name`, a load's `variable_name`, and the names of `header`, `query` and `read` values.
+- `display_icon`, and an `http` step's `method` and `content_type`.
+- The `code` of a `python` step, and the contents of its `file`. They get their values [as data](#python) instead.
+- The script's own `name` and `run_id`.
+- Numbers, true or false settings, and `retry_type`.
+
+</details>
 
 ## Console output
 
