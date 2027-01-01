@@ -647,6 +647,40 @@ sequence:
             Text(result).Should().Be($"{Directory.GetCurrentDirectory()}|{Path.GetFullPath("data")}|{Path.GetFullPath("some/tools")}");
         }
 
+        private const string WhichSystem = "{{if is_windows}}windows{{else}}other{{end}}";
+
+        [Fact]
+        public void IsWindows_IsInStepsAndDirectories()
+        {
+            var result = RunYaml($@"
+working_directory: '{{{{args.folder}}}}/work-{WhichSystem}'
+command_directory: '{{{{args.folder}}}}/commands-{WhichSystem}'
+sequence:
+  - name: a
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{WhichSystem} {{{{working_directory}}}} {{{{command_directory}}}}'
+");
+
+            var system = IsWindows ? "windows" : "other";
+            Text(result).Should().StartWith($"{system} ").And.Contain($"work-{system}").And.EndWith($"commands-{system}");
+        }
+
+        [Fact]
+        public void IsWindows_CanChooseTheCommand()
+        {
+            File.WriteAllText(Path.Combine(folder, "a.txt"), "");
+
+            Text(RunYaml(@"
+command_directory: '{{args.folder}}'
+sequence:
+  - name: list
+    run:
+      exec: '{{if is_windows}}cmd{{else}}ls{{end}}'
+      args: '{{if is_windows}}/c dir /b a.*{{else}}a.txt{{end}}'
+")).Should().Be("a.txt");
+        }
+
         [Fact]
         public void StartDirectory_CanBeLoadedFrom_WhateverTheWorkingDirectoryIs()
         {

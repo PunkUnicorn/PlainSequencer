@@ -78,6 +78,7 @@ namespace PlainSequencer.SequenceItemActions
                 ["working_directory"] = session.WorkingDirectory,
                 ["command_directory"] = session.CommandDirectory,
                 ["start_directory"] = session.StartDirectory,
+                ["is_windows"] = OperatingSystem.IsWindows(),
                 ["command_args"] = commandLineOptions,
                 ["args"] = GetArgs(commandLineOptions),
                 ["model"] = model,

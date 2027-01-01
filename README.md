@@ -141,6 +141,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `fan_out_no` | Which item this is, in the step that fans out and every step after it, such as `3`, or `2-1` for the first item inside the second. It's blank without a fan out. See [Telling items apart](#telling-items-apart) |
 | `peer_index` | Which item this is as a number, starting at 1. Only in the step that fans out, and 0 in any other |
 | `unique_no` | This step's own number, which no other step in the run has. Each item of a fan out has its own, and retries keep the same one |
+| `is_windows` | Whether this computer runs Windows. See [Commands for both Windows and Linux](#commands-for-both-windows-and-linux) |
 | `start_directory`, `working_directory`, `command_directory` | See [Settings for longer sequences](#settings-for-longer-sequences) |
 
 The full list is in the comments of `PlainSequencer/Script/SequenceScript.cs`.
@@ -956,10 +957,41 @@ Items of a fan out each have their own sessions, even with the same name and at 
 
 ## Text in commands
 
-A `run` step sends the model to its program as UTF-8, and expects UTF-8 back. What `--stdin` and `--stdin-model` read should be UTF-8 too. Some programs on Windows use an older encoding unless you ask them not to:
+A `run` step gives the model to its program as UTF-8, and expects UTF-8 back. What `--stdin` and `--stdin-model` read should be UTF-8 too. On Windows, PlainSequencer sets up commands to work that way, so this keeps every letter of the file names:
 
-- Python needs `-X utf8`, as in `args: -X utf8 script.py`. A `python` step does this for you.
-- Commands built into `cmd.exe`, such as `dir`, need `chcp 65001` and then another `cmd`, as in `args: /c "chcp 65001 >nul && cmd /c dir"`.
+```yaml
+sequence:
+  - name: get directory listing
+    run:
+      exec: cmd
+      args: /c dir
+      save:
+        filename: directory-listing.txt
+```
+
+`dir` isn't a program, but a command inside `cmd`, so `cmd` is what to run. The `/c` tells it to do one command, then finish.
+
+### Why the encoding matters
+
+Programs hand each other bytes, not letters, so both sides have to agree which bytes mean which letters. PlainSequencer always reads a program's output as UTF-8, which covers every alphabet. But on Windows, each command window (a "console") has its own encoding, and it's usually an old one, such as 437, a set of 256 characters from the 1980s. Tools such as `cmd` and PowerShell write in whatever their console is set to. Plain English letters have the same bytes in both, so everything looks fine until a `é` or a `£` comes along and turns into `�`. Letters that the old encoding doesn't have at all, such as some Greek ones, are lost before PlainSequencer sees them, so it can't repair them afterwards.
+
+So on Windows, PlainSequencer switches each `run` step's console to UTF-8 before the program starts. Both sides then agree, and the letters arrive whole. It only affects that step's own hidden console, not your terminal or the rest of Windows, and adds a fraction of a second to the step. Linux and Mac normally use UTF-8 already, so nothing is changed there.
+
+If you still see `�` in a step's output, its program ignores the console and writes an older encoding of its own. Look for an option of the program's to change that. For example, older versions of Python need `-X utf8`, as in `args: -X utf8 script.py`. A `python` step does this for you.
+
+### Commands for both Windows and Linux
+
+The commands themselves are often different. `is_windows` is true on Windows, and false anywhere else, so a template can choose:
+
+```yaml
+sequence:
+  - name: get directory listing
+    run:
+      exec: '{{if is_windows}}cmd{{else}}ls{{end}}'
+      args: '{{if is_windows}}/c dir{{end}}'
+```
+
+This suits a word or two. If the commands are very different, a [`python` step](#python) is easier to read.
 
 ## When a step fails
 

@@ -173,7 +173,8 @@ namespace PlainSequencer
                 ["run_id"] = RunId,
                 ["command_args"] = commandLineOptions,
                 ["args"] = SequenceItemStatic.GetArgs(commandLineOptions),
-                ["start_directory"] = StartDirectory
+                ["start_directory"] = StartDirectory,
+                ["is_windows"] = OperatingSystem.IsWindows()
             };
             WorkingDirectory = FindDirectory(script.working_directory, directoryModel, "");
 
