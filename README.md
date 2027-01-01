@@ -233,6 +233,43 @@ sudo apt install graphviz
 
 If there is nothing to draw an image with, that's an error before the script runs. If the drawing itself goes wrong, the script has already run, so its result is still there, but the exit code is 1.
 
+## Watching a run as it happens
+
+Use `--live` with a port to watch the graph grow while the script runs:
+
+```
+PlainSequencer --yaml script.yml --live 8080
+```
+
+It opens a page in your browser, and the run starts once the page is ready, or after 10 seconds without it. Steps are amber while they're running, with a dashed border while they wait to retry. Click one to see what it has done so far. It's the same page as `--graph-file run.html`, so moving around works in the same way.
+
+When the run ends, the page keeps the finished graph for as long as it's open. It came from the run, so refreshing it then won't work. To keep a copy, use `--graph-file run.html` as well.
+
+You can close the page at any time, and the run carries on. It only shows the run, and can't change it. The result and the exit code are the same as without it.
+
+| Option | What it does |
+|---|---|
+| `--live 8080` | Makes up an address on that port with a random code in it, such as `http://localhost:8080/3f9a1c07b2d4e6f8` |
+| `--live http://localhost:8080/my-run` | Uses that address, so you know it beforehand |
+| `--live-no-open` | Doesn't open the browser, and starts the run straight away. A page that you open later catches up |
+
+The address is shown with the progress. `--quiet` hides that, so to use it with `--live-no-open`, give a whole address or a `--progress-file`.
+
+Only the computer that's running the script can see the page. To watch from another one, such as for a Raspberry Pi without a screen, forward the same port with `ssh`:
+
+```
+ssh -L 8080:localhost:8080 pi@raspberrypi
+PlainSequencer --yaml script.yml --live http://localhost:8080/my-run --live-no-open
+```
+
+Then open `http://localhost:8080/my-run` on your own computer while it runs.
+
+Secrets are hidden in the same way as on the other pages, including any named with `--hide`. An address that you choose is easier to guess than a random one, for other programs and people using the same computer.
+
+A graph of more than 200 steps is redrawn without an animation. One with hundreds of items is very wide, so zoom in to read it.
+
+If the port is already in use, or the address isn't for `localhost`, that's an error before the script runs.
+
 ## Mistakes in scripts
 
 A setting that PlainSequencer doesn't know, such as a typo, stops the script before any of it runs. The error lists all of them, and where they are:

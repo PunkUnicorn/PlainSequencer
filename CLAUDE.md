@@ -24,7 +24,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
-- `HttpSequencer_UnfinishedRun.cs` covers how a run is drawn before it ends.
+- `HttpSequencer_UnfinishedRun.cs` covers how a run is drawn before it ends, and `HttpSequencer_LivePage.cs` covers `--live`. Give tests their own `LivePage`, as the usual one opens the real browser.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
 - To test that items run at the same time, have them wait for each other, as `MeetingApi` does in `HttpSequencer_FanOut.cs`.
 - Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
@@ -45,6 +45,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `Logging/LogSequence.cs` records the run in a `RunRecord`, which is only facts. Its `Steps` are as if they ran one at a time, whatever order they started in, and a fail hole's first step has the failed step as its `CausedBy`. A step's `Number` is the order it started in, which never changes, while its place in `Steps` can until the run ends. `SequenceDiagramWriter.cs`, `HtmlWriter.cs`, `DotWriter.cs` and `GraphPageWriter.cs` each draw it, so put how something looks in those, and add another writer for another kind of output. The page's styles are in `HtmlPage.html`. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
 - `Graphs/GraphDrawer.cs` writes the `--graph-file` files, from `DotWriter`'s notation. For images it uses `InstalledGraphviz.cs`, or else `BrowserGraphviz.cs`, which runs `Graphs/wasm-graphviz` in Edge or Chrome without Playwright. Always give that browser a new profile, as reusing one sometimes makes it hang.
 - `Logging/GraphPageWriter.cs` and `GraphPage.html` make the `--graph-file run.html` page. The page draws `DotWriter`'s notation itself, with the scripts in `Graphs/d3-graphviz`, so writing it needs no Graphviz or browser. It finds a step's details by its id in the notation. `HtmlDetailsWriter.cs` writes those details for both web pages. Only put data in the page as encoded HTML, never inside a script.
+- `Live/LivePage.cs` serves the `--live` page with .NET's `HttpListener`, and `LiveAddress.cs` reads the option. It's the same `GraphPage.html`, which starts empty and is sent updates as server-sent events. An update has the whole notation, and the details of each step that has changed since the last one, going by its `Version`. Anything new that changes the `RunRecord` must go through `Change` or `Changed` in `LogSequence`, or the page won't be told.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
@@ -61,6 +62,10 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `is_fan_out` is the only switch for a fan-out, so that a script reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `ScriptChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
 - A step can't be started in the background while the rest carries on. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
+- The `--live` page can only be looked at, and only from this computer. It checks the request's `Host`, as a website can point its own name at localhost, and a port gets a random code in its address. Trouble with the page never changes how a run goes.
+- A `--live` step is sent with all of its details, rather than when it's clicked, because the program has gone by the end of the run.
+- While a run is going on, its graph doesn't say how long a step has taken so far. Otherwise it would change all the time, and be redrawn.
+- The `--live` page turns off `tweenPaths` in d3-graphviz, which took 5 seconds for each redraw of 100 items.
 - The browser part is only ever loaded from its own folder. A script can't choose what is loaded, because it has code to run.
 - A `python` step runs the installed Python as a separate program, so that any package works, and a crash can't take PlainSequencer down.
 - The code in a `python` step isn't a Scriban template, because Python's own braces would clash. It gets its values as data instead.
@@ -73,6 +78,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
 - A `new_variables` value only keeps its type if it is one `{{expression}}`, ignoring any spaces around it. Anything else is text, even `value: 5`. There's no setting for a type, because an expression can already give any of them, as the README shows.
 - The script's `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run, and is the folder PlainSequencer was started in if left out. Neither changes the other.
+- In `GraphPage.html`, each redraw puts the graph back to how Graphviz has it, so `drawn` adds the page's own classes and attributes again. A redraw and a zoom stop each other, so they take turns, using `movement` and `isRedrawing`.
+- Reading `LogSequence.Record` while steps are running needs `Read`, which holds them up, so keep it quick.
 - With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`.
 - In a `browser` step's actions, `read` has what its earlier actions read. It is only there, as after the step the same things are in `this_model`, or the next step's `model`.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`. Renaming a step's public properties breaks scripts.
@@ -87,29 +94,21 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Watch a run as it happens, with `--live 8080`, which serves a page on localhost that updates until the run ends
-   - Observation: this is for watching one run, which still ends with its usual exit code. A server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
-   - Observation: the `--graph-file run.html` page is a good start. It draws `DotWriter`'s notation itself, and d3-graphviz can animate from one graph to the next. `DotWriter.Write` with `isNumbered` gives each step an id that stays the same. `LogSequence` is already told when each step starts, retries, fails and finishes.
-   - Observation: .NET's own `HttpListener` is enough, as the tests already use it, so there is nothing to install. Server-sent events would be a simple way to send the updates.
-   - Observation: a short run is over before anyone can open the page, as `test1.yml` takes about 2 seconds. It needs a decision on whether to open the browser itself, or wait for the first viewer.
-   - Observation: when the run ends, the page should keep the finished graph and say that it's over. Refreshing it will then fail, so `--graph-file run.html` is still the one to keep.
-   - Observation: the writers already show a step that is running, or waiting to retry. They leave out how long it has taken so far, so that the notation only changes when something happens.
-   - Decision: it takes either a port, as `--live 8080`, which makes up a random code for the address, or a full address, as `--live http://localhost:8080/my-run`, which is used as it is. It opens the browser unless `--live-no-open` is set.
-   - Observation: the page reads the `RunRecord` while the run changes it, so that needs locking. `LogSequence` locks all of its changes already, so read it through there.
-   - Observation: each new step can move the whole graph, so limit it to a few updates a second. A big fan out may be slow to draw again.
-   - Observation: other programs on the computer can read a localhost port, and a website can sometimes trick a browser into reading it. Make it view only, with a random code in its address, check the request's `Host`, and put everything through `Hide`.
-   - Observation: only listen on localhost. To watch a run on another computer, such as a headless Raspberry Pi, `ssh -L 8080:localhost:8080` does it without opening anything to the network.
-   - Observation: leave these for later: showing the steps that haven't run yet in grey, buttons to pause or stop, and a live railway line.
-   - Thought: the live page could have a 'save as'
-2. Investigate letting a script customise its sequence diagram, web page and graph
+1. Investigate letting a script customise its sequence diagram, web page and graph
    - Observation: start with what someone would want to change. Likely ones are a step's title or colour, the text on an arrow, and leaving out steps that aren't interesting, such as transforms.
    - Observation: a setting that means the same in all three is best, such as a step's `title`, put in the `RunRecord` for each writer to use. Templates for a whole output would tie scripts to how the writers work inside.
    - Observation: `breadcrumb` and `stderr_template` are already customised with templates, so follow how they work. A mistake in one should fall back to the default, and never fail the step. What they make must still go through `Hide`.
-3. Create Markdown or HTML documentation of the steps, with examples
+2. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.
    - Observation: best done after the changes above, as they change settings that it would describe.
+3. Add to the `--live` page
+   - Thought: the live page could have a 'save as'
+   - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
+   - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
+   - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
+   - Observation: a server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
 
 ## Previous trip-over points, now resolved
 

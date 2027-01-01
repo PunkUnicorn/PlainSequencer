@@ -1,15 +1,18 @@
 using FluentAssertions;
 using Newtonsoft.Json.Linq;
+using PlainSequencer;
 using PlainSequencer.Browser;
 using PlainSequencer.Live;
 using PlainSequencer.Options;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -270,6 +273,107 @@ sequence:
 
             during.Should().Contain("http, running").And.Contain("Running. 2 steps so far");
             (await staying).Should().ContainAll("The run has ended", "Result", "first", "second", "(hidden) and more").And.NotContain("running");
+        }
+
+        [Fact]
+        public async Task OtherPages_CanBeWrittenInTheSameRun()
+        {
+            var (html, graph) = (Path.Combine(folder, "run.html"), Path.Combine(folder, "graph.html"));
+            var filename = Path.Combine(folder, "script.yaml");
+            File.WriteAllText(filename, Many(2));
+            Task<List<JObject>> watching = null;
+
+            ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Live = address, HtmlFile = html, GraphFiles = new[] { graph } },
+                livePage: new LivePage(url => watching = Task.Run(() => WatchAsync(url)), TimeSpan.FromMinutes(1))).IsSuccess.Should().BeTrue();
+
+            ((string)(await watching).Last()["Heading"]).Should().Contain("Succeeded in");
+            File.ReadAllText(html).Should().Contain("Succeeded in");
+            File.ReadAllText(graph).Should().Contain("Succeeded in").And.Contain("about-step4").And.NotContain("connect-src").And.NotContain("data-live=");
+        }
+
+        /// <summary>Runs the real program, with one step that waits for an API of its own until something has happened</summary>
+        private async Task<(int ExitCode, string StdOut, string StdErr)> RunProgramAsync(string options, string lastStep, Func<Task> duringRequest, string path = null)
+        {
+            using var api = new HttpListener();
+            var apiUrl = $"http://localhost:{FindPort()}/";
+            api.Prefixes.Add(apiUrl);
+            api.Start();
+
+            var script = Path.Combine(folder, "real.yaml");
+            File.WriteAllText(script, $"sequence:\n  - name: waits\n    http: {{ method: get, url: '{apiUrl}' }}\n{lastStep}");
+            var start = new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{script}\" {options}")
+            {
+                RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+            };
+            if (path is not null)
+                start.Environment["PATH"] = path + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+
+            using var process = Process.Start(start);
+            var (stdOut, stdErr) = (process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+            var ended = process.WaitForExitAsync();
+
+            var request = api.GetContextAsync();
+            await Task.WhenAny(request, ended);
+            request.IsCompleted.Should().BeTrue(ended.IsCompleted ? await stdErr : "");
+            await duringRequest();
+            var response = (await request).Response;
+            await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes("7"));
+            response.Close();
+
+            await ended;
+            return (process.ExitCode, (await stdOut).Replace("\r", "").Trim(), await stdErr);
+        }
+
+        [Theory]
+        [InlineData("  - name: last\n    transform: { new_model_template: '{{model + 1}}' }\n", 0, "8", "Succeeded in")]
+        [InlineData("  - name: last\n    check: { pass_template: 'false' }\n", 1, "", "Failed")]
+        public async Task RealProgram_KeepsItsOutputAndExitCode_AndThePageGetsTheEnd(string lastStep, int exitCode, string stdOut, string heading)
+        {
+            Task<List<JObject>> watching = null;
+            var result = await RunProgramAsync($"--live {address} --live-no-open --quiet", lastStep, async () =>
+            {
+                watching = Task.Run(() => WatchAsync(address));
+                // So that the other has most likely started too
+                await WatchAsync(address, most: 1);
+                await Task.Delay(500);
+            });
+
+            result.ExitCode.Should().Be(exitCode, result.StdErr);
+            result.StdOut.Should().Be(stdOut);
+            ((string)(await watching).Last()["Heading"]).Should().Contain(heading);
+        }
+
+        private class LinuxFactAttribute : FactAttribute
+        {
+            public LinuxFactAttribute()
+            {
+                if (!OperatingSystem.IsLinux())
+                    Skip = "Only Linux has xdg-open";
+            }
+        }
+
+        /// <summary>With a stand-in for xdg-open, which opens the real browser. Windows has nothing like it to stand in for</summary>
+        [LinuxFact]
+        public async Task RealProgram_OpensTheBrowser_WithoutItsOutput()
+        {
+            var opened = Path.Combine(folder, "opened");
+            var program = Path.Combine(folder, "xdg-open");
+            File.WriteAllText(program, $"#!/bin/sh\necho noise\necho noise >&2\necho \"$1\" > '{opened}.part'\nmv '{opened}.part' '{opened}'\n");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(program, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            // The program waits for its page, so this has to open it before the step can start
+            var viewing = Task.Run(async () =>
+            {
+                while (!File.Exists(opened))
+                    await Task.Delay(20);
+                return await WatchAsync(File.ReadAllText(opened).Trim());
+            });
+            var result = await RunProgramAsync($"--live {address} --quiet", "", () => Task.CompletedTask, folder);
+
+            result.Should().Be((0, "7", ""));
+            File.ReadAllText(opened).Trim().Should().Be(address);
+            ((string)(await viewing).First()["Heading"]).Should().Contain("Running. 0 steps so far");
         }
 
         private static string Many(int items, string first = "") => $@"
