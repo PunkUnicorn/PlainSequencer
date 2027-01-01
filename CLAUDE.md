@@ -35,6 +35,10 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 
 Command steps start programs differently on Windows and Linux, and their tests have a command for each. GitHub runs every test on Linux after each push, from `.github/workflows/tests.yml`, so check that it passed before merging. Nothing does that for Windows, so ask for a run there if you're on Linux.
 
+### Running them faster
+
+The tests in `HttpSequencer_Browser.cs` have short time limits, so run them by themselves, after the rest. The others can run at the same time: build once, then use `dotnet test --no-build` with a `--filter` for each part.
+
 ## How it works
 
 - `Program.cs` wires everything up with Autofac. `Application.cs` loads the script, runs it, prints the result and handles the fail hole.
@@ -98,6 +102,8 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: start with what someone would want to change. Likely ones are a step's title or colour, the text on an arrow, and leaving out steps that aren't interesting, such as transforms.
    - Observation: a setting that means the same in all three is best, such as a step's `title`, put in the `RunRecord` for each writer to use. Templates for a whole output would tie scripts to how the writers work inside.
    - Observation: `breadcrumb` and `stderr_template` are already customised with templates, so follow how they work. A mistake in one should fall back to the default, and never fail the step. What they make must still go through `Hide`.
+   - Observation: the `--live` page draws a step as soon as it starts, before it has a result. So a title that uses `this_model` would need something to show until then, and a change to it must go through `Change` in `LogSequence`.
+   - Observation: leaving out a step means joining the arrows either side of it, as each step only knows its `Parent`. Decide what happens to a left-out step that fails, as hiding that would be misleading. `DotWriter`'s `StepId` must still match the step's details in the page.
 2. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
