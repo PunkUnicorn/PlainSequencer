@@ -1,4 +1,5 @@
-﻿using PlainSequencer.Script;
+﻿using PlainSequencer.Scriban;
+using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
 using System.Collections.Generic;
 using System.Linq;
@@ -6,7 +7,7 @@ using System.Linq;
 namespace PlainSequencer.SequenceScriptLoader
 {
     /// <summary>
-    /// Finds settings that can't be used together, and steps with nothing to do, before any of the script runs. Otherwise some of the script would be ignored
+    /// Finds settings that can't be used together, steps with nothing to do, and variables with a built-in name, before any of the script runs. Otherwise some of the script would be ignored
     /// </summary>
     public static class ScriptChecker
     {
@@ -57,7 +58,16 @@ namespace PlainSequencer.SequenceScriptLoader
             var fanOutSettings = FindFanOutSettings(item).ToArray();
             if (fanOutSettings.Any() && item.IsFanOutLeftOut())
                 yield return $"has a {(fanOutSettings.Length > 1 ? JoinWithAnd(fanOutSettings) : fanOutSettings[0])}, but not is_fan_out: true";
+
+            foreach (var problem in FindVariableNames(item).Select(BuiltInNames.FindProblem).Where(problem => problem is not null).Distinct())
+                yield return $"has {problem}";
         }
+
+        /// <summary>A name in new_variables can be a template. What those give is checked when the step runs</summary>
+        private static IEnumerable<string> FindVariableNames(SequenceItem item)
+            => (item?.new_variables?.Select(variable => variable.Key?.Trim()) ?? Enumerable.Empty<string>())
+                .Append(item?.load?.variable_name)
+                .Where(name => name is not null);
 
         private static IEnumerable<string> FindFanOutSettings(SequenceItem item)
         {

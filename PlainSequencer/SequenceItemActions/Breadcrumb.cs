@@ -27,7 +27,7 @@ namespace PlainSequencer.SequenceItemActions
         public Breadcrumb(ISequenceItemActionHierarchy step, IDictionary<string, object> scribanModel)
         {
             item = step.SequenceItem;
-            breadcrumbModel = new Dictionary<string, object>(scribanModel) { ["sequence_item"] = FilledIn.From(item, scribanModel) };
+            breadcrumbModel = new Dictionary<string, object>(scribanModel) { ["settings"] = FilledIn.From(item, scribanModel) };
 
             // Worked out once, so that the lines for a step match
             var stepType = StepType.Of(item);

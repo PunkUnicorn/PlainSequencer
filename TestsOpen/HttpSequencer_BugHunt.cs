@@ -454,7 +454,7 @@ namespace TestsOpen
                 YamlFile = WriteFile("both.yaml", $@"
 working_directory: '{folder.Replace('\\', '/')}'
 fail_hole:
-  stderr_template: '<{{{{fan_out_no}}}}: {{{{sequence_item_run.FailMessage}}}}>'
+  stderr_template: '<{{{{fan_out_no}}}}: {{{{step.FailMessage}}}}>'
 sequence:
   - name: fails twice
     is_fan_out: true
@@ -480,7 +480,7 @@ sequence:
             {
                 name = "passes-second-time",
                 max_retries = 1,
-                check = new Check { pass_template = "{{sequence_item_run.ActionExecuteCount > 1}}" }
+                check = new Check { pass_template = "{{step.ActionExecuteCount > 1}}" }
             });
 
             result.IsSuccess.Should().BeTrue();

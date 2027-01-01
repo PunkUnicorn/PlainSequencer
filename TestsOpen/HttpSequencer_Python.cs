@@ -89,7 +89,7 @@ sequence:
   - name: after
     transform:
       is_new_model_plain_text: true
-      new_model_template: '{{model.id}} {{who}} {{prev_sequence_item_run.PeerIndex}}'
+      new_model_template: '{{model.id}} {{who}} {{prev_step.PeerIndex}}'
 ");
             using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(PlainSequencer.Program).Assembly.Location}\" -y \"{script}\" --quiet --graph-file \"{InFolder("run.dot")}\" --args \"folder={InFolder("")}\"")
             {

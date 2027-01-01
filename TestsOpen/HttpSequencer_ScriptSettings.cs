@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Newtonsoft.Json;
 using PlainSequencer.Options;
+using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
@@ -106,6 +107,7 @@ sequence:
             load.Should().Throw<UnknownSettingsException>().WithMessage("*sequence[0].transfrom (in step 'one')*");
         }
 
+        private const string NameIsTaken = "which is the name of something that templates already have. Call it something else";
         private const string Kinds = "http, run, check, load, transform, save, python, browser";
 
         [Theory]
@@ -117,6 +119,8 @@ sequence:
         [InlineData("  - name: a", "'a' has nothing to do. It needs one of " + Kinds)]
         [InlineData("  - max_retries: 1", "Step 1 has nothing to do. It needs one of " + Kinds)]
         [InlineData("  - name: a\n    http:", "'a' has nothing to do. It needs one of " + Kinds)]
+        [InlineData("  - name: a\n    transform: { new_model_template: x }\n    new_variables: [ { key: ' step ', value: x } ]", "'a' has a variable called step, " + NameIsTaken)]
+        [InlineData("  - name: a\n    load: { csv: x, variable_name: model }", "'a' has a variable called model, " + NameIsTaken)]
         public void Clashes_AreAnError(string steps, string expected)
         {
             var result = RunYaml($"sequence:\n{steps}\n");
@@ -415,6 +419,38 @@ sequence:
         }
 
         [Fact]
+        public void NewVariables_WithABuiltInNameFromATemplate_FailTheStep()
+        {
+            var result = RunYaml($"{Data}\n      - key: '{{{{args.name}}}}'\n        value: oops{Then("never")}", "name=step");
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("new_variables has a variable called step, " + NameIsTaken);
+            result.Notation.Should().NotContain("->", "no step should run after it");
+        }
+
+        [Fact]
+        public void BuiltInNames_AreAllThatTemplatesHave()
+        {
+            // The fail hole's model is everything that the failed step's templates had
+            RunYaml(@"
+fail_hole:
+  is_fail_to_sequence: true
+  sequence:
+    - name: save names
+      save:
+        filename: '{{args.folder}}/names.txt'
+        content_template: '{{model | object.keys | array.join "" ""}}'
+sequence:
+  - name: first
+    check: { pass_template: 'false' }
+");
+
+            // These are only in some templates, so they aren't in that one
+            var onlyInSome = new[] { "this_model", "response", "read", "breadcrumb" };
+            BuiltInNames.All.Should().BeEquivalentTo(Saved("names.txt").Split(' ').Concat(onlyInSome));
+        }
+
+        [Fact]
         public void NewVariables_ArentSetByAStepThatFails()
         {
             var result = RunYaml(@"
@@ -536,7 +572,7 @@ fail_hole:
     - name: save fail
       save:
         filename: failed.txt
-        content_template: '{{model.sequence_item_run.FailMessage}}'
+        content_template: '{{model.step.FailMessage}}'
 sequence:
   - name: first
     check:

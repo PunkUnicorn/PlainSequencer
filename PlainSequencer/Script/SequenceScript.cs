@@ -56,8 +56,8 @@ namespace PlainSequencer.Script
 			/// <summary>
 			/// What is written to stderr for each step that fails. By default it is a diagram of the steps that led to it
 			/// </summary>
-			public string stderr_template { get; set; } = @"{{if !command_args.IsNoExpandable}}expandable+ {{sequence_item_node.Name}} {{if sequence_item_node.PeerIndex > 0;}}FanOut#{{sequence_item_node.PeerIndex; end}}
-{{end}}{{sequence_item_run.SequenceDiagramNotation}}{{if !command_args.IsNoExpandable}}
+			public string stderr_template { get; set; } = @"{{if !command_args.IsNoExpandable}}expandable+ {{step.Name}} {{if step.PeerIndex > 0;}}FanOut#{{step.PeerIndex; end}}
+{{end}}{{step.SequenceDiagramNotation}}{{if !command_args.IsNoExpandable}}
 end{{end}}";
 			/// <summary>
 			/// True to run the sequence below for each step that fails
@@ -95,26 +95,25 @@ end{{end}}";
 				.Hide
             args = the command line's --args, by name, such as args.output
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
-                such as model.sequence_item_run.FailMessage
+                such as model.step.FailMessage
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
                 of an http, run, load, check, transform, python or browser, as the other templates are used before there is a result
             response = the http response. Only in the save and saves of an http, see there
-            sequence_item = this yaml sequence item
-            sequence_item_run = this step as it runs, such as .Model (what it was given), .FailMessage, .Started
-            sequence_item_result = this step's result, such as .ActionResult, .IsFail
-            sequence_item_node = this step's place in the run, such as .Name, .PeerIndex, .PeerCount, .Parent
+            settings = this step's settings, as they are in the script, such as .name or .http.url
+            step = what happened in this step, such as
+                .Model (what it was given), .ActionResult, .IsFail, .FailMessage, .Started, .ActionExecuteCount
+                .Name, .PeerIndex, .PeerCount, .Parent, .Children (its place in the run)
             peer_index = fan out index to separate many instances of the same sequence item. Starts at 1, or is 0 without a fan out
             fan_out_no = which item this is, in every step after a fan out too, such as 3, or 2-1 for the first item inside the second. Blank without a fan out.
                 It's text, and goes by the lists' order, so it's the same every run if they are. In the fail hole, it is the failed step's
-            prev_sequence_item = sequence item behind us
-            prev_sequence_item_run = the same as sequence_item_run, for the step behind us
-            prev_sequence_item_result = the same as sequence_item_result, for the step behind us
-            next_sequence_items = array of sequence items in front of us
+            prev_settings = the same as settings, for the step behind us
+            prev_step = the same as step, for the step behind us
+            next_settings = the settings of each step after this one, as a list
             unique_no = this step's own number, the same in all of its templates and retries. Each item of a fan out has its own, and so does its fan_out_model
-            and any variables from the new_variables and loads of earlier steps
+            and any variables from the new_variables and loads of earlier steps. They can't have the name of anything here, which is an error. BuiltInNames.cs has the list for that
 
-		Breadcrumb, display_title and display_model_title templates have the same model, except that settings in the sequence_item's http, run, load etc which are templates
-		themselves have their filled in value. All but the breadcrumb of the http, run, load etc also have:
+		Breadcrumb, display_title and display_model_title templates have the same model, except that anything in settings that is a template itself,
+		in its http, run, load etc, has its filled in value. All but the breadcrumb of the http, run, load etc also have:
             breadcrumb = which item of a fan out this is, then the breadcrumb of the http, run, load etc
 	*/
 
@@ -228,7 +227,7 @@ end{{end}}";
 
 		/// <summary>
 		/// Scriban parsed name and value to add new variables after this step.
-		/// Existing variables of the same name are overwritten.
+		/// Existing variables of the same name are overwritten, but a built-in name such as model or step is an error.
 		/// Only set if the step succeeds. In these templates this_model is this step's result, and model is what the step was given.
 		/// A value that is a single expression, like {{this_model.items}}, keeps its type, whatever spaces or new lines are around it.
 		/// Anything else is text, even a number such as 5, which would need to be {{5}}.
@@ -248,7 +247,7 @@ end{{end}}";
 		public string new_model_template { get; set; }
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
-        public string breadcrumb { get; set; } = "{{sequence_item.name}}";
+        public string breadcrumb { get; set; } = "{{settings.name}}";
     }
 
 	//// TODO: model stays as it was as it comes out the other side. Meanwhile the cloned model is passed into a new process
@@ -284,7 +283,7 @@ end{{end}}";
 		/// The pieces are in the order of the fan outs' lists, whichever finished first, with nothing between them. A retry replaces its own piece
 		/// </summary>
 		public bool is_append { get; set; }
-		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.save.filename}}";
+		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.save.filename}}";
 	}
 
 	public class Check : IStepSettingsWithSaves
@@ -299,9 +298,9 @@ end{{end}}";
 			return result;
 		}
 
-		// combined with sequence_item's start_breadcrumb, fail_breadcrumb and success_breadcrumb
+		// combined with the step's start_breadcrumb, fail_breadcrumb and success_breadcrumb
 		// TODO: add IsPass and FailMessage to the template model
-		public string breadcrumb { get; set; } = "{{sequence_item.name}}";
+		public string breadcrumb { get; set; } = "{{settings.name}}";
 		/// <summary>
 		/// Extra detail for the error when the check fails
 		/// </summary>
@@ -322,7 +321,7 @@ end{{end}}";
 		/// </summary>
 		public string exec { get; set; }
 		public string args { get; set; }
-		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.run.exec}}";
+		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.run.exec}}";
 		/// <summary>
 		/// True to not fail when the exit code isn't zero
 		/// </summary>
@@ -359,7 +358,7 @@ end{{end}}";
 		/// The Python to use, such as one in a virtual environment. A scriban template. By default it is the script's python_exec
 		/// </summary>
 		public string exec { get; set; }
-		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.python.file}}";
+		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.python.file}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}
@@ -397,7 +396,7 @@ end{{end}}";
 		/// A name to keep this step's cookies and local storage as, for later steps in this run. They are never saved to a file
 		/// </summary>
 		public string save_session { get; set; }
-		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.browser.url}}";
+		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.browser.url}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}
@@ -508,7 +507,7 @@ end{{end}}";
     {
 		/// <summary>
 		/// The variable that later steps can use for what was loaded. By default it is csv, json, text or binary, whichever was loaded.
-		/// The model is passed on as it was. Existing variables with the same name are overwritten by newer ones.
+		/// The model is passed on as it was. Existing variables with the same name are overwritten by newer ones, but a built-in name such as model or step is an error.
 		/// </summary>
 		public string variable_name;
 
@@ -531,7 +530,7 @@ end{{end}}";
 		public string binary { get; set; }
 		/* End of the kinds of file */
 
-		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.load.csv}}{{sequence_item.load.json}}{{sequence_item.load.text}}{{sequence_item.load.binary}}";
+		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.load.csv}}{{settings.load.json}}{{settings.load.text}}{{settings.load.binary}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}
@@ -552,7 +551,7 @@ end{{end}}";
 
 	public class Http : IStepSettingsWithSaves
 	{
-		public string breadcrumb { get; set; } = "{{sequence_item.name}} {{sequence_item.http.url}}";
+		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.http.url}}";
 		public string method { get; set; }
 		//public string base_url { get; set; }
 		public string url { get; set; }

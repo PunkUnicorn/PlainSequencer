@@ -174,7 +174,7 @@ sequence:
             Draw(@"
 sequence:
   - name: save it
-    display_title: 'to {{sequence_item.save.filename}}'
+    display_title: 'to {{settings.save.filename}}'
     save: { working_directory: '" + folder.Replace('\\', '/') + @"', filename: 'file {{unique_no}}.txt', content_template: hi }
 ").Dot.Should().Contain("label=\"to file 1.txt\\nsave");
         }
