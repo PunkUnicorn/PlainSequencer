@@ -135,6 +135,18 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: a class of their own is a good idea whatever the cause, as a filter could then pick them out by name. GitHub runs them beside other tests too, so change `tests.yml` with it.
    - Observation: `RealProgram_KeepsItsOutputAndExitCode_AndThePageGetsTheEnd` failed once on Linux with "Address already in use". `FindPort` lets go of the port before it's used, so try again with another port if it's taken.
 4. Rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
+5. Find broken templates before a script runs
+   - Observation: a template is only parsed when its step runs, so a missing `}}` or `end` in the last step is found after the rest have run. In the fail hole, it's only found once something else has failed.
+   - Observation: Scriban's `Template.Parse` finds these without running anything, so `ScriptChecker.cs` could list them with its other mistakes, in every run.
+   - Observation: it needs to know which settings are templates. The code in a `python` step isn't one. A mistake in a breadcrumb template never fails the step, so that can't become an error here. It could be a hint in the next proposal.
+   - Observation: a test could check that no template setting is missed, as one does for the kinds of step.
+6. Add `--check-script`, which checks a script without running it, and gives hints too
+   - Observation: do the one above first, as every run already finds the other mistakes before its first step. This adds not running the script, and the hints.
+   - Observation: hints are for things that work but might not be meant. Examples are `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`, and `{{this_model}}` where it's always blank. Two or three good ones are needed to make this worthwhile.
+   - Observation: only show hints with this option. Normal runs have no warnings, because stderr is only for errors, and stdout is for the progress and result.
+   - Observation: only mistakes should change the exit code, so that a hint never fails a build.
+   - Observation: it can't find a typo such as `{{model.nmae}}`, as the model depends on real replies. So it should say that it found no mistakes, not that the script works.
+   - Observation: it isn't called `--check`, because `check` is a kind of step.
 
 ## Previous trip-over points, now resolved
 
