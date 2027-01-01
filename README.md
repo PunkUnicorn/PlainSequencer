@@ -836,7 +836,7 @@ A `run` step can use any version of Python, even Python 2, which a `python` step
   - name: use the old script
     run:
       exec: python2
-      args: old_script.py {{args.city}}
+      args: old_script.py "{{args.city}}"
 ```
 
 `exec` can also be a full path, such as `C:\Python27\python.exe`. This could be `old_script.py`, which works in both Python 2 and 3:
@@ -854,10 +854,10 @@ You do a few things yourself that a `python` step does for you:
 | | `python` step | `run` step |
 |---|---|---|
 | Getting the model | `model` is already there | Read it from stdin, as JSON. Stdin is empty if there's no model |
-| Getting `--args` and variables | `args` and `variables` are already there | Put them in the step's `args`, such as `{{args.city}}` |
+| Getting `--args` and variables | `args` and `variables` are already there | Put them in the step's `args`, such as `"{{args.city}}"`. Without the quotes, `New York` would be two arguments |
 | Giving the result | Set `result` | Print it. If it's JSON, the next step gets it as data |
 | Printing anything else | Kept out of the result | Goes in the result, so print it to stderr instead |
-| Keeping every alphabet | Done for you | Python 3 on Windows needs `-X utf8`, as in `args: -X utf8 old_script.py`. In Python 2, encode any text that you print, such as `print(text.encode("utf-8"))`. What `json.dumps` gives is safe as it is |
+| Keeping every alphabet | Done for you | Python 3 on Windows needs `-X utf8`, as in `args: -X utf8 old_script.py`. In Python 2, encode any text that you print, such as `print(text.encode("utf-8"))`. What `json.dumps` gives is safe as it is. On Windows, Python 2 also can't read every alphabet from the step's `args`, so give it that text in the model instead |
 
 ## Web browser
 
