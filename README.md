@@ -40,7 +40,7 @@ dotnet build PlainSequencer.sln
 
 The program is then in `PlainSequencer/bin/Debug/net10.0`. Building the solution includes the optional part for `browser` steps. To leave that out, build only `PlainSequencer`.
 
-Some kinds of step need something else installed: `python` steps need [Python](#python), and `browser` steps need [Edge or Chrome](#web-browser).
+Some kinds of step need something else installed: `python` steps need [Python](#python), and `browser` steps need [Edge or Chrome](#web-browser), or [another browser based on Chromium](#using-another-browser).
 
 ## Running a script
 
@@ -892,8 +892,37 @@ Wait for something that is only there once signed in, as above, or the session c
 - If the step fails, how the page was is saved in the script's `working_directory`, such as `failed 1a2b3c4d search the shop.png`.
 - A page with an http status code of 400 or more, such as not found, fails the step.
 - `is_visible: true` shows the browser while it works.
-- It uses Edge on Windows, and Chrome elsewhere. For another, set `browser_channel` at the top of the script, such as `browser_channel: chrome`.
+- It uses Edge on Windows, and Chrome elsewhere. To change that, see [Using another browser](#using-another-browser).
 - Pop-ups, downloads and embedded frames aren't supported yet.
+
+### Using another browser
+
+These go at the top of the script, and work like Playwright's `channel` and `executablePath`. Use one or the other:
+
+| Setting | What it is |
+|---|---|
+| `browser_channel` | The name of an installed Edge or Chrome, such as `msedge`, `chrome` or `chrome-beta` |
+| `browser_executable_path` | The full path of another browser's program. It has to be based on Chromium, so Firefox and Safari won't work |
+
+Playwright only promises to work with the browsers it supports, so others might not do everything.
+
+A browser can be somewhere different on each computer, so rather than writing the path in the script, you could give it with `--args`:
+
+```yaml
+browser_executable_path: '{{args?.browser}}'
+sequence:
+  - name: look at the shop
+    browser:
+      url: https://shop.example/
+      actions:
+        - read: { selector: h1, name: heading }
+```
+
+```
+PlainSequencer --yaml shop.yml --args "browser=C:\my browsers\chromium\chrome.exe"
+```
+
+Anyone who leaves out `browser=` gets Edge or Chrome as usual, because a blank path is the same as not setting it. The `?` is for when there are no `--args` at all, which would otherwise fail the step.
 
 ### Signing in as someone different for each item
 

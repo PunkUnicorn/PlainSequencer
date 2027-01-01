@@ -128,6 +128,19 @@ sequence:
         }
 
         [Fact]
+        public void BrowserChannel_ClashesWithBrowserExecutablePath_UnlessOneIsBlank()
+        {
+            const string steps = "sequence:\n  - name: a\n    transform: { is_new_model_plain_text: true, new_model_template: hello }\n";
+
+            var result = RunYaml($"browser_channel: chrome\nbrowser_executable_path: /a/browser\n{steps}");
+            result.IsSuccess.Should().BeFalse();
+            result.Progress.Should().BeEmpty();
+            result.Error.Should().Contain("Mistakes in the script").And.Contain("The script has browser_channel and browser_executable_path");
+
+            Text(RunYaml($"browser_channel: chrome\nbrowser_executable_path:\n{steps}")).Should().Be("hello");
+        }
+
+        [Fact]
         public void Clashes_AreAllFound_BeforeAnythingRuns_IncludingInTheFailHole()
         {
             var result = RunYaml(@"

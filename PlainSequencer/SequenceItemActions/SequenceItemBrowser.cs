@@ -52,11 +52,13 @@ namespace PlainSequencer.SequenceItemActions
             if (url.Length == 0)
                 throw new InvalidOperationException("The browser has no url to go to");
 
+            var executablePath = Fill(session.Script?.browser_executable_path);
             var channel = Fill(session.Script?.browser_channel);
             if (channel.Length == 0)
                 channel = OperatingSystem.IsWindows() ? "msedge" : "chrome";
 
-            options = new BrowserPageOptions(channel, browser.is_visible, FindSession(Fill(browser.session)), TimeSpan.FromSeconds(browser.max_wait_seconds ?? DefaultMaxWaitSeconds));
+            var isPath = executablePath.Length > 0;
+            options = new BrowserPageOptions(isPath ? null : channel, isPath ? executablePath : null, browser.is_visible, FindSession(Fill(browser.session)), TimeSpan.FromSeconds(browser.max_wait_seconds ?? DefaultMaxWaitSeconds));
         }
 
         /// <summary>Finds mistakes before any of the actions are done</summary>
@@ -176,7 +178,7 @@ namespace PlainSequencer.SequenceItemActions
 
         private async Task GoToAsync(IBrowserPage page)
         {
-            logProgress.Progress(this, $"Going to {url} with {options.Channel}...", SequenceProgressLogLevel.Brief);
+            logProgress.Progress(this, $"Going to {url} with {options.ExecutablePath ?? options.Channel}...", SequenceProgressLogLevel.Brief);
 
             var status = await page.GoToAsync(url);
             if (status >= 400)

@@ -13,13 +13,20 @@ namespace PlainSequencer.SequenceScriptLoader
         /// <returns>All of the mistakes, or null if there are none</returns>
         public static string FindProblems(SequenceScript script)
         {
-            var problems = FindProblems(script.sequence, "")
+            var problems = FindSettingProblems(script)
+                .Concat(FindProblems(script.sequence, ""))
                 .Concat(FindProblems(script.fail_hole?.sequence, " in the fail hole"))
                 .ToArray();
 
             return problems.Any()
                 ? $"Mistakes in the script:\n{string.Join("\n", problems.Select(problem => $"  {problem}"))}"
                 : null;
+        }
+
+        private static IEnumerable<string> FindSettingProblems(SequenceScript script)
+        {
+            if (!string.IsNullOrWhiteSpace(script.browser_channel) && !string.IsNullOrWhiteSpace(script.browser_executable_path))
+                yield return "The script has browser_channel and browser_executable_path. They both choose the browser, so only use one";
         }
 
         private static IEnumerable<string> FindProblems(List<SequenceItem> sequence, string place)

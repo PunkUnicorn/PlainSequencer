@@ -69,6 +69,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 - The fail hole is passed along from step to step. Steps inside it need a different one, so that their own fails don't go back into it.
 - A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
+- `browser_channel` and `browser_executable_path` are named after Playwright's `channel` and `executablePath`, so that people who know it recognise them. They are only for `browser` steps, as drawing graphs finds its own browser.
 - A `save_session` belongs to the step that saved it, and `session` looks back through `CameFrom` for the nearest with that name. So items can use the same name, but never each other's, however they are timed. That's why it isn't an error, as a filename clash is.
 - Settings that only change how a step is drawn share the `display_` prefix, to group them together, or `is_display_` for a true or false one. Breadcrumbs don't have it, as they are for the progress.
 - `display_model_title` belongs to the step that receives the data, because after a fan-out the step before only has the whole list. `display_title` isn't used for a diagram's participants, as 100 items would then be 100 lifelines.
@@ -91,6 +92,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 ## Easy to trip over
 
 - With `fan_out_max_at_once`, these change from run to run: the order of the progress and fails, which item has which `unique_no`, a step's `Number`, and so the step ids in the `--live` page. Everything else stays in the list's order, including the ids in the finished files. For a name that's the same every run, use `fan_out_no`.
+- `args` is null when there are no `--args` at all, so `{{args.name}}` fails the step, but is blank if there are only others. For an optional one use `{{args?.name}}`.
 - Items that save to the same file clash, even one at a time. The first to save wins and the others fail, unless they use `is_append`. With `fan_out_max_at_once`, which one is first can change.
 - `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
 - `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.

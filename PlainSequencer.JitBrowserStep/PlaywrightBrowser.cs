@@ -11,13 +11,13 @@ namespace PlainSequencer.JitBrowserStep
     /// <summary>Runs the browsers that are already installed, through Playwright</summary>
     public class PlaywrightBrowser : Browser.IBrowser
     {
-        private readonly Dictionary<(string Channel, bool IsVisible), IBrowser> browsers = new Dictionary<(string, bool), IBrowser>();
+        private readonly Dictionary<(string Channel, string ExecutablePath, bool IsVisible), IBrowser> browsers = new Dictionary<(string, string, bool), IBrowser>();
         private readonly SemaphoreSlim starting = new SemaphoreSlim(1);
         private IPlaywright playwright;
 
         public async Task<Browser.IBrowserPage> OpenPageAsync(Browser.BrowserPageOptions options)
         {
-            var browser = await GetBrowserAsync(options.Channel, options.IsVisible);
+            var browser = await GetBrowserAsync(options);
             var context = await browser.NewContextAsync(new BrowserNewContextOptions { StorageState = options.Session });
             context.SetDefaultTimeout((float)options.MaxWait.TotalMilliseconds);
 
@@ -25,12 +25,12 @@ namespace PlainSequencer.JitBrowserStep
         }
 
         /// <summary>Starting one is slow, so they are kept for the rest of the run. Steps that need one at the same time wait for the first to start it</summary>
-        private async Task<IBrowser> GetBrowserAsync(string channel, bool isVisible)
+        private async Task<IBrowser> GetBrowserAsync(Browser.BrowserPageOptions options)
         {
             await starting.WaitAsync();
             try
             {
-                return await FindOrStartAsync(channel, isVisible);
+                return await FindOrStartAsync(options);
             }
             finally
             {
@@ -38,20 +38,25 @@ namespace PlainSequencer.JitBrowserStep
             }
         }
 
-        private async Task<IBrowser> FindOrStartAsync(string channel, bool isVisible)
+        private async Task<IBrowser> FindOrStartAsync(Browser.BrowserPageOptions options)
         {
+            var key = (options.Channel, options.ExecutablePath, options.IsVisible);
+
             // It could have crashed, or been closed by whoever is watching it
-            if (browsers.TryGetValue((channel, isVisible), out var browser) && browser.IsConnected)
+            if (browsers.TryGetValue(key, out var browser) && browser.IsConnected)
                 return browser;
 
             playwright ??= await Playwright.CreateAsync();
             try
             {
-                return browsers[(channel, isVisible)] = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = channel, Headless = !isVisible });
+                return browsers[key] = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = options.Channel, ExecutablePath = options.ExecutablePath, Headless = !options.IsVisible });
             }
             catch (PlaywrightException e)
             {
-                throw new InvalidOperationException($"Couldn't start the browser '{channel}'. To use another that is installed, set the script's browser_channel, such as msedge or chrome\n{e.Message}", e);
+                var hint = options.ExecutablePath is null
+                    ? "To use another that is installed, set the script's browser_channel, such as msedge or chrome, or its browser_executable_path"
+                    : "The script's browser_executable_path has to be the full path of a browser based on Chromium";
+                throw new InvalidOperationException($"Couldn't start the browser '{options.ExecutablePath ?? options.Channel}'. {hint}\n{e.Message}", e);
             }
         }
 

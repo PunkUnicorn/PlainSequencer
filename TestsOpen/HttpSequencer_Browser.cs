@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Newtonsoft.Json.Linq;
 using PlainSequencer.Browser;
+using PlainSequencer.Graphs;
 using PlainSequencer.Options;
 using System;
 using System.Collections.Generic;
@@ -497,7 +498,7 @@ fail_hole:
         public async Task PagesOpenedAtOnce_ShareABrowser()
         {
             var jitBrowserStep = new JitBrowserStep(BuiltFolder);
-            var options = new BrowserPageOptions(OperatingSystem.IsWindows() ? "msedge" : "chrome", false, null, TimeSpan.FromSeconds(30));
+            var options = new BrowserPageOptions(OperatingSystem.IsWindows() ? "msedge" : "chrome", null, false, null, TimeSpan.FromSeconds(30));
             try
             {
                 var browsers = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(jitBrowserStep.Get)));
@@ -625,6 +626,45 @@ fail_hole:
         {
             Run("  - name: a\n    browser: { url: 'SHOP/basket' }\n", "browser_channel: netscape")
                 .Error.Should().ContainAll("Couldn't start the browser 'netscape'", "browser_channel");
+        }
+
+        private const string ReadBasket = "  - name: a\n    browser: { url: 'SHOP/basket', actions: [ { read: { selector: h1, name: heading } } ] }\n";
+
+        /// <summary>The path is of Edge or Chrome, because they are what the tests already need</summary>
+        [Fact]
+        public void BrowserExecutablePath_IsTheBrowserThatIsUsed()
+        {
+            var program = BrowserGraphviz.FindProgram();
+            program.Should().NotBeNull("the browser tests need Edge or Chrome");
+
+            var result = Run(ReadBasket, "browser_executable_path: '{{args?.browser}}'", args: $"browser={program}");
+
+            result.IsSuccess.Should().BeTrue(result.Error);
+            result.Output.Should().Contain("Please sign in");
+            result.Progress.Should().Contain($"with {program}...");
+        }
+
+        /// <summary>As the README suggests. Without any --args, args is null</summary>
+        [Theory]
+        [InlineData(null)]
+        [InlineData("city=Rome")]
+        public void BrowserExecutablePath_FromAnArgThatIsntThere_UsesTheUsualBrowser(string arg)
+        {
+            var result = Run(ReadBasket, "browser_executable_path: '{{args?.browser}}'", args: arg is null ? Array.Empty<string>() : new[] { arg });
+
+            result.IsSuccess.Should().BeTrue(result.Error);
+            result.Progress.Should().Contain(OperatingSystem.IsWindows() ? "with msedge..." : "with chrome...");
+        }
+
+        [Fact]
+        public void BrowserExecutablePath_ThatIsntThere_SaysWhatItShouldBe()
+        {
+            var nowhere = Path.Combine(folder, "nowhere.exe");
+
+            var result = Run(ReadBasket, $"browser_executable_path: '{nowhere}'");
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().ContainAll($"Couldn't start the browser '{nowhere}'", "browser_executable_path has to be the full path");
         }
 
         [Fact]

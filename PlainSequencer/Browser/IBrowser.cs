@@ -13,10 +13,11 @@ namespace PlainSequencer.Browser
         Task<IBrowserPage> OpenPageAsync(BrowserPageOptions options);
     }
 
-    /// <param name="Channel">Which installed browser, such as msedge or chrome</param>
+    /// <param name="Channel">Which installed browser, such as msedge or chrome. Null if there is an ExecutablePath</param>
+    /// <param name="ExecutablePath">The program of a browser based on Chromium, or null to find the Channel's</param>
     /// <param name="Session">From <see cref="IBrowserPage.GetSessionAsync"/>, or null to start without one</param>
     /// <param name="MaxWait">How long to wait for each thing, before it fails</param>
-    public record BrowserPageOptions(string Channel, bool IsVisible, string Session, TimeSpan MaxWait);
+    public record BrowserPageOptions(string Channel, string ExecutablePath, bool IsVisible, string Session, TimeSpan MaxWait);
 
     /// <summary>Every one of these waits for what it needs to be there, and throws if it never is</summary>
     public interface IBrowserPage : IAsyncDisposable
