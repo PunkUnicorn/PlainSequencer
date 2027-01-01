@@ -92,7 +92,7 @@ namespace PlainSequencer.Logging
                 var colour = lastColour = lastColour % (LineColours - 1) + 1;
 
                 html.Append($"<details class=\"item\" style=\"--colour: var(--line-{colour})\"{(isFail || items.Length <= MostOpenItems ? " open" : "")}>");
-                html.Append($"<summary><span class=\"name\"><b>{item.PeerIndex} of {item.PeerCount}</b><span>{Encode(DataSnapshot.Shorten(Hide(item.Model.Title)))}</span></span>");
+                html.Append($"<summary><span class=\"name\"><b>{item.PeerIndex} of {item.PeerCount}</b><span>{Encode(DataSnapshot.Shorten(Hide(item.ModelTitle ?? item.Model.Title)))}</span></span>");
                 html.Append(isFail ? "<span class=\"fail-text\">Failed</span></summary>" : "</summary>");
                 html.Append("<ol class=\"line\">");
                 WriteStep(item);
@@ -108,7 +108,7 @@ namespace PlainSequencer.Logging
             var fail = step.IsFail ? $"<span class=\"fail-text\">{Encode(DataSnapshot.Shorten(DataSnapshot.FirstLine(Hide(step.FailMessage ?? ""))))}</span>" : "";
 
             html.Append($"<li class=\"stop{(step.IsFail ? " failed" : "")}\"><details><summary>");
-            html.Append($"<span class=\"name\"><b>{Encode(Hide(step.Name))}</b><span>{Encode(step.Kind)}{Tries(step)}</span>{fail}</span>");
+            html.Append($"<span class=\"name\"><b>{EncodedName(step)}</b><span>{NameIfTitled(step)}{Encode(step.Kind)}{Tries(step)}</span>{fail}</span>");
             html.Append($"<span class=\"time\">{Duration(stepFinished - step.Started)}</span>{TimeSpanBar(step.Started, stepFinished)}</summary><div class=\"inside\">");
 
             WriteStepDetails(step);

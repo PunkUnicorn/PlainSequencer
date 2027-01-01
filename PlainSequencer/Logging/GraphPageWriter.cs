@@ -93,8 +93,8 @@ namespace PlainSequencer.Logging
             var cssClass = step.IsFail ? "failed" : DoingClass(run, step);
             var failHole = step.IsInFailHole ? ", in the fail hole" : "";
 
-            html.Append($"<section id=\"about-{id}\"{(cssClass is null ? "" : $" class=\"{cssClass}\"")} hidden><h2 tabindex=\"-1\">{Encode(Hide(step.Name))}</h2>");
-            html.Append($"<p class=\"when\">{item}{Encode(step.Kind)}{about}{failHole}</p>");
+            html.Append($"<section id=\"about-{id}\"{(cssClass is null ? "" : $" class=\"{cssClass}\"")} hidden><h2 tabindex=\"-1\">{EncodedName(step)}</h2>");
+            html.Append($"<p class=\"when\">{NameIfTitled(step)}{item}{Encode(step.Kind)}{about}{failHole}</p>");
             WriteStepDetails(step);
             html.Append("</section>");
         }

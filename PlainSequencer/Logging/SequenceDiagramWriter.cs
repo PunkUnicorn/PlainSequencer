@@ -16,6 +16,8 @@ namespace PlainSequencer.Logging
             public string To { get; init; }
             public bool IsFail { get; init; }
             public DataSnapshot Data { get; init; }
+            /// <summary>The script's own title for the data, or null</summary>
+            public string DataTitle { get; init; }
             public NoteRecord[] Notes { get; init; } = Array.Empty<NoteRecord>();
         }
 
@@ -35,23 +37,40 @@ namespace PlainSequencer.Logging
 
             var participants = arrows
                 .Where(arrow => string.IsNullOrWhiteSpace(arrow.To) || string.IsNullOrWhiteSpace(arrow.From))
-                .Select(arrow => $"participant {arrow.To}")
+                .Select(arrow => arrow.To)
                 .Distinct();
 
-            retval.AppendJoin('\n', participants.Concat(arrows.SelectMany(arrow => WriteArrow(arrow, level, isExpandable))));
+            // SequenceDiagram.org puts them in the order that it reads them, so if any need to be written here for their icon, they all do
+            var icons = FindIcons(run);
+            if (icons.Any())
+                participants = participants.Concat(arrows.Select(arrow => arrow.To)).Distinct();
+
+            retval.AppendJoin('\n', participants.Select(name => WriteParticipant(name, icons)).Concat(arrows.SelectMany(arrow => WriteArrow(arrow, level, isExpandable))));
 
             return retval.ToString();
         }
 
+        /// <summary>By the steps' names here. Steps with the same name are the same participant, which has the first icon that any of them have</summary>
+        private static Dictionary<string, string> FindIcons(RunRecord run) => run.Steps
+            .Where(step => step.Icon is not null && !string.IsNullOrWhiteSpace(CleanName(step.Name)))
+            .GroupBy(step => CleanName(step.Name), step => step.Icon)
+            .ToDictionary(icons => icons.Key, icons => icons.First());
+
+        /// <summary>The arrows still use the name without its icon</summary>
+        private static string WriteParticipant(string name, Dictionary<string, string> icons)
+            => name is not null && icons.TryGetValue(name, out var icon) ? $"participant \"{DataSnapshot.Shorten(icon)} {name}\" as {name}" : $"participant {name}";
+
         private static Arrow MakeArrow(StepRecord step)
         {
             var notes = new List<NoteRecord>(step.Notes);
+            if (step.Title is not null)
+                notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Diagnostic, DataSnapshot.Shorten(step.Title)));
             if (step.PeerIndex > 0)
                 notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Diagnostic, $"{FanOutPrefix}{step.PeerIndex}//"));
             if (step.IsFail)
                 notes.Add(new NoteRecord(SequenceProgressLogLevel.Brief, $"Error: {step.FailMessage}"));
 
-            return new Arrow { From = CleanName(step.Parent?.Name), To = CleanName(step.Name), IsFail = step.IsFail, Data = step.Model, Notes = notes.ToArray() };
+            return new Arrow { From = CleanName(step.Parent?.Name), To = CleanName(step.Name), IsFail = step.IsFail, Data = step.Model, DataTitle = step.ModelTitle, Notes = notes.ToArray() };
         }
 
         private static IEnumerable<string> WriteArrow(Arrow arrow, SequenceProgressLogLevel level, bool isExpandable)
@@ -61,7 +80,7 @@ namespace PlainSequencer.Logging
             if (!string.IsNullOrWhiteSpace(arrow.From))
             {
                 var data = isDiagnostic ? OnOneLine(arrow.Data.Text) : $"//{arrow.Data.JsonLength} bytes//";
-                var title = MakeTitle(arrow.Data);
+                var title = MakeTitle(arrow.DataTitle ?? arrow.Data.Title);
 
                 // The arrow stays in view, and only its data collapses. Data that is no longer than the arrow's title doesn't need its own group
                 var isDataGroup = isExpandable && isDiagnostic && data != title;
@@ -92,15 +111,10 @@ namespace PlainSequencer.Logging
 
         private static string OnOneLine(string text) => text.Replace("\n", "\\n").Replace("\r", "");
 
-        private static string MakeTitle(DataSnapshot data)
-        {
-            // Without quotes, a group would take text such as '#red' to be its colour
-            var title = data.Title.TrimStart().StartsWith("#")
-                ? $"\"{data.Title.Trim()}\""
-                : data.Title;
+        private static string MakeTitle(string title) => string.IsNullOrWhiteSpace(title) ? "empty" : DataSnapshot.Shorten(QuoteColour(title));
 
-            return string.IsNullOrWhiteSpace(title) ? "empty" : DataSnapshot.Shorten(title);
-        }
+        /// <summary>Without quotes, a group would take text such as '#red' to be its colour</summary>
+        private static string QuoteColour(string title) => title.TrimStart().StartsWith("#") ? $"\"{title.Trim()}\"" : title;
 
         /// <summary>A title for a step's notes: which fan out it is, if any, then the first thing the step did</summary>
         private static string MakeTitle(IEnumerable<string> notes)
@@ -111,7 +125,7 @@ namespace PlainSequencer.Logging
             var fanOut = lines.Where(IsFanOut).Select(line => line.Trim('/'));
             var firstNote = lines.Where(line => !IsFanOut(line)).Take(1).Select(line => line.Trim().TrimEnd('.'));
 
-            return DataSnapshot.Shorten(string.Join(" - ", fanOut.Concat(firstNote)));
+            return DataSnapshot.Shorten(QuoteColour(string.Join(" - ", fanOut.Concat(firstNote))));
         }
     }
 }

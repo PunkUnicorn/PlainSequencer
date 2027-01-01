@@ -100,6 +100,19 @@ namespace PlainSequencer.Logging
         internal static string DoingClass(RunRecord run, StepRecord step)
             => Doing(run, step) is null ? null : step.RetryAt is not null ? "waiting" : "running";
 
+        /// <summary>What to call a step. It still needs its secrets hidden, then shortening if it has a title</summary>
+        internal static string ShownName(StepRecord step) => step.Icon is null ? step.Title ?? step.Name : $"{step.Icon} {step.Title ?? step.Name}";
+
+        /// <summary>A name is shown in full, but a title could have any amount of data in it</summary>
+        protected string EncodedName(StepRecord step)
+        {
+            var name = Hide(ShownName(step));
+            return Encode(step.Title is null ? name : DataSnapshot.Shorten(name));
+        }
+
+        /// <summary>The name to find it by in the script, if its title is shown instead</summary>
+        protected string NameIfTitled(StepRecord step) => step.Title is null || step.Title == step.Name ? "" : $"{Encode(Hide(step.Name))}, ";
+
         protected static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
 
         private void WriteTries(StepRecord step)

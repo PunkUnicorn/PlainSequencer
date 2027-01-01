@@ -76,6 +76,7 @@ namespace PlainSequencer.Logging
 
             // Can be slow for a lot of data, so don't hold up other steps
             var model = DataSnapshot.Of(item.Model);
+            var stepTitles = (item as SequenceItemAbstract)?.Titles;
 
             lock (recordLock)
             {
@@ -84,6 +85,9 @@ namespace PlainSequencer.Logging
                 var step = new StepRecord
                 {
                     Name = place.Name,
+                    Icon = string.IsNullOrWhiteSpace(item.SequenceItem.display_icon) ? null : item.SequenceItem.display_icon.Trim(),
+                    Title = stepTitles?.Title,
+                    ModelTitle = stepTitles?.ModelTitle,
                     Kind = StepType.Of(item.SequenceItem).Name,
                     Parent = parent,
                     CausedBy = isInFailHole && parent is null ? failHoleCause : null,

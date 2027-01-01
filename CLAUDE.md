@@ -18,6 +18,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_BugHunt.cs` runs whole scripts. Put new regression tests there, one per bug.
 - `HttpSequencer_ScriptSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML scripts, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
+- `HttpSequencer_Pictures.cs` covers `display_icon`, `display_title` and `display_model_title`, in all of the pictures of a run.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
@@ -51,6 +52,8 @@ The tests in `HttpSequencer_Browser.cs` have short time limits, so run them by t
 - `Logging/GraphPageWriter.cs` and `GraphPage.html` make the `--graph-file run.html` page. The page draws `DotWriter`'s notation itself, with the scripts in `Graphs/d3-graphviz`, so writing it needs no Graphviz or browser. It finds a step's details by its id in the notation. `HtmlDetailsWriter.cs` writes those details for both web pages. Only put data in the page as encoded HTML, never inside a script.
 - `Live/LivePage.cs` serves the `--live` page with .NET's `HttpListener`, and `LiveAddress.cs` reads the option. It's the same `GraphPage.html`, which starts empty and is sent updates as server-sent events. An update has the whole notation, and the details of each step that has changed since the last one, going by its `Version`. Anything new that changes the `RunRecord` must go through `Change` or `Changed` in `LogSequence`, or the page won't be told.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
+- `Breadcrumb.cs` also fills in a step's `display_title` and `display_model_title`, before `StartItem`, so that they are in its `StepRecord` from the start. They are kept as they were written, because tidying their spaces before `Hide` could stop a secret from being found. The writers shorten them after hiding.
+- In the sequence diagram, a `display_icon` needs a `participant "🌍 name" as name` line. SequenceDiagram.org puts participants in the order it reads them, so if any step has an icon, all of them get a line.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result.
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
 - `PlainSequencer.JitBrowserStep` is the half of the `browser` step that uses Playwright, and is optional because of its size. It builds into PlainSequencer's `jit_browser_step` folder, and `Browser/JitBrowserStep.cs` loads it from there the first time it's needed. `Browser/IBrowser.cs` is all that the two share, so only use types there that are in .NET itself. PlainSequencer must never reference that project or Playwright.
@@ -63,6 +66,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 - The fail hole is passed along from step to step. Steps inside it need a different one, so that their own fails don't go back into it.
 - A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
+- Settings that only change how a step is drawn share the `display_` prefix, to group them together, or `is_display_` for a true or false one. Breadcrumbs don't have it, as they are for the progress.
 - `is_fan_out` is the only switch for a fan-out, so that a script reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `ScriptChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
 - A step can't be started in the background while the rest carries on. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
@@ -100,23 +104,19 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 
 1. Let a script customise its sequence diagram, web page and graph. This is an agreed plan, ready to build
    - Four optional settings on a step, which mean the same in every output and in `--live`. Without them, everything is drawn as it is now.
-     - `model_title`: a template for the text on the arrow into the step, and for the heading of each fan-out item in the web page. It belongs to the step that receives the data, because after a fan-out the step before only has the whole list. The arrow to the final result keeps its default text.
-     - `title`: a template for what the step is called, for this item. The pages also show the `name`, beside its kind. In the diagram it's the title of the step's notes, such as "Fan out 2 - weather in Rome", and not its participant, as 100 items would then be 100 lifelines.
-     - `icon`: an emoji before the step's name, and on its participant in the diagram. It's the same for every item, so it isn't a template, and a blank one means none.
-     - `is_not_drawn`: leaves the step out, and joins the arrows around it. A step that fails is always drawn. Headings still count every step, such as "after 12 steps, 4 not drawn".
+     - `display_model_title`: a template for the text on the arrow into the step, and for the heading of each fan-out item in the web page. It belongs to the step that receives the data, because after a fan-out the step before only has the whole list. The arrow to the final result keeps its default text.
+     - `display_title`: a template for what the step is called, for this item. The pages also show the `name`, beside its kind. In the diagram it's the title of the step's notes, such as "Fan out 2 - weather in Rome", and not its participant, as 100 items would then be 100 lifelines.
+     - `display_icon`: an emoji before the step's name, and on its participant in the diagram. It's the same for every item, so it isn't a template, and a blank one means none.
+     - `is_display_off`: leaves the step out, and joins the arrows around it. A step that fails is always drawn. Headings still count every step, such as "after 12 steps, 4 not drawn".
    - The titles are worked out once, as the step starts, so they can't use `this_model`, and `--live` never has to change them. One that is blank or has a mistake falls back to the default, and never fails the step.
-   - With `--no-expandable`, and in the default diagrams of fails, arrows still have all of their data, so `model_title` isn't used there.
-   - Commit 1: `model_title`, `title` and `icon`
-     - In the diagram, an icon needs `participant "🌦 get the weather" as get the weather` before the arrows, which then use the plain name. SequenceDiagram.org draws this properly, and emojis in titles and groups too.
-     - Work the titles out in `Breadcrumb.cs`, which already has the fallback and the filled-in settings. Make it before `StartItem`, so that `LogSequence` can put them in the `StepRecord`. The fail diagram replays its steps through `StartItem`, so it gets them too.
-     - In the pages and graph, all of them go through `Hide`, then are shortened, then `Encode` or `Quote`. The sequence diagram doesn't hide secrets now, and this doesn't change that.
-     - Fix `DataSnapshot.Shorten`, which can cut an emoji in half.
-   - Commit 2: `is_not_drawn`
+   - With `--no-expandable`, and in the default diagrams of fails, arrows still have all of their data, so `display_model_title` isn't used there.
+   - Commit 1: `display_model_title`, `display_title` and `display_icon`. This is built
+   - Commit 2: `is_display_off`
      - One small class works out which steps are drawn, and each one's nearest drawn parent or cause. Every writer uses it, so that they can't disagree.
      - Keep `StepId` based on all of the steps, so that the graph still matches its details.
      - With `is_fan_out: true` it's a mistake for `ScriptChecker.cs` to find, as that step is where the picture splits.
    - Commit 3: examples and docs
-     - Use the titles and icons in `test2.yaml`, and `is_not_drawn` on the "meet" transforms in `test1.yml`. Change the steps in `HttpSequencer_FreeApis.cs` to match.
+     - Use the titles and icons in `test2.yaml`, and `is_display_off` on the "meet" transforms in `test1.yml`. Change the steps in `HttpSequencer_FreeApis.cs` to match.
      - In the README, suggest emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Older symbols such as 🌦 and 🏛 came out as boxes in a `.png` from an installed Graphviz on Windows, even with the character that asks for colour (U+FE0F), and small and black and white from Edge.
    - Tests, in a new `HttpSequencer_Pictures.cs`. They check the text that is written, not how an emoji looks, as that differs between computers.
      - Each setting in every output, and for each item of a fan-out. Arrows in the diagram still use the plain name.

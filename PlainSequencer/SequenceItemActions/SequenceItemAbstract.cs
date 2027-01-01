@@ -60,6 +60,9 @@ namespace PlainSequencer.SequenceItemActions
         /// <summary>This step's lines in the progress output</summary>
         private Breadcrumb MakeBreadcrumb() => new Breadcrumb(this, MakeScribanModel());
 
+        /// <summary>Null until it starts</summary>
+        internal StepTitles Titles { get; private set; }
+
         /// <summary>What this step's templates can see. They all have the same unique_no, which the step takes the first time</summary>
         protected Dictionary<string, object> MakeScribanModel() => MakeScribanModel(uniqueNo ??= session.TakeUniqueNo());
 
@@ -346,8 +349,10 @@ namespace PlainSequencer.SequenceItemActions
         /// <returns>The model for the next step</returns>
         private async Task<object> RunStepAsync(CancellationToken cancelToken)
         {
-            logProgress.StartItem(this);
             var breadcrumb = MakeBreadcrumb();
+            // Before it's logged, so that it is never drawn without them
+            Titles = breadcrumb.MakeTitles();
+            logProgress.StartItem(this);
             logProgress.Breadcrumb(breadcrumb.Started);
             Started = DateTime.Now;
             try

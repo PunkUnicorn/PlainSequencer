@@ -79,6 +79,15 @@ namespace PlainSequencer.Logging
 
         public string Name { get; init; }
 
+        /// <summary>An emoji, or null</summary>
+        public string Icon { get; init; }
+
+        /// <summary>What the script calls it here instead of its name, or null. It can be long, and have secrets in it</summary>
+        public string Title { get; init; }
+
+        /// <summary>What the script calls the data it was given, or null. It can be long, and have secrets in it</summary>
+        public string ModelTitle { get; init; }
+
         /// <summary>Its section in the script, such as http</summary>
         public string Kind { get; init; }
 

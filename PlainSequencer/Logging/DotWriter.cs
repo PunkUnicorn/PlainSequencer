@@ -61,7 +61,7 @@ namespace PlainSequencer.Logging
 
             Line("");
             foreach (var step in run.Steps.Where(step => step.Parent is not null))
-                Line($"  {Id(step.Parent)} -> {Id(step)} [label={ArrowLabel(step.Model)}];");
+                Line($"  {Id(step.Parent)} -> {Id(step)} [label={ArrowLabel(step.ModelTitle ?? step.Model.Title)}];");
 
             foreach (var step in failHole.Where(step => step.CausedBy is not null))
                 Line($"  {Id(step.CausedBy)} -> {Id(step)} [style=dashed, color=\"{FailColour}\"];");
@@ -92,7 +92,7 @@ namespace PlainSequencer.Logging
             var doing = HtmlDetailsWriter.Doing(run, step);
             var took = HtmlWriter.Duration((step.Finished ?? run.Finished ?? DateTime.Now) - step.Started);
 
-            var label = Lines(Shorten(step.Name), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.IsFail ? ShortenLines(step.FailMessage) : null);
+            var label = Lines(Shorten(HtmlDetailsWriter.ShownName(step)), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.IsFail ? ShortenLines(step.FailMessage) : null);
             var colours = step.IsFail ? $", color=\"{FailColour}\", fillcolor=\"#fdeaec\", penwidth=2" : "";
             if (doing is not null && !step.IsFail)
                 colours = $", class={HtmlDetailsWriter.DoingClass(run, step)}, color=\"{BusyColour}\", fillcolor=\"#fdf3e1\", penwidth=2{(step.RetryAt is null ? "" : ", style=\"rounded,filled,dashed\"")}";
@@ -107,11 +107,11 @@ namespace PlainSequencer.Logging
                 return;
 
             Line("");
-            Line($"  result [label={Quote(Lines("Result", Title(run.Result.Data)))}, peripheries=2];");
+            Line($"  result [label={Quote(Lines("Result", Shorten(run.Result.Data.Title)))}, peripheries=2];");
 
             var parents = steps.Select(step => step.Parent).ToHashSet();
             foreach (var last in steps.Where(step => !parents.Contains(step)))
-                Line($"  {Id(last)} -> result [label={ArrowLabel(last.Result)}{(last.IsFail ? $", color=\"{FailColour}\"" : "")}];");
+                Line($"  {Id(last)} -> result [label={ArrowLabel(last.Result?.Title)}{(last.IsFail ? $", color=\"{FailColour}\"" : "")}];");
         }
 
         /// <summary>Not its name, as a fan out has many steps with the same one</summary>
@@ -121,9 +121,7 @@ namespace PlainSequencer.Logging
         internal static string StepId(int number) => $"step{number}";
 
         /// <summary>The space keeps it from touching the arrow</summary>
-        private string ArrowLabel(DataSnapshot data) => Quote(data is null ? "" : $" {Title(data)}");
-
-        private string Title(DataSnapshot data) => Shorten(data.Title);
+        private string ArrowLabel(string title) => Quote(title is null ? "" : $" {Shorten(title)}");
 
         /// <summary>Hidden first, as cutting it short could leave part of a secret</summary>
         private string Shorten(string text) => DataSnapshot.Shorten(secrets.Hide(text ?? ""));

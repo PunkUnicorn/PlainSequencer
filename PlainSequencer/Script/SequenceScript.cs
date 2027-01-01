@@ -104,7 +104,7 @@ end{{end}}";
             unique_no = this step's own number, the same in all of its templates and retries. Each item of a fan out has its own
             and any variables from the new_variables and loads of earlier steps
 
-		Breadcrumb templates have the same model, except that settings in the sequence_item's http, run, load etc which are templates
+		Breadcrumb, display_title and display_model_title templates have the same model, except that settings in the sequence_item's http, run, load etc which are templates
 		themselves have their filled in value. The start, fail and success ones also have:
             breadcrumb = which item of a fan out this is, then the breadcrumb of the http, run, load etc
 	*/
@@ -126,6 +126,24 @@ end{{end}}";
 	public class SequenceItem
 	{
 		public string name { get; set; }
+
+
+		/// <summary>
+		/// An emoji for this step in the sequence diagram, web page and graph. It goes before its name, and is the same for every item of a fan out, so it isn't a template
+		/// </summary>
+		public string display_icon { get; set; }
+		/// <summary>
+		/// A scriban template for what to call this step in the web page and graph, instead of its name, such as weather in {{model.city}}.
+		/// In the sequence diagram it's the title of the step's notes, as each name there has a line of its own.
+		/// It has the same as a breadcrumb has. It's only filled in once, as the step starts, so there is no this_model. If it's blank or has a mistake, the name is used
+		/// </summary>
+		public string display_title { get; set; }
+		/// <summary>
+		/// A scriban template for the text on the arrow into this step, and for what the web page calls each item if this step fans out.
+		/// By default it sums up the model. It has the same as display_title has, and a mistake in it gives the default.
+		/// With --no-expandable, and in the diagrams of fails, the arrow has all of the model instead
+		/// </summary>
+		public string display_model_title { get; set; }
 
 
 		/// <summary>

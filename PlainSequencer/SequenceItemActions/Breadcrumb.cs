@@ -10,9 +10,13 @@ using System.Linq;
 
 namespace PlainSequencer.SequenceItemActions
 {
+    /// <summary>What a step's display_title and display_model_title came to. Each is null if it was left out, blank, or has a mistake</summary>
+    internal record StepTitles(string Title, string ModelTitle);
+
     /// <summary>
     /// The lines in the progress output for when a step starts, and when it succeeds or fails, such as:
-    /// my run - [2 of 3] get cat fact https://catfact.ninja/fact - Started
+    /// my run - [2 of 3] get cat fact https://catfact.ninja/fact - Started.
+    /// Also the step's titles for the diagram, web page and graph, which have the same templates
     /// </summary>
     internal class Breadcrumb
     {
@@ -33,6 +37,25 @@ namespace PlainSequencer.SequenceItemActions
         public string Started => Line(item.start_breadcrumb, new SequenceItem().start_breadcrumb);
         public string Failed => Line(item.fail_breadcrumb, new SequenceItem().fail_breadcrumb);
         public string Success => Line(item.success_breadcrumb, new SequenceItem().success_breadcrumb);
+
+        public StepTitles MakeTitles() => new StepTitles(ParseTitle(item.display_title), ParseTitle(item.display_model_title));
+
+        /// <summary>Left as it was written, because changing its spaces could stop a secret in it from being found and hidden</summary>
+        private string ParseTitle(string template)
+        {
+            if (string.IsNullOrWhiteSpace(template))
+                return null;
+
+            try
+            {
+                var title = ScribanUtil.ScribanParse(template, breadcrumbModel);
+                return string.IsNullOrWhiteSpace(title) ? null : title;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
 
         private string Line(string template, string defaultTemplate) => Parse(template, defaultTemplate) ?? Parse(defaultTemplate, defaultTemplate);
 

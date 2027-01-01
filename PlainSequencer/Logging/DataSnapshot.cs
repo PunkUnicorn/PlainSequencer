@@ -1,6 +1,7 @@
 ﻿using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Globalization;
 using System.Linq;
 
 namespace PlainSequencer.Logging
@@ -48,9 +49,12 @@ namespace PlainSequencer.Logging
         public static string Shorten(string text)
         {
             var line = string.Join(" ", text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
-            return line.Length <= MaxTitleLength
-                ? line
-                : line.Substring(0, MaxTitleLength - 3) + "...";
+            if (line.Length <= MaxTitleLength)
+                return line;
+
+            // An emoji can be several characters long, so stop before one that wouldn't all fit. Only the start is looked at, as there can be a lot of text
+            var cut = StringInfo.ParseCombiningCharacters(line[..MaxTitleLength]).Last(start => start <= MaxTitleLength - 3);
+            return line[..cut] + "...";
         }
 
         public static string FirstLine(string text) => text.Split('\n').FirstOrDefault(line => !string.IsNullOrWhiteSpace(line)) ?? "";
