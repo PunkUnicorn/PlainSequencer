@@ -20,7 +20,7 @@ namespace PlainSequencer.Live
     public class LivePage
     {
         /// <summary>The least time between updates, as each one can move the whole graph</summary>
-        private static readonly TimeSpan updateGap = TimeSpan.FromMilliseconds(300);
+        private readonly TimeSpan updateGap;
 
         /// <summary>The gap is at least this many times as long as the update took to make, as steps have to wait for that</summary>
         private const int GapForEachUpdate = 10;
@@ -33,6 +33,7 @@ namespace PlainSequencer.Live
         private readonly ConcurrentDictionary<int, TaskCompletionSource> seen = new ConcurrentDictionary<int, TaskCompletionSource>();
         private readonly ConcurrentDictionary<HttpListenerContext, Task> replies = new ConcurrentDictionary<HttpListenerContext, Task>();
         private readonly TaskCompletionSource firstViewer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource runEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         private int lastViewer;
 
         private HttpListener listener;
@@ -41,11 +42,12 @@ namespace PlainSequencer.Live
         private SecretHider secrets;
 
         /// <param name="openBrowser">Opens the address in the user's browser. It throws if it can't</param>
-        public LivePage(Action<string> openBrowser = null, TimeSpan? maxWaitToOpen = null, TimeSpan? maxWaitToFinish = null)
+        public LivePage(Action<string> openBrowser = null, TimeSpan? maxWaitToOpen = null, TimeSpan? maxWaitToFinish = null, TimeSpan? updateGap = null)
         {
             this.openBrowser = openBrowser ?? OpenBrowser;
             this.maxWaitToOpen = maxWaitToOpen ?? TimeSpan.FromSeconds(10);
             this.maxWaitToFinish = maxWaitToFinish ?? TimeSpan.FromSeconds(5);
+            this.updateGap = updateGap ?? TimeSpan.FromMilliseconds(300);
         }
 
         /// <summary>Starts serving the page</summary>
@@ -104,6 +106,7 @@ namespace PlainSequencer.Live
             if (listener is null)
                 return;
 
+            runEnded.TrySetResult();
             await Task.WhenAny(Task.WhenAll(replies.Values.ToArray()), Task.Delay(maxWaitToFinish));
             listener.Close();
         }
@@ -200,7 +203,8 @@ namespace PlainSequencer.Live
                     return;
                 }
 
-                await Task.Delay(took * GapForEachUpdate > updateGap ? took * GapForEachUpdate : updateGap);
+                // The end is sent straight away, as after a slow update the gap can be longer than FinishAsync waits
+                await Task.WhenAny(runEnded.Task, Task.Delay(took * GapForEachUpdate > updateGap ? took * GapForEachUpdate : updateGap));
                 await log.WaitForChangeAsync(version);
             }
         }
