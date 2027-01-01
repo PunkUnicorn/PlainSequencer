@@ -114,7 +114,7 @@ end{{end}}";
             and any variables from the new_variables and loads of earlier steps
 
 		Breadcrumb, display_title and display_model_title templates have the same model, except that settings in the sequence_item's http, run, load etc which are templates
-		themselves have their filled in value. The start, fail and success ones also have:
+		themselves have their filled in value. All but the breadcrumb of the http, run, load etc also have:
             breadcrumb = which item of a fan out this is, then the breadcrumb of the http, run, load etc
 	*/
 
