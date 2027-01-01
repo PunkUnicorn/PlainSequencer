@@ -828,6 +828,37 @@ PlainSequencer --yaml tickets.yml --args adult_age=18
 
 A `python` step or a `run` step can both run Python. Use `python` for code that is part of the script, or functions in a file. Use `run` for a program that already reads stdin and writes stdout.
 
+### Python in a `run` step
+
+A `run` step can use any version of Python, even Python 2, which a `python` step can't:
+
+```yaml
+  - name: use the old script
+    run:
+      exec: python2
+      args: old_script.py {{args.city}}
+```
+
+`exec` can also be a full path, such as `C:\Python27\python.exe`. This could be `old_script.py`, which works in both Python 2 and 3:
+
+```python
+import json, sys
+
+model = json.load(sys.stdin)
+sys.stderr.write("Working on it\n")
+print(json.dumps({"total": len(model), "city": sys.argv[1]}))
+```
+
+You do a few things yourself that a `python` step does for you:
+
+| | `python` step | `run` step |
+|---|---|---|
+| Getting the model | `model` is already there | Read it from stdin, as JSON. Stdin is empty if there's no model |
+| Getting `--args` and variables | `args` and `variables` are already there | Put them in the step's `args`, such as `{{args.city}}` |
+| Giving the result | Set `result` | Print it. If it's JSON, the next step gets it as data |
+| Printing anything else | Kept out of the result | Goes in the result, so print it to stderr instead |
+| Keeping every alphabet | Done for you | Python 3 on Windows needs `-X utf8`, as in `args: -X utf8 old_script.py`. In Python 2, encode any text that you print, such as `print(text.encode("utf-8"))`. What `json.dumps` gives is safe as it is |
+
 ## Web browser
 
 A `browser` step does things on a web page, in a browser that you already have. It needs an optional part of PlainSequencer, which adds about 110 MB. To make it, run this from the project's folder:
@@ -1069,7 +1100,7 @@ Programs hand each other bytes, not letters, so both sides have to agree which b
 
 So on Windows, PlainSequencer switches each `run` step's console to UTF-8 before the program starts. Both sides then agree, and the letters arrive whole. It only affects that step's own hidden console, not your terminal or the rest of Windows, and adds a fraction of a second to the step. Linux and Mac normally use UTF-8 already, so nothing is changed there.
 
-If you still see `�` in a step's output, its program ignores the console and writes an older encoding of its own. Look for an option of the program's to change that. For example, older versions of Python need `-X utf8`, as in `args: -X utf8 script.py`. A `python` step does this for you.
+If you still see `�` in a step's output, its program ignores the console and writes an older encoding of its own. Look for an option of the program's to change that. For example, Python 3 needs `-X utf8`, as in `args: -X utf8 script.py`, unless it's 3.15 or later. A `python` step does this for you.
 
 ### Commands for both Windows and Linux
 
