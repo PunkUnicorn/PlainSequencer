@@ -35,7 +35,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 
 ### On Linux
 
-Command steps start programs differently on Windows and Linux, and their tests have a command for each. GitHub runs every test on Linux after each push, from `.github/workflows/tests.yml`, so check that it passed before merging. Nothing does that for Windows, so ask for a run there if you're on Linux.
+Command steps start programs differently on Windows and Linux, and their tests have a command for each. GitHub runs every test on Linux after each push, from `.github/workflows/tests.yml`, so check that it passed before merging. Nothing does that for Windows, so ask for a run there if you're on Linux. A push that only changes `.md` files is skipped.
 
 ### Running them faster
 
