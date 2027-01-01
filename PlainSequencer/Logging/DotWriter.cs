@@ -12,6 +12,9 @@ namespace PlainSequencer.Logging
         /// <summary>A check's error has its message on the third line</summary>
         private const int MostFailLines = 4;
 
+        /// <summary>What the result is called in the notation</summary>
+        internal const string ResultId = "result";
+
         private const string FailColour = "#c4122f";
 
         private readonly RunRecord run;
@@ -107,7 +110,10 @@ namespace PlainSequencer.Logging
             => run.Steps.TakeWhile(step => step != failHoleStep).LastOrDefault(step => step.IsFail && !step.IsInFailHole);
 
         /// <summary>Not its name, as a fan out has many steps with the same one</summary>
-        private string Id(StepRecord step) => $"step{run.Steps.IndexOf(step) + 1}";
+        private string Id(StepRecord step) => StepId(run.Steps.IndexOf(step));
+
+        /// <summary>What a step is called in the notation, from its place in the run's steps</summary>
+        internal static string StepId(int index) => $"step{index + 1}";
 
         /// <summary>The space keeps it from touching the arrow</summary>
         private string ArrowLabel(DataSnapshot data) => Quote(data is null ? "" : $" {Title(data)}");

@@ -1,0 +1,136 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+
+namespace PlainSequencer.Logging
+{
+    /// <summary>
+    /// What the web pages have in common, which is the heading and everything known about a step. Where those go is up to each page
+    /// </summary>
+    public abstract class HtmlDetailsWriter
+    {
+        /// <summary>More than this of any one thing is left out, with a note to say so, as browsers struggle with very big pages</summary>
+        private const int MostCharacters = 200_000;
+
+        private const int MostTryCharacters = 500;
+
+        protected readonly RunRecord run;
+        protected readonly StringBuilder html = new StringBuilder();
+        private readonly SecretHider secrets;
+
+        protected HtmlDetailsWriter(RunRecord run, SecretHider secrets)
+        {
+            this.run = run;
+            this.secrets = secrets;
+        }
+
+        protected static string ReadResource(string name)
+        {
+            using var stream = typeof(HtmlDetailsWriter).Assembly.GetManifestResourceStream(name);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+
+        protected string Title => string.IsNullOrWhiteSpace(run.Name) ? "PlainSequencer run" : run.Name;
+
+        protected void WriteHeading()
+        {
+            var steps = run.Steps.Where(step => !step.IsInFailHole).ToArray();
+            var fails = steps.Count(step => step.IsFail);
+            var took = Duration(run.Finished - run.Started);
+
+            html.Append($"<h1>{Encode(Hide(Title))}</h1>");
+            html.Append(run.IsSuccess
+                ? $"<p class=\"outcome\">Succeeded in {took}, after {Count(steps.Length, "step")}</p>"
+                : $"<p class=\"outcome\"><span class=\"fail-text\">Failed</span> after {took}. {fails} of {Count(steps.Length, "step")} failed</p>");
+            html.Append($"<p class=\"when\">Run {Encode(Hide(run.RunId))}, started {run.Started.ToString("d MMMM yyyy 'at' HH:mm:ss", CultureInfo.InvariantCulture)}</p>");
+
+            if (run.Error is not null)
+                WriteText("What stopped it", run.Error, "error");
+        }
+
+        protected void WriteStepDetails(StepRecord step)
+        {
+            if (step.IsFail)
+                WriteText("Why it failed", step.FailMessage, "error");
+
+            WriteTries(step);
+            WriteData("Given", step.Model);
+
+            if (step.Notes.Any())
+                WriteText("What it did", string.Join("\n", step.Notes.Select(note => note.Text.Trim('\r', '\n'))));
+
+            foreach (var picture in step.Pictures)
+            {
+                var name = Encode(Hide(picture.Name));
+                html.Append($"<h3>{name}</h3><img alt=\"{name}\" src=\"data:image/png;base64,{Convert.ToBase64String(picture.Png)}\">");
+            }
+
+            if (step.Result is not null)
+                WriteData("Result", step.Result);
+
+            foreach (var variable in step.NewVariables)
+                WriteData($"New variable {variable.Key}", variable.Value);
+        }
+
+        protected static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
+
+        private void WriteTries(StepRecord step)
+        {
+            if (step.Attempts.Count < 2)
+                return;
+
+            html.Append("<h3>Tries</h3><ol class=\"tries\">");
+            foreach (var attempt in step.Attempts)
+            {
+                // A template's error has all of its data, which the last one shows in full above
+                var outcome = Hide(attempt.FailMessage ?? "Succeeded").Trim();
+                if (outcome.Length > MostTryCharacters)
+                    outcome = $"{outcome[..MostTryCharacters]}...";
+
+                html.Append($"<li>{Encode(outcome)} ({Duration(attempt.Finished - attempt.Started)})</li>");
+            }
+            html.Append("</ol>");
+        }
+
+        protected void WriteResultDetails()
+        {
+            if (run.Result is not null)
+                WriteText(null, run.Result.Data.Text);
+            else
+                html.Append("<p>There is no result, because the run failed. To have whatever it got to, set is_output_after_failure in the script</p>");
+        }
+
+        private void WriteData(string heading, DataSnapshot data) => WriteText(heading, data.Text);
+
+        private void WriteText(string heading, string text, string cssClass = "")
+        {
+            // Hidden first, as cutting it short could leave part of a secret
+            text = Hide(text ?? "");
+
+            if (heading is not null)
+                html.Append($"<h3>{Encode(Hide(heading))}</h3>");
+
+            html.Append($"<pre class=\"{cssClass}\" tabindex=\"0\">\n{Encode(text.Length > MostCharacters ? text[..MostCharacters] : text)}</pre>");
+
+            if (text.Length > MostCharacters)
+                html.Append($"<p class=\"cut\">This is the first {MostCharacters:N0} of {text.Length:N0} characters. Use a save in the script to get all of it</p>");
+        }
+
+        internal static string Duration(TimeSpan time) => time.TotalSeconds switch
+        {
+            < 1 => $"{Math.Max(0, (int)time.TotalMilliseconds)} ms",
+            < 60 => $"{time.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s",
+            _ => $"{(int)time.TotalMinutes} min {time.Seconds} s"
+        };
+
+        internal static string Count(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
+
+        protected string Hide(string text) => secrets.Hide(text);
+
+        protected static string Encode(string text) => WebUtility.HtmlEncode(text);
+    }
+}
