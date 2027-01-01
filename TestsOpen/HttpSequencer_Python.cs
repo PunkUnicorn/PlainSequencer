@@ -1,6 +1,7 @@
 using FluentAssertions;
 using PlainSequencer.Options;
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -58,6 +59,54 @@ sequence:
 
             result.IsSuccess.Should().BeTrue(result.Error);
             result.Output.Should().Contain("Rome 35.5 Bob");
+        }
+
+        /// <summary>
+        /// In the real program, as it is set up separately from the tests. Each python waits for the others to start, so they have to be running at the same time
+        /// </summary>
+        [Fact]
+        public void ItemsAtOnce_InTheRealProgram_EachGetTheirOwnData_InOrder()
+        {
+            var script = WriteFile("script.yaml", @"
+sequence:
+  - name: meet
+    fan_out_model: '{{1..3}}'
+    fan_out_max_at_once: 3
+    python:
+      code: |
+        import os, time
+        open(f'{args[""folder""]}/here {model}', 'w').close()
+        give_up = time.time() + 30
+        while len([name for name in os.listdir(args['folder']) if name.startswith('here ')]) < 3:
+            if time.time() > give_up:
+                raise Exception('The others never came')
+            time.sleep(0.05)
+        result = {'id': model}
+    new_variables:
+      - key: who
+        value: '{{model}}'
+  - name: after
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{model.id}} {{who}} {{prev_sequence_item_run.PeerIndex}}'
+");
+            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(PlainSequencer.Program).Assembly.Location}\" -y \"{script}\" --quiet --graph-file \"{InFolder("run.dot")}\" --args \"folder={InFolder("")}\"")
+            {
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+            });
+            process.StandardInput.Close();
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEnd();
+            process.WaitForExit();
+
+            process.ExitCode.Should().Be(0, error);
+            Newtonsoft.Json.Linq.JArray.Parse(output.Result).Select(item => (string)item).Should().Equal("1 1 1", "2 2 2", "3 3 3");
+
+            var steps = File.ReadAllLines(InFolder("run.dot")).Where(line => line.Contains("python")).ToArray();
+            steps.Should().HaveCount(3);
+            for (var i = 0; i < 3; i++)
+                steps[i].Should().Contain($"{i + 1} of 3");
         }
 
         [Fact]

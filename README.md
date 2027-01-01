@@ -316,6 +316,30 @@ sequence:
       content_template: 'Dear {{model.name}}, you are number {{peer_index}}.'
 ```
 
+### Several items at the same time
+
+Items run one after another, unless the step has `fan_out_max_at_once`. That's how many can run at the same time, which is quicker when each one spends a while waiting, such as for an API:
+
+```yaml
+  - name: get customer
+    fan_out_model: '{{csv}}'
+    fan_out_max_at_once: 5
+    http:
+      method: get
+      url: https://example.com/customers/{{model.id}}
+```
+
+Each item does all of its later steps before the next item takes its place. The results stay in the list's order, and so do the steps in the diagram, web page and graph. If an item fails, the others carry on, and the `fail_hole` runs for one fail at a time.
+
+Some things to watch for:
+
+- Many requests at once can overload an API, or make it refuse them, so start with a small number.
+- Items that save to the same filename overwrite each other, so put something like `{{peer_index}}` or `{{unique_no}}` in the name. The same goes for the name of a `browser` step's `save_session`.
+- A fan out inside another has its own limit for each outer item, so 5 inside 5 can be 25 at once.
+- The order of the progress changes from run to run, and so does which item gets which `unique_no`.
+
+It must be at least 1, on a step that has `fan_out_model` or `is_model_array: true`. Anything else is a [mistake in the script](#mistakes-in-scripts).
+
 ## Settings for longer sequences
 
 `new_variables` on a step sets variables that any later step can use, however far on it is:

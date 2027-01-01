@@ -20,11 +20,12 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
-- `HttpSequencer_FanOut.cs` covers `fan_out_model`, `is_model_array`, and having nothing to fan out.
+- `HttpSequencer_FanOut.cs` covers `fan_out_model`, `is_model_array`, `fan_out_max_at_once`, and having nothing to fan out.
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
+- To test that items run at the same time, have them wait for each other, as `MeetingApi` does in `HttpSequencer_FanOut.cs`.
 - Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
 - `ScriptRunner.Run` skips `Program.cs`. To test options, exit codes or stdin, start the real program, as `RunProgram` does in `HttpSequencer_BugHunt.cs`.
 - `TestsClosed` checks every request that is sent, with `ExpectedRequests`, which stands in for an API without a server. `CannedApis` is simpler, for when only the replies matter.
@@ -56,12 +57,15 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 - The fail hole is passed along from step to step. Steps inside it need a different one, so that their own fails don't go back into it.
 - A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
+- Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
+- A step can't be started in the background while the rest carries on. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
 - The browser part is only ever loaded from its own folder. A script can't choose what is loaded, because it has code to run.
 - A `python` step runs the installed Python as a separate program, so that any package works, and a crash can't take PlainSequencer down.
 - The code in a `python` step isn't a Scriban template, because Python's own braces would clash. It gets its values as data instead.
 
 ## Easy to trip over
 
+- With `fan_out_max_at_once`, the order of the progress and fails, and which item has which `unique_no`, change from run to run. Everything else stays in the list's order. Items that save to the same filename clash.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
 - An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
@@ -81,31 +85,24 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
-1. Run a fan-out's items at the same time, with `fan_out_max_at_once: 5` beside `fan_out_model`
-   - Decided: leaving it out means one at a time, as now. Each item runs all its later steps within its slot, and the results stay in the list's order. Each fan-out has its own limit, so 5 inside 5 can be 25 at once. Less than 1, or on a step that doesn't fan out, is a mistake for `ScriptChecker.cs` to find.
-   - Done: what the steps share is safe to use at the same time, and each step has one `unique_no`. Everything is drawn in the list's order, and the fail hole runs for one fail at a time. The setting itself works, with its checks and main tests.
-   - Next: explain it in the README. Test nested fan-outs, the fail hole's own fan-outs, the `browser` step, and the real program. Test that items overlap by having them wait for each other, not by timing them.
-   - Observation: the order of the progress and fails, and which item has which `unique_no`, will change from run to run. Items that save to the same filename will clash, so the README should suggest `{{peer_index}}` in the name.
-   - Observation: starting a step in the background and carrying on is much harder. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
-   - Observation: many requests at once can overload or be refused by an API, so it should never be on by default.
-2. Watch a run as it happens, with `--live 8080`, which serves a page on localhost that updates until the run ends
+1. Watch a run as it happens, with `--live 8080`, which serves a page on localhost that updates until the run ends
    - Observation: this is for watching one run, which still ends with its usual exit code. A server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
    - Observation: the `--graph-file run.html` page is a good start. It draws `DotWriter`'s notation itself, d3-graphviz can animate from one graph to the next, but a step's id is its place in `RunRecord.Steps`, which changes as more are added once steps run at the same time. It would need an id that stays the same. `LogSequence` is already told when each step starts, retries, fails and finishes.
    - Observation: .NET's own `HttpListener` is enough, as the tests already use it, so there is nothing to install. Server-sent events would be a simple way to send the updates.
    - Observation: a short run is over before anyone can open the page, as `test1.yml` takes about 2 seconds. It needs a decision on whether to open the browser itself, or wait for the first viewer.
    - Observation: when the run ends, the page should keep the finished graph and say that it's over. Refreshing it will then fail, so `--graph-file run.html` is still the one to keep.
    - Observation: the writers assume that the run has ended, such as for how long things took. They need to show a step that is running, or waiting to retry.
-   - Observation: the page reads the `RunRecord` while the run changes it, so that needs locking. Running steps at the same time needs the same, so design it once, there.
+   - Observation: the page reads the `RunRecord` while the run changes it, so that needs locking. `LogSequence` locks all of its changes already, so read it through there.
    - Observation: each new step can move the whole graph, so limit it to a few updates a second. A big fan out may be slow to draw again.
    - Observation: other programs on the computer can read a localhost port, and a website can sometimes trick a browser into reading it. Make it view only, with a random code in its address, check the request's `Host`, and put everything through `Hide`.
    - Observation: only listen on localhost. To watch a run on another computer, such as a headless Raspberry Pi, `ssh -L 8080:localhost:8080` does it without opening anything to the network.
    - Observation: leave these for later: showing the steps that haven't run yet in grey, buttons to pause or stop, and a live railway line.
    - Thought: the live page could have a 'save as'
-3. Investigate letting a script customise its sequence diagram, web page and graph
+2. Investigate letting a script customise its sequence diagram, web page and graph
    - Observation: start with what someone would want to change. Likely ones are a step's title or colour, the text on an arrow, and leaving out steps that aren't interesting, such as transforms.
    - Observation: a setting that means the same in all three is best, such as a step's `title`, put in the `RunRecord` for each writer to use. Templates for a whole output would tie scripts to how the writers work inside.
    - Observation: `breadcrumb` and `stderr_template` are already customised with templates, so follow how they work. A mistake in one should fall back to the default, and never fail the step. What they make must still go through `Hide`.
-4. Create Markdown or HTML documentation of the steps, with examples
+3. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.

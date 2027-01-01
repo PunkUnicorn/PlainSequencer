@@ -160,6 +160,100 @@ sequence:
             }
         }
 
+        /// <summary>Nobody gets a reply until enough requests are waiting for one, so it only works if they are all at the same time</summary>
+        private class MeetingApi : HttpMessageHandler, IHttpClientProvider
+        {
+            private readonly int size;
+            private TaskCompletionSource everyoneIsHere = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            private int waiting;
+
+            public MeetingApi(int size)
+            {
+                this.size = size;
+                Client = new HttpClient(this);
+            }
+
+            public HttpClient Client { get; }
+            public CookieContainer CookieContainer { get; } = new CookieContainer();
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                Task meeting;
+                lock (Client)
+                {
+                    meeting = everyoneIsHere.Task;
+                    if (++waiting == size)
+                    {
+                        everyoneIsHere.SetResult();
+                        everyoneIsHere = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                        waiting = 0;
+                    }
+                }
+
+                await meeting.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(request.RequestUri.Segments.Last()) };
+            }
+        }
+
+        [Fact]
+        public void MaxAtOnce_InsideAnother_HasItsOwnLimitForEachOuterItem()
+        {
+            var filename = Path.Combine(folder, "script.yaml");
+            File.WriteAllText(filename, @"
+sequence:
+  - name: outer
+    fan_out_model: '{{[10, 20]}}'
+    fan_out_max_at_once: 2
+    transform:
+      new_model_template: '{{model}}'
+  - name: inner
+    fan_out_model: '{{[model + 1, model + 2]}}'
+    fan_out_max_at_once: 2
+    http:
+      method: get
+      url: http://canned/{{model}}
+  - name: after
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{model}} from {{prev_sequence_item_run.Parent.ActionResult}}'
+");
+            var result = ScriptRunner.Run(new CommandLineOptions { YamlFile = filename }, new MeetingApi(4));
+
+            ShouldBe(result.Flatten(), "11 from 10", "12 from 10", "21 from 20", "22 from 20");
+        }
+
+        /// <summary>Both items fail together, so one has to wait for the other's fail hole, which has a fan out of its own</summary>
+        [Fact]
+        public void MaxAtOnce_InTheFailHole_RunsForEachFail()
+        {
+            var filename = Path.Combine(folder, "script.yaml");
+            File.WriteAllText(filename, @"
+fail_hole:
+  is_silent_on_stderr: true
+  is_fail_to_sequence: true
+  sequence:
+    - name: tell two people
+      fan_out_model: '{{[model.model + 1, model.model + 2]}}'
+      fan_out_max_at_once: 2
+      http:
+        method: get
+        url: http://canned/{{model}}
+        save:
+          filename: '{{args.folder}}/told {{model}}.txt'
+sequence:
+  - name: fail
+    fan_out_model: '{{[10, 20]}}'
+    fan_out_max_at_once: 2
+    check:
+      pass_template: 'false'
+");
+            var options = new CommandLineOptions { YamlFile = filename, Args = new[] { $"folder={folder.Replace('\\', '/')}" } };
+
+            ScriptRunner.Run(options, new MeetingApi(2)).IsSuccess.Should().BeFalse();
+
+            Directory.GetFiles(folder, "told*").Select(Path.GetFileName).Should().BeEquivalentTo("told 11.txt", "told 12.txt", "told 21.txt", "told 22.txt");
+        }
+
         private ScriptRunner.Result RunRequests(string setting, OverlappingApi api)
         {
             var filename = Path.Combine(folder, "script.yaml");

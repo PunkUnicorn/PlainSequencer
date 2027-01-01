@@ -3,6 +3,7 @@ using Newtonsoft.Json.Linq;
 using PlainSequencer.Browser;
 using PlainSequencer.Options;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -22,6 +23,7 @@ namespace TestsOpen
         public class Shop : IDisposable
         {
             private readonly HttpListener listener = new HttpListener();
+            private readonly List<HttpListenerResponse> meeting = new List<HttpListenerResponse>();
             private int flakyVisits;
 
             public string Url { get; }
@@ -55,11 +57,33 @@ namespace TestsOpen
                     }
 
                     var response = context.Response;
+                    if (context.Request.Url.AbsolutePath == "/meet")
+                    {
+                        WaitToMeet(response);
+                        continue;
+                    }
+
                     var body = Encoding.UTF8.GetBytes("<!doctype html><meta charset=utf-8>" + Page(context.Request, response));
                     response.ContentType = "text/html; charset=utf-8";
                     response.OutputStream.Write(body);
                     response.Close();
                 }
+            }
+
+            /// <summary>Nobody gets this page until two have asked for it</summary>
+            private void WaitToMeet(HttpListenerResponse response)
+            {
+                meeting.Add(response);
+                if (meeting.Count < 2)
+                    return;
+
+                foreach (var visitor in meeting)
+                {
+                    visitor.ContentType = "text/html; charset=utf-8";
+                    visitor.OutputStream.Write(Encoding.UTF8.GetBytes("<h1>Hello both</h1>"));
+                    visitor.Close();
+                }
+                meeting.Clear();
             }
 
             /// <summary>The sizes take a moment to appear. The card uses html's own dragging, and the box follows the mouse</summary>
@@ -353,6 +377,43 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
             {
                 await jitBrowserStep.CloseAsync();
             }
+        }
+
+        /// <summary>A blank choice fails straight away, so both items want to save a picture at about the same time</summary>
+        [Fact]
+        public void ItemsAtOnce_HaveTheirOwnPages_SessionsAndPictures()
+        {
+            var result = Run(@"
+  - name: meet
+    fan_out_model: '{{[""Ann"", ""Bob""]}}'
+    fan_out_max_at_once: 2
+    browser:
+      url: SHOP/meet
+      actions: [ { read: { selector: h1, name: heading } } ]
+    new_variables:
+      - key: who
+        value: '{{model}}'
+  - name: sign in
+    browser:
+      url: SHOP/sign-in?who={{who}}
+      save_session: '{{who}}'
+  - name: basket
+    browser:
+      url: SHOP/basket
+      session: '{{who}}'
+      actions: [ { read: { selector: h1, name: heading } } ]
+      save:
+        filename: '{{who}}.json'
+  - name: fail
+    browser:
+      url: SHOP/meet
+      actions: [ { select: { selector: h1, options: [ '{{nothing}}' ] } } ]
+");
+
+            result.IsSuccess.Should().BeFalse();
+            File.ReadAllText(Path.Combine(folder, "Ann.json")).Should().Contain("Basket of Ann");
+            File.ReadAllText(Path.Combine(folder, "Bob.json")).Should().Contain("Basket of Bob");
+            Pictures.Should().Equal("failed fixed fail 2.png", "failed fixed fail.png");
         }
 
         [Fact]
