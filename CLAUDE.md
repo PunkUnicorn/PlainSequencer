@@ -97,7 +97,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 ## Easy to trip over
 
-- With `fan_out_max_at_once`, these change from run to run: the order of the progress and fails, which item has which `unique_no`, a step's `Number`, and so the step ids in the `--live` page. Everything else stays in the list's order, including the ids in the finished files. For a name that's the same every run, use `fan_out_no`.
+- With `fan_out_max_at_once`, the following things change from run to run: the order of the progress and fails, which item has which `unique_no`, a step's `Number`, and so the step ids in the `--live` page. Everything else stays in the list's order, including the ids in the finished files. For a name that's the same every run, use `fan_out_no`.
 - An `--args` value that wasn't given is blank in the real program, even without any `--args`. But in tests that make their own `CommandLineOptions`, `Args` is null unless it's set, so `{{args.name}}` fails the step there.
 - A `run` step's `args` is one line of text, which is split at the spaces after its template is filled in. So `script.py {{args.city}}` gives `New York` as two arguments, without an error. Put quotes around anything that could have a space in it, as in `script.py "{{args.city}}"`. This is the same for any program, not only Python.
 - Those quotes have to reach the program. In `args: "script.py {{args.city}}"` they are YAML's own, and do nothing. If the whole value needs quotes, use `args: 'script.py "{{args.city}}"'`. A `"` inside the value still splits it, unless it's escaped with `string.replace '"' '\\"'`.
@@ -136,13 +136,12 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
-3. Rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
-4. Find broken templates before a script runs
+3. Find broken templates before a script runs
    - Observation: a template is only parsed when its step runs, so a missing `}}` or `end` in the last step is found after the rest have run. In the fail hole, it's only found once something else has failed.
    - Observation: Scriban's `Template.Parse` finds these without running anything, so `ScriptChecker.cs` could list them with its other mistakes, in every run.
    - Observation: it needs to know which settings are templates. The code in a `python` step isn't one. A mistake in a breadcrumb template never fails the step, so that can't become an error here. It could be a hint in the next proposal.
    - Observation: a test could check that no template setting is missed, as one does for the kinds of step.
-5. Add `--check-script`, which checks a script without running it, and gives hints too
+4. Add `--check-script`, which checks a script without running it, and gives hints too
    - Observation: do the one above first, as every run already finds the other mistakes before its first step. This adds not running the script, and the hints.
    - Observation: hints are for things that work but might not be meant. Examples are `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`, and `{{this_model}}` where it's always blank. Two or three good ones are needed to make this worthwhile.
    - Observation: "What goes wrong quietly" in the README is a list of more, so see which of those can be found without running the script.
@@ -150,11 +149,11 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: only mistakes should change the exit code, so that a hint never fails a build.
    - Observation: it can't find a typo such as `{{model.nmae}}`, as the model depends on real replies. So it should say that it found no mistakes, not that the script works.
    - Observation: it isn't called `--check`, because `check` is a kind of step.
-6. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+5. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
-7. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+6. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
    - Without repeating what is clear elsewhere. For example, `sequence_item`, or `settings` as it would be, is only the step's settings, so it doesn't need expanding, but every member of `sequence_item_result`, or `step` as it would be, does.
    - Do this first: replace `sequence_item_run`, `sequence_item_result` and `sequence_item_node` with one name, `step`, and `prev_sequence_item_run` and `prev_sequence_item_result` with `prev_step`. So it would be `{{step.FailMessage}}` and `{{prev_step.Model}}`, and the list is only written once.
    - Observation: those three names are already the same object, and so are the two `prev_` ones, for the step before. So one list of its 24 or so members covers them all.
@@ -167,19 +166,13 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: `.Parent` and `.Children` are steps too, with the same list, so say that once rather than go deeper. `response.Headers` and `response.RequestMessage` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `HttpClientProvider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
-8. Rename 'script' to 'recipe', because it's fun
+7. Rename 'script' to 'recipe', because it's fun
    - Observation: it suits the project, and the rest still fits, as a recipe has steps. It also sets a recipe apart from the Python and shell scripts that its steps can run.
    - Observation: no setting or option has 'script' in its name yet, so recipes and commands wouldn't change. It's the words in the README, `--help`, comments and errors, and C# names such as `SequenceScript` and `ScriptChecker`. `--check-script`, from above, would be `--check-recipe`.
    - Observation: say once, early in the README, that a recipe is a YAML or JSON file of steps, as people will look for the word 'script'.
    - Observation: it would touch nearly every file, so do it by itself, and perhaps with the new name for PlainSequencer, as both change the same places.
+   - Related side note: could rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
 
-## Previous trip-over points, now resolved
-
-- Unknown settings in a script are an error, from `StrictDeserializer.cs`, except names starting with an underscore, which are for notes. Settings built in code, as `Direct` does in tests, aren't checked.
-- A step with more than one kind, such as `http` and `load`, is an error, and so is one with none, or a `load` of more than one file. `ScriptChecker.cs` finds these before anything runs, in the fail hole too. It used to run only the first kind and ignore the rest. Add any new settings that clash there.
-- Stderr output doesn't fail a command step, only a non-zero exit code does. `is_fail_on_stderr` and `is_ignore_exitcode` change that.
-- `model` is what the step was given in all of its templates, and `this_model` is its own result. `new_variables` used to call the result `model`, and so did `{{model}}` as the whole `content_template` of a save inside another step.
-- Browser sessions used to be one list for the whole run, so items with the same `save_session` name could end up signed in as each other, without an error.
 
 ## Conventions
 
