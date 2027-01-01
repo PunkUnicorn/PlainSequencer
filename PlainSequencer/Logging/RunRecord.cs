@@ -15,6 +15,10 @@ namespace PlainSequencer.Logging
         public string Name { get; set; }
         public string RunId { get; set; }
         public DateTime Started { get; set; }
+
+        /// <summary>Goes up with every change</summary>
+        internal int Version { get; set; }
+
         /// <summary>Null until it finishes</summary>
         public DateTime? Finished { get; set; }
         public bool IsRunning => Finished is null;
@@ -67,6 +71,9 @@ namespace PlainSequencer.Logging
 
     public class StepRecord
     {
+        /// <summary>The log's version when this last changed</summary>
+        internal int Version { get; set; }
+
         /// <summary>The order it started in, from 1. Unlike its place in the run's steps, this never changes as more are added</summary>
         public int Number { get; internal set; }
 

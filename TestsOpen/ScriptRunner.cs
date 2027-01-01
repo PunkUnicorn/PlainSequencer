@@ -3,10 +3,12 @@ using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Browser;
 using PlainSequencer.Graphs;
+using PlainSequencer.Live;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
+using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
@@ -28,9 +30,9 @@ namespace TestsOpen
             public string Notation;
         }
 
-        public static Result Run(CommandLineOptions options, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null)
+        public static Result Run(CommandLineOptions options, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null)
         {
-            using var container = AutofacTestSession.ConfigureTestSession(options, httpClientProvider, jitBrowserStep, graphDrawer);
+            using var container = AutofacTestSession.ConfigureTestSession(options, httpClientProvider, jitBrowserStep, graphDrawer, livePage);
             var app = container.Resolve<IApplication>();
 
             // Task.Run keeps this off xUnit's own few threads. Waiting on one while needing another makes tests that run together hold each other up
@@ -80,5 +82,26 @@ namespace TestsOpen
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             });
         }
+    }
+
+    /// <summary>
+    /// Stands in for an API, and lets a test do something while a step waits for its reply
+    /// </summary>
+    internal class WatchingApi : HttpMessageHandler, IHttpClientProvider
+    {
+        private readonly Func<string, Task<bool>> reply;
+
+        /// <param name="reply">Gets the url's path, and returns whether the request succeeds</param>
+        public WatchingApi(Func<string, Task<bool>> reply)
+        {
+            this.reply = reply;
+            Client = new HttpClient(this);
+        }
+
+        public HttpClient Client { get; }
+        public CookieContainer CookieContainer { get; } = new CookieContainer();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => new HttpResponseMessage(await reply(request.RequestUri.AbsolutePath) ? HttpStatusCode.OK : HttpStatusCode.InternalServerError) { Content = new StringContent("1") };
     }
 }

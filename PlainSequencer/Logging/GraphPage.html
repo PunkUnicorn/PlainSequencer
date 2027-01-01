@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval';<!--can-connect-->">
 <title><!--title--></title>
 <style>
 /* The graph fills the page, and what is known about the chosen step opens beside it. The colours and text are the same as the railway line's, in HtmlPage.html */
@@ -74,9 +74,10 @@ img { display: block; max-width: 100%; border: 1px solid var(--rule); border-rad
 }
 </style>
 </head>
-<body>
+<body<!--live-->>
 <header>
-<!--heading-->
+<div id="heading"><!--heading--></div>
+<p id="live" class="when" role="status" hidden></p>
 <div class="tools"><button type="button" id="whole">Whole graph</button><button type="button" id="in">Zoom in</button><button type="button" id="out">Zoom out</button><button type="button" id="fail" hidden>Show next fail</button></div>
 </header>
 <main>
@@ -96,7 +97,7 @@ img { display: block; max-width: 100%; border: 1px solid var(--rule); border-rad
 const byId = id => document.getElementById(id);
 const graph = byId("graph"), about = byId("about"), message = byId("message");
 const longest = 300;
-let nodes = new Map(), chosen, svg, drawing, behavior, isWhole = true, lastFail = -1;
+let nodes = new Map(), fails = [], chosen, svg, drawing, behavior, isWhole = true, lastFail;
 
 // Without the graph, everything about each step is still worth having
 const showProblem = problem => {
@@ -148,7 +149,7 @@ const choose = id => {
   chosen = id;
   about.hidden = !id;
   if (!id) return;
-  nodes.get(id).classList.add("chosen");
+  nodes.get(id)?.classList.add("chosen");
   const section = byId(`about-${id}`);
   section.hidden = false;
   about.scrollTop = 0;
@@ -162,46 +163,25 @@ const close = () => {
   node?.focus({ preventScroll: true });
 };
 
-const drawn = () => {
+/** Once there is a graph. Clicks and keys are for the whole graph, as its steps can come and go */
+const setUp = () => {
   message.remove();
   svg = d3.select(graph).select("svg");
   drawing = svg.node().querySelector("g");
-  // Then the graph's sizes are the page's, however the window changes
-  svg.attr("viewBox", null).attr("width", null).attr("height", null).attr("role", "group").attr("aria-label", "Graph of the run");
   behavior = renderer.zoomBehavior();
   // A click only starts and ends, without a zoom between them
   behavior.on("zoom.isWhole", event => { if (event.sourceEvent) isWhole = false; });
 
-  for (const node of graph.querySelectorAll(".node")) {
-    const id = node.querySelector("title").textContent, section = byId(`about-${id}`);
-    // Otherwise it is shown when the mouse is over it, and says nothing useful
-    node.querySelector("title").remove();
-    nodes.set(id, node);
-    node.classList.toggle("failed", section.classList.contains("failed"));
-    node.setAttribute("tabindex", "0");
-    node.setAttribute("role", "button");
-    node.setAttribute("aria-label", [...node.querySelectorAll("text")].map(text => text.textContent).join(", "));
-    node.addEventListener("click", () => choose(id));
-    node.addEventListener("focus", () => { if (node.matches(":focus-visible")) keepInView(id); });
-    node.addEventListener("keydown", event => {
-      if (event.key !== "Enter" && event.key !== " ") return;
-      event.preventDefault();
-      choose(id);
-    });
-  }
-  for (const edge of graph.querySelectorAll(".edge")) {
-    const title = edge.querySelector("title");
-    const [from, to] = title.textContent.split("->");
-    const isToFailHole = edge.querySelector("path").hasAttribute("stroke-dasharray");
-    edge.classList.toggle("failed", isToFailHole || (to === "result" && nodes.get(from).classList.contains("failed")));
-    title.remove();
-  }
-  graph.querySelectorAll("title").forEach(title => title.remove());
-
-  const fails = [...nodes.keys()].filter(id => nodes.get(id).classList.contains("failed")).sort((a, b) => a.slice(4) - b.slice(4));
-  byId("fail").hidden = !fails.length;
+  const idOf = event => event.target.closest(".node")?.stepId;
+  graph.addEventListener("click", event => { if (idOf(event)) choose(idOf(event)); });
+  graph.addEventListener("focusin", event => { if (idOf(event) && event.target.matches(":focus-visible")) keepInView(idOf(event)); });
+  graph.addEventListener("keydown", event => {
+    if (!idOf(event) || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    choose(idOf(event));
+  });
   byId("fail").addEventListener("click", () => {
-    const id = fails[lastFail = (lastFail + 1) % fails.length];
+    const id = lastFail = fails[(fails.indexOf(lastFail) + 1) % fails.length];
     choose(id);
     showStep(id, Math.max(1, currentScale()));
   });
@@ -215,14 +195,97 @@ const drawn = () => {
 
   // Until it has been moved, keep all of it in view as the space for it changes
   new ResizeObserver(() => { if (isWhole) showWhole(svg); }).observe(graph);
-  showWhole(svg);
+};
+
+/** After each drawing, as that puts everything back to how Graphviz has it */
+const drawn = () => {
+  const isFirst = !svg;
+  if (isFirst) setUp();
+  // Then the graph's sizes are the page's, however the window changes
+  svg.attr("viewBox", null).attr("width", null).attr("height", null).attr("role", "group").attr("aria-label", "Graph of the run");
+
+  nodes = new Map();
+  for (const node of graph.querySelectorAll(".node")) {
+    const id = node.stepId = node.querySelector("title")?.textContent ?? node.stepId;
+    nodes.set(id, node);
+    node.classList.toggle("failed", byId(`about-${id}`).classList.contains("failed"));
+    node.classList.toggle("chosen", id === chosen);
+    node.setAttribute("tabindex", "0");
+    node.setAttribute("role", "button");
+    node.setAttribute("aria-label", [...node.querySelectorAll("text")].map(text => text.textContent).join(", "));
+  }
+  for (const edge of graph.querySelectorAll(".edge")) {
+    const [from, to] = edge.ends = edge.querySelector("title")?.textContent.split("->") ?? edge.ends;
+    const isToFailHole = edge.querySelector("path").hasAttribute("stroke-dasharray");
+    edge.classList.toggle("failed", isToFailHole || (to === "result" && nodes.get(from).classList.contains("failed")));
+  }
+  // Otherwise they are shown when the mouse is over them, and say nothing useful
+  graph.querySelectorAll("title").forEach(title => title.remove());
+
+  fails = [...nodes.keys()].filter(id => nodes.get(id).classList.contains("failed")).sort((a, b) => a.slice(4) - b.slice(4));
+  byId("fail").hidden = !fails.length;
+  if (isWhole) showWhole(isFirst ? svg : undefined);
 };
 
 // Not in a web worker, as that needs Graphviz to be in a file of its own
-const renderer = d3.select(graph).graphviz({ useWorker: false, zoomScaleExtent: [0.01, 8] })
-  .onerror(showProblem)
-  .on("end", () => { if (!svg) drawn(); })
-  .renderDot(byId("dot").textContent);
+const renderer = d3.select(graph).graphviz({ useWorker: false, zoomScaleExtent: [0.01, 8] });
+
+const drawOnce = () => renderer.onerror(showProblem).on("end", () => { if (!svg) drawn(); }).renderDot(byId("dot").textContent);
+
+/** For --live. Everything comes from the address that the page did, and only until the run ends */
+const drawLive = address => {
+  const live = byId("live"), source = new EventSource(`${address}/events`);
+  let latest, last, viewer, isDrawing = false;
+  // So that the program needn't wait for this page at the end. It may close before it can reply, which doesn't matter
+  const saySeen = () => fetch(`${address}/seen?viewer=${viewer}`, { keepalive: true }).catch(() => {});
+  const say = text => { live.hidden = false; live.textContent = text; };
+
+  const draw = () => {
+    // Animations stop while the page is hidden, so wait until it's seen
+    if (isDrawing || latest === last || (svg && document.hidden)) return;
+    isDrawing = true;
+    last = latest;
+    if (svg && !matchMedia("(prefers-reduced-motion: reduce)").matches) renderer.transition(() => d3.transition().duration(longest));
+    renderer.renderDot(latest);
+  };
+  const finished = () => { isDrawing = false; draw(); };
+  renderer.onerror(problem => { showProblem(problem); finished(); }).on("end", () => { drawn(); finished(); });
+  // Otherwise it would lose its size, and how its steps look, until each animation ends
+  renderer.attributer(item => {
+    if (svg && item.tag === "svg") for (const name of ["viewBox", "width", "height"]) delete item.attributes[name];
+    if (item.tag !== "g" || !/^node\b/.test(item.attributes.class)) return;
+    if (byId(`about-${item.key}`)?.classList.contains("failed")) item.attributes.class += " failed";
+    if (item.key === chosen) item.attributes.class += " chosen";
+  });
+  document.addEventListener("visibilitychange", draw);
+  addEventListener("pagehide", () => { if (source.readyState === EventSource.OPEN) saySeen(); });
+
+  source.onmessage = event => {
+    const update = JSON.parse(event.data);
+    viewer = update.viewer;
+    byId("heading").innerHTML = update.Heading;
+    for (const [id, html] of Object.entries(update.Details)) {
+      const old = byId(`about-${id}`), isFocused = old?.contains(document.activeElement);
+      if (old) old.outerHTML = html; else about.insertAdjacentHTML("beforeend", html);
+      const section = byId(`about-${id}`);
+      section.hidden = id !== chosen;
+      if (isFocused) section.querySelector("h2").focus({ preventScroll: true });
+    }
+    latest = update.Dot;
+    draw();
+    if (!update.IsFinished) return;
+    source.close();
+    say("The run has ended. This page can't be refreshed, as it came from the run");
+    saySeen();
+  };
+  // Not tried again, as another run could be using the same address by then
+  source.onerror = () => {
+    source.close();
+    say("Lost touch with the run, so this is only how far it had got");
+  };
+};
+
+if (document.body.dataset.live === undefined) drawOnce(); else drawLive(document.body.dataset.live);
 </script>
 </body>
 </html>

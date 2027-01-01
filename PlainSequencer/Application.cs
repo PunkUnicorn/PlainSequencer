@@ -1,6 +1,7 @@
 ﻿using Newtonsoft.Json;
 using PlainSequencer.Browser;
 using PlainSequencer.Graphs;
+using PlainSequencer.Live;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Script;
@@ -27,6 +28,7 @@ namespace PlainSequencer
         private readonly ILogSequence logSequence;
         private readonly JitBrowserStep jitBrowserStep;
         private readonly GraphDrawer graphDrawer;
+        private readonly LivePage livePage;
         private SequenceScript script;
 
         public Application(ICommandLineOptions commandLineOptions, 
@@ -36,7 +38,8 @@ namespace PlainSequencer
             IConsoleOutputter outputter,
             ILogSequence logSequence,
             JitBrowserStep jitBrowserStep,
-            GraphDrawer graphDrawer)
+            GraphDrawer graphDrawer,
+            LivePage livePage)
         {
             this.commandLineOptions = commandLineOptions;
             this.scriptLoader = scriptLoader;
@@ -46,6 +49,7 @@ namespace PlainSequencer
             this.logSequence = logSequence;
             this.jitBrowserStep = jitBrowserStep;
             this.graphDrawer = graphDrawer;
+            this.livePage = livePage;
         }
 
         private readonly SemaphoreSlim failHoleTurn = new SemaphoreSlim(1);
@@ -75,7 +79,7 @@ namespace PlainSequencer
 
             // Rather than getting halfway through the script first
             var graphFiles = commandLineOptions.GraphFiles?.ToArray() ?? Array.Empty<string>();
-            if ((ScriptChecker.FindProblems(script) ?? jitBrowserStep.FindProblem(script) ?? graphDrawer.FindProblem(graphFiles)) is string problem)
+            if ((ScriptChecker.FindProblems(script) ?? jitBrowserStep.FindProblem(script) ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
             {
                 outputter.ErrorLine(problem);
                 return false;
@@ -84,35 +88,49 @@ namespace PlainSequencer
             var htmlFile = string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile) ? null : Path.GetFullPath(commandLineOptions.HtmlFile);
             graphFiles = graphFiles.Select(Path.GetFullPath).ToArray();
 
-            if (htmlFile is null && !graphFiles.Any())
-                return await RunScriptAsync(startModel);
-
             // Do this first, so that a filename it can't write to is found before the script does anything
             foreach (var filename in graphFiles.Append(htmlFile).Where(filename => filename is not null))
                 File.WriteAllText(filename, "");
 
+            RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString("N").Substring(0, 8) : script.run_id;
             var record = logSequence.Record;
-            var isDrawn = false;
+            record.Name = script.name;
+            record.RunId = RunId;
+            record.Started = DateTime.Now;
+
+            if (livePage.Start(commandLineOptions, logSequence) is string liveProblem)
+            {
+                outputter.ErrorLine(liveProblem);
+                return false;
+            }
+
+            var isSuccess = false;
+            var isDrawn = true;
+            string error = null;
             try
             {
-                record.IsSuccess = await RunScriptAsync(startModel);
+                await livePage.OpenAsync(commandLineOptions, outputter);
+                isSuccess = await RunScriptAsync(startModel);
             }
             catch (Exception e)
             {
-                record.Error = e.GetBaseException().Message;
+                error = e.GetBaseException().Message;
                 throw;
             }
             finally
             {
-                record.Finished = DateTime.Now;
+                logSequence.EndRun(isSuccess, error);
 
                 var secrets = new SecretHider(commandLineOptions);
                 if (htmlFile is not null)
                     File.WriteAllText(htmlFile, HtmlWriter.Write(record, secrets));
 
-                isDrawn = await TryDrawGraphAsync(DotWriter.Write(record, secrets), dot => GraphPageWriter.Write(record, secrets, dot), graphFiles);
+                if (graphFiles.Any())
+                    isDrawn = await TryDrawGraphAsync(DotWriter.Write(record, secrets), dot => GraphPageWriter.Write(record, secrets, dot), graphFiles);
+
+                await livePage.FinishAsync();
             }
-            return record.IsSuccess && isDrawn;
+            return isSuccess && isDrawn;
         }
 
         /// <summary>The script has already run by now, so this shouldn't hide how that went</summary>
@@ -132,7 +150,7 @@ namespace PlainSequencer
 
         private async Task<bool> RunScriptAsync(object startModel)
         {
-            logSequence.Record.Name = script.name;
+            // Again, as the page from --live can take a while to open
             logSequence.Record.Started = DateTime.Now;
 
             if (commandLineOptions.IsStdInModel)
@@ -146,8 +164,6 @@ namespace PlainSequencer
             httpClientProvider.Client.Timeout = TimeSpan.FromSeconds(script.client_timeout_seconds ?? defaultClientTimeoutSeconds);
 
             Script = this.script;
-            RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString("N").Substring(0, 8) : script.run_id;
-            logSequence.Record.RunId = RunId;
             var directoryModel = new Dictionary<string, object>
             {
                 ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",

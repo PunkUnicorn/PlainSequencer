@@ -30,24 +30,6 @@ namespace TestsOpen
 
         public void Dispose() => Directory.Delete(folder, true);
 
-        private class WatchingApi : HttpMessageHandler, IHttpClientProvider
-        {
-            private readonly Func<string, Task<bool>> reply;
-
-            /// <param name="reply">Gets the url's path, and returns whether the request succeeds</param>
-            public WatchingApi(Func<string, Task<bool>> reply)
-            {
-                this.reply = reply;
-                Client = new HttpClient(this);
-            }
-
-            public HttpClient Client { get; }
-            public CookieContainer CookieContainer { get; } = new CookieContainer();
-
-            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-                => new HttpResponseMessage(await reply(request.RequestUri.AbsolutePath) ? HttpStatusCode.OK : HttpStatusCode.InternalServerError) { Content = new StringContent("1") };
-        }
-
         private bool Run(string yaml, Func<string, Task<bool>> reply)
         {
             options.YamlFile = Path.Combine(folder, "script.yaml");

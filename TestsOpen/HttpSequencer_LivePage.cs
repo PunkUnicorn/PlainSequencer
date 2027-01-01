@@ -1,0 +1,275 @@
+using FluentAssertions;
+using Newtonsoft.Json.Linq;
+using PlainSequencer.Browser;
+using PlainSequencer.Live;
+using PlainSequencer.Options;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace TestsOpen
+{
+    /// <summary>
+    /// --live and --live-no-open. These run whole scripts, mostly with a viewer that only reads the updates. One uses a real browser, so needs Edge on Windows, or Chrome on Linux
+    /// </summary>
+    public class HttpSequencer_LivePage : IDisposable
+    {
+        private static readonly HttpClient client = new HttpClient();
+
+        private readonly string folder = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}");
+        private readonly string address = $"http://localhost:{FindPort()}/my-run";
+
+        public HttpSequencer_LivePage() => Directory.CreateDirectory(folder);
+
+        public void Dispose() => Directory.Delete(folder, true);
+
+        private static int FindPort()
+        {
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            return port;
+        }
+
+        private const string TwoSteps = @"
+name: my run
+sequence:
+  - name: first
+    transform: { new_model_template: '""{{args.api_key}} and more""' }
+  - name: second
+    http: { method: get, url: 'https://api.test/second' }
+";
+
+        private ScriptRunner.Result Run(Action<string> open = null, Func<Task> duringSecond = null, string live = null, bool isNoOpen = false, bool isQuiet = false, TimeSpan? maxWait = null, string yaml = TwoSteps)
+        {
+            var filename = Path.Combine(folder, "script.yaml");
+            File.WriteAllText(filename, yaml);
+            return ScriptRunner.Run(
+                new CommandLineOptions { YamlFile = filename, Live = live ?? address, IsLiveNoOpen = isNoOpen, IsQuiet = isQuiet, Args = new[] { "api_key=s3cretvalue" } },
+                new WatchingApi(async _ =>
+                {
+                    await (duringSecond?.Invoke() ?? Task.CompletedTask);
+                    return true;
+                }),
+                livePage: new LivePage(open ?? (_ => throw new InvalidOperationException("no browser in this test")), maxWait));
+        }
+
+        /// <summary>Reads updates as the page does, until the last one, or until it has enough. Then it says so, as the page does when it is closed</summary>
+        private static async Task<List<JObject>> WatchAsync(string address, int most = int.MaxValue)
+        {
+            var updates = new List<JObject>();
+            using var reader = new StreamReader(await client.GetStreamAsync($"{address}/events"));
+            while (updates.Count < most && !(updates.Any() && (bool)updates.Last()["IsFinished"]) && await reader.ReadLineAsync() is string line)
+            {
+                if (line.StartsWith("data: "))
+                    updates.Add(JObject.Parse(line[6..]));
+            }
+
+            try
+            {
+                await client.GetAsync($"{address}/seen?viewer={updates.Last()["viewer"]}");
+            }
+            catch (HttpRequestException)
+            {
+                // The program can end before it replies
+            }
+            return updates;
+        }
+
+        [Theory]
+        [InlineData("http://localhost:8080/my-run", "http://localhost:8080/my-run", "/my-run")]
+        [InlineData(" http://localhost:8080 ", "http://localhost:8080/", "")]
+        [InlineData("http://LOCALHOST/a/b/", "http://localhost/a/b/", "/a/b")]
+        public void WholeAddress_IsUsedAsItIs(string live, string expected, string path)
+        {
+            LiveAddress.Parse(live).Uri.AbsoluteUri.Should().Be(expected);
+            LiveAddress.Parse(live).Path.Should().Be(path);
+        }
+
+        [Fact]
+        public void Port_GetsADifferentAddressEachTime()
+        {
+            LiveAddress.Parse("8080").Uri.AbsoluteUri.Should().MatchRegex("^http://localhost:8080/[0-9a-f]{16}$");
+            LiveAddress.Parse("8080").Path.Should().NotBe(LiveAddress.Parse("8080").Path);
+        }
+
+        [Theory]
+        [InlineData("http://example.com:8080/", false, false, "only for this computer")]
+        [InlineData("http://0.0.0.0:8080/", false, false, "only for this computer")]
+        [InlineData("https://localhost:8080/", false, false, "http://localhost")]
+        [InlineData("http://localhost:8080/?a=1", false, false, "--live can't use")]
+        [InlineData("localhost:8080", false, false, "--live can't use")]
+        [InlineData("0", false, false, "--live can't use")]
+        [InlineData("70000", false, false, "--live can't use")]
+        [InlineData("", true, false, "--live-no-open needs --live too")]
+        [InlineData("8080", true, true, "no way to find the page")]
+        public void OptionsThatCantWork_AreAnError_BeforeAnythingRuns(string live, bool isNoOpen, bool isQuiet, string expected)
+        {
+            var result = Run(live: live, isNoOpen: isNoOpen, isQuiet: isQuiet);
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain(expected);
+            result.Progress.Should().BeNullOrEmpty();
+        }
+
+        [Fact]
+        public void PortInUse_IsAnError_BeforeAnythingRuns()
+        {
+            using var other = new HttpListener();
+            other.Prefixes.Add(LiveAddress.Parse(address).Prefix);
+            other.Start();
+
+            var result = Run();
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("--live can't use port");
+            result.Progress.Should().BeNullOrEmpty();
+        }
+
+        [Fact]
+        public async Task Browser_IsOpened_AndSeesTheWholeRun_FromBeforeItsFirstStep()
+        {
+            Task<List<JObject>> watching = null;
+            string opened = null;
+
+            var result = Run(url =>
+            {
+                opened = url;
+                watching = Task.Run(() => WatchAsync(url));
+            }, maxWait: TimeSpan.FromMinutes(1));
+
+            result.IsSuccess.Should().BeTrue(result.Error);
+            opened.Should().Be(address);
+
+            var updates = await watching;
+            ((string)updates.First()["Heading"]).Should().Contain("my run").And.Contain("Running. 0 steps so far");
+            updates.Count(update => (bool)update["IsFinished"]).Should().Be(1);
+            ((string)updates.Last()["Heading"]).Should().Contain("Succeeded in");
+            updates.SelectMany(update => ((JObject)update["Details"]).Properties()).Select(detail => detail.Name).Distinct().Should().BeEquivalentTo("step1", "step2", "result");
+            string.Concat(updates).Should().Contain("(hidden) and more").And.NotContain("s3cretvalue");
+        }
+
+        [Fact]
+        public async Task NoOpen_ShowsTheAddress_AndALateViewerCatchesUp_ThenGetsOnlyChanges()
+        {
+            Task<List<JObject>> watching = null;
+            var result = Run(_ => throw new Exception("it shouldn't be opened"), async () =>
+            {
+                // It has the first update once one of its own has been read
+                watching = Task.Run(() => WatchAsync(address));
+                await WatchAsync(address, most: 1);
+                await Task.Delay(500);
+            }, isNoOpen: true, isQuiet: true);
+
+            result.IsSuccess.Should().BeTrue(result.Error);
+            result.Progress.Should().StartWith($"Watch the run at {address}").And.NotContain("Couldn't open");
+
+            var updates = await watching;
+            static IEnumerable<string> Details(JObject update) => ((JObject)update["Details"]).Properties().Select(detail => detail.Name);
+            Details(updates.First()).Should().Equal("step1", "step2");
+            ((string)updates.First()["Dot"]).Should().Contain("second\\nhttp, running");
+            updates.Skip(1).SelectMany(Details).Should().NotContain("step1").And.Contain("result");
+        }
+
+        [Fact]
+        public void BrowserThatCantOpen_OrNeverComes_DoesntStopTheRun()
+        {
+            var failed = Run();
+            failed.IsSuccess.Should().BeTrue(failed.Error);
+            failed.Progress.Should().Contain(address).And.Contain("Couldn't open a browser: no browser in this test");
+
+            Run(_ => { }, maxWait: TimeSpan.FromMilliseconds(50)).IsSuccess.Should().BeTrue();
+        }
+
+        [Fact]
+        public void ClosingThePage_DoesntChangeTheRun()
+        {
+            var result = Run(duringSecond: () => WatchAsync(address, most: 1), isNoOpen: true);
+
+            result.IsSuccess.Should().BeTrue(result.Error);
+            result.Error.Should().BeEmpty();
+        }
+
+        [Fact]
+        public void OtherRequests_AreRefused()
+        {
+            var statuses = new Dictionary<string, HttpStatusCode>();
+            string policy = null;
+            Run(duringSecond: async () =>
+            {
+                async Task Ask(string what, HttpMethod method, string url, string host = null)
+                {
+                    using var request = new HttpRequestMessage(method, url);
+                    request.Headers.Host = host;
+                    using var response = await client.SendAsync(request);
+                    statuses[what] = response.StatusCode;
+                    if (what == "page")
+                        policy = await response.Content.ReadAsStringAsync();
+                }
+
+                var site = new Uri(address).GetLeftPart(UriPartial.Authority);
+                await Ask("page", HttpMethod.Get, address);
+                await Ask("no path", HttpMethod.Get, $"{site}/");
+                await Ask("longer path", HttpMethod.Get, $"{address}2");
+                await Ask("events elsewhere", HttpMethod.Get, $"{site}/events");
+                await Ask("post", HttpMethod.Post, address);
+                // As when a website points its own name at this computer
+                await Ask("another host", HttpMethod.Get, address, "evil.test");
+            }, isNoOpen: true).IsSuccess.Should().BeTrue();
+
+            statuses["page"].Should().Be(HttpStatusCode.OK);
+            policy.Should().Contain("default-src 'none'").And.Contain("connect-src 'self'").And.NotContain("s3cretvalue");
+            statuses.Where(status => status.Key != "page").Should().HaveCount(5).And.OnlyContain(status => (int)status.Value >= 400);
+        }
+
+        [Fact]
+        public void WholeRunStopping_IsTheLastUpdate()
+        {
+            Task<List<JObject>> watching = null;
+            Action run = () => Run(url => watching = Task.Run(() => WatchAsync(url)), maxWait: TimeSpan.FromMinutes(1),
+                yaml: "fail_hole:\n  stderr_template: '{{nope.nope}}'\nsequence:\n  - name: fails\n    check: { pass_template: 'false' }\n");
+
+            run.Should().Throw<InvalidOperationException>();
+            ((string)watching.GetAwaiter().GetResult().Last()["Heading"]).Should().Contain("What stopped it").And.Contain("nope.nope");
+        }
+
+        /// <summary>Looks at the page with the browser step, in a run of its own</summary>
+        private string Look(string name, string actions)
+        {
+            var filename = Path.Combine(folder, $"{name}.yaml");
+            File.WriteAllText(filename, $"sequence:\n  - name: look\n    browser:\n      url: '{address}'\n      max_wait_seconds: 60\n      actions:\n{actions}");
+            var result = ScriptRunner.Run(new CommandLineOptions { YamlFile = filename }, jitBrowserStep: new JitBrowserStep(HttpSequencer_Browser.BuiltFolder));
+            result.IsSuccess.Should().BeTrue(result.Error);
+            return result.Output;
+        }
+
+        [Fact]
+        public async Task RealBrowser_RedrawsAsTheRunGoesOn_AndKeepsTheEnd()
+        {
+            Task<string> staying = null;
+            string during = null;
+
+            // One page looks part way through. The other chooses a step, and stays until the end
+            Run(_ => staying = Task.Run(() => Look("stay", @"
+        - click: 'g.node:has-text(""first"")'
+        - read: { selector: '#live:has-text(""The run has ended"")', name: ended }
+        - read: { selector: 'g.node:has-text(""Result"")', name: last }
+        - read_all: { selector: 'g.node', name: nodes }
+        - read: { selector: '#about section:visible', name: chosen }
+")), async () => during = await Task.Run(() => Look("during", @"
+        - read: { selector: 'g.node.running', name: running }
+        - read: { selector: '#heading', name: heading }
+")), maxWait: TimeSpan.FromMinutes(1)).IsSuccess.Should().BeTrue();
+
+            during.Should().Contain("http, running").And.Contain("Running. 2 steps so far");
+            (await staying).Should().ContainAll("The run has ended", "Result", "first", "second", "(hidden) and more").And.NotContain("running");
+        }
+    }
+}

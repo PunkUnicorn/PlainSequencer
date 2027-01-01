@@ -3,6 +3,7 @@ using PlainSequencer;
 using PlainSequencer.Browser;
 using PlainSequencer.Graphs;
 using PlainSequencer.Autofac;
+using PlainSequencer.Live;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.SequenceItemSupport;
@@ -18,7 +19,7 @@ namespace TestsShared
         private static ConsoleOutputterTest testOutput => new ConsoleOutputterTest();
         public static string TestOutput => testOutput.Output;
 
-        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null)
+        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null)
         {
             var builder = new ContainerBuilder();
 
@@ -65,6 +66,9 @@ namespace TestsShared
 
             if (graphDrawer != null)
                 builder.RegisterInstance(graphDrawer);
+
+            if (livePage != null)
+                builder.RegisterInstance(livePage);
 
             return builder.Build();
         }

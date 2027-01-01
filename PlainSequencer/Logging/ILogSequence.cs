@@ -1,5 +1,6 @@
 ﻿using PlainSequencer.SequenceItemActions;
 using System;
+using System.Threading.Tasks;
 
 namespace PlainSequencer.Logging
 {
@@ -7,6 +8,15 @@ namespace PlainSequencer.Logging
     {
         /// <summary>What has happened so far</summary>
         RunRecord Record { get; }
+
+        /// <summary>Reads the record while steps could be changing it, by making them wait</summary>
+        T Read<T>(Func<RunRecord, T> read);
+        /// <summary>Finishes once the record has a later version than this, or straight away if it does already</summary>
+        Task WaitForChangeAsync(int version);
+
+        /// <summary>The whole run is over, including its fail hole</summary>
+        /// <param name="error">What stopped it, rather than failing a step, or null</param>
+        void EndRun(bool isSuccess, string error);
 
         void StartItem(ISequenceItemAction item);
         /// <summary>The fail hole is about to run for this step. It only runs for one at a time, so its steps are for this one until the next call</summary>

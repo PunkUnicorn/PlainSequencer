@@ -92,7 +92,13 @@ namespace PlainSequencer.Options
         [Option("graph-file", Required = false, HelpText = "Also write the run to these files as a graph, whether or not it succeeds. The end of each filename is its format: .html for an interactive web page, .dot or .gv for DOT notation, or .svg or .png for an image, which needs Graphviz, Edge or Chrome. Replaces the files if they exist")]
         public IEnumerable<string> GraphFiles { get; set; }
 
-        [Option("hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file and --graph-file. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
+        [Option("live", Required = false, HelpText = "Watch the run as it happens, in a web page that opens in your browser. Either a port, such as 8080, which makes up an address, or the whole address, such as http://localhost:8080/my-run. Only this computer can see it, and it stops when the run does")]
+        public string Live { get; set; }
+
+        [Option("live-no-open", Required = false, HelpText = "Don't open the browser for --live. The run starts straight away, and the page's address is shown with the progress")]
+        public bool IsLiveNoOpen { get; set; }
+
+        [Option("hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file, --graph-file and --live page. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
         public IEnumerable<string> Hide { get; set; }
 
         public static IEnumerable<string> GetCommands()

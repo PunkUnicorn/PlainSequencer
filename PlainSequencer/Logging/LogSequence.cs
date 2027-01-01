@@ -6,6 +6,7 @@ using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace PlainSequencer.Logging
 {
@@ -18,16 +19,54 @@ namespace PlainSequencer.Logging
         private readonly object recordLock = new object();
         private readonly Dictionary<ISequenceItemAction, StepRecord> steps = new Dictionary<ISequenceItemAction, StepRecord>();
         private StepRecord failHoleCause;
+        private TaskCompletionSource change = NewChange();
 
         /// <param name="outputter">Where to show progress as it happens, or null to only record it</param>
         public LogSequence(IConsoleOutputter outputter = null, ICommandLineOptions options = null)
         {
             this.outputter = outputter;
-            isPictureKept = !string.IsNullOrWhiteSpace(options?.HtmlFile) || (options?.GraphFiles?.Any(GraphDrawer.IsPage) ?? false);
+            isPictureKept = !string.IsNullOrWhiteSpace(options?.Live) || !string.IsNullOrWhiteSpace(options?.HtmlFile) || (options?.GraphFiles?.Any(GraphDrawer.IsPage) ?? false);
             isResultKept = isPictureKept || (options?.GraphFiles?.Any() ?? false);
         }
 
         public RunRecord Record { get; } = new RunRecord();
+
+        private static TaskCompletionSource NewChange() => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Lets anything watching know. Only call it with the lock</summary>
+        /// <param name="step">What changed, or null if it's only the run</param>
+        private void Changed(StepRecord step = null)
+        {
+            Record.Version++;
+            if (step is not null)
+                step.Version = Record.Version;
+
+            change.SetResult();
+            change = NewChange();
+        }
+
+        public T Read<T>(Func<RunRecord, T> read)
+        {
+            lock (recordLock)
+                return read(Record);
+        }
+
+        public Task WaitForChangeAsync(int version)
+        {
+            lock (recordLock)
+                return Record.Version > version ? Task.CompletedTask : change.Task;
+        }
+
+        public void EndRun(bool isSuccess, string error)
+        {
+            lock (recordLock)
+            {
+                Record.IsSuccess = isSuccess;
+                Record.Error = error;
+                Record.Finished = DateTime.Now;
+                Changed();
+            }
+        }
 
         public void Breadcrumb(string breadcrumb) => outputter?.ProgressLine(breadcrumb);
 
@@ -57,6 +96,7 @@ namespace PlainSequencer.Logging
 
                 steps.Add(item, step);
                 Record.AddStep(step);
+                Changed(step);
             }
         }
 
@@ -70,10 +110,18 @@ namespace PlainSequencer.Logging
         private static bool IsSameStart(ISequenceItemActionHierarchy a, ISequenceItemActionHierarchy b)
             => (a.GetParents().LastOrDefault() ?? a).SequenceItem == (b.GetParents().LastOrDefault() ?? b).SequenceItem;
 
-        public void Progress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
+        private void Change(ISequenceItemAction item, Action<StepRecord> change)
         {
             lock (recordLock)
-                steps[item].Notes.Add(new NoteRecord(level, message));
+            {
+                change(steps[item]);
+                Changed(steps[item]);
+            }
+        }
+
+        public void Progress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
+        {
+            Change(item, step => step.Notes.Add(new NoteRecord(level, message)));
 
             outputter?.VerboseLine(message);
         }
@@ -87,35 +135,25 @@ namespace PlainSequencer.Logging
             if (!isPictureKept)
                 return;
 
-            lock (recordLock)
-                steps[item].Pictures.Add(new PictureRecord(name, png));
+            Change(item, step => step.Pictures.Add(new PictureRecord(name, png)));
         }
 
         public void StartAttempt(ISequenceItemAction item)
-        {
-            lock (recordLock)
-                steps[item].RetryAt = null;
-        }
+            => Change(item, step => step.RetryAt = null);
 
         public void WaitToRetry(ISequenceItemAction item, TimeSpan wait)
-        {
-            lock (recordLock)
-                steps[item].RetryAt = DateTime.Now + wait;
-        }
+            => Change(item, step => step.RetryAt = DateTime.Now + wait);
 
         public void FinishedAttempt(ISequenceItemAction item, DateTime started, string failMessage)
-        {
-            lock (recordLock)
-                steps[item].Attempts.Add(new AttemptRecord(started, DateTime.Now, failMessage));
-        }
+            => Change(item, step => step.Attempts.Add(new AttemptRecord(started, DateTime.Now, failMessage)));
 
         public void Fail(ISequenceItemAction item, string message)
         {
-            lock (recordLock)
+            Change(item, step =>
             {
-                steps[item].IsFail = true;
-                steps[item].FailMessage = message;
-            }
+                step.IsFail = true;
+                step.FailMessage = message;
+            });
 
             outputter?.VerboseLine(message);
         }
@@ -129,14 +167,13 @@ namespace PlainSequencer.Logging
             var data = result is null ? null : DataSnapshot.TryOf(result.ActionResult);
             var variables = result?.NewVariables.Select(variable => (variable.Key, Value: DataSnapshot.TryOf(variable.Value))).ToArray();
 
-            lock (recordLock)
+            Change(item, step =>
             {
-                var step = steps[item];
                 step.Finished = finished;
                 step.Result = data;
                 foreach (var variable in variables ?? new (string, DataSnapshot)[0])
                     step.NewVariables[variable.Key] = variable.Value;
-            }
+            });
         }
 
         public void SequenceComplete(bool isSuccess, object model)
@@ -152,6 +189,8 @@ namespace PlainSequencer.Logging
 
                 if (furthest is not null)
                     Record.Result = new ResultRecord { Data = data, From = furthest, IsSuccess = isSuccess };
+
+                Changed();
             }
         }
 
