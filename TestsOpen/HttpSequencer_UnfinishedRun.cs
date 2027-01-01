@@ -142,6 +142,7 @@ sequence:
         [Fact]
         public void Numbers_StayTheSame_AsStepsStartOutOfOrder()
         {
+            var firstStarted = new TaskCompletionSource();
             var lastStarted = new TaskCompletionSource();
             var seen = new Dictionary<StepRecord, int>();
             string part = null;
@@ -162,7 +163,13 @@ sequence:
 ", async path =>
             {
                 if (path == "/each/1")
+                {
+                    firstStarted.SetResult();
                     await lastStarted.Task;
+                }
+                // Otherwise the second item could finish before the first has even started
+                if (path == "/each/2")
+                    await firstStarted.Task;
                 if (path == "/last/2")
                 {
                     foreach (var step in record.Steps)
