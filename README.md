@@ -472,14 +472,131 @@ Each item does all of its later steps before the next item takes its place. The 
 Some things to watch for:
 
 - Many requests at once can overload an API, or make it refuse them, so start with a small number.
-- Items can't [replace each other's files](#saving-to-the-same-file), and which of them saves first can change from run to run.
-- Items that use the same name for a `browser` step's `save_session` replace each other's, so put `{{fan_out_no}}` in the name.
 - A fan out inside another has its own limit for each outer item, so 5 inside 5 can be 25 at once.
-- The order of the progress changes from run to run, and so does which item gets which `unique_no`. Each item's `fan_out_no` doesn't.
+- Some things [change from run to run](#what-changes-from-run-to-run), and names that items share can [clash](#names-that-items-share).
 
 It must be at least 1.
 
 Only `is_fan_out: true` makes a step fan out. Leaving it out beside `fan_out_model` or `fan_out_max_at_once` is a [mistake in the script](#mistakes-in-scripts), as it's easy to forget. To try a step without its fan out, set `is_fan_out: false`, and the other two are ignored.
+
+### What changes from run to run
+
+With `fan_out_max_at_once`, whichever item is quickest goes first, and that can be a different one each time. This looks up three prices at once, and saves each of them twice, to show the difference between `unique_no` and `fan_out_no`. The Python stands in for an API that is sometimes slow:
+
+```yaml
+sequence:
+  - name: get price
+    is_fan_out: true
+    fan_out_model: '{{["tea", "milk", "jam"]}}'
+    fan_out_max_at_once: 3
+    python:
+      code: |
+        import random, time
+        time.sleep(random.random())
+        result = model
+  - name: save by unique_no
+    save:
+      filename: 'unique {{unique_no}}.txt'
+      content_template: '{{model}}'
+  - name: save by fan_out_no
+    save:
+      filename: 'item {{fan_out_no}}.txt'
+      content_template: '{{model}}'
+```
+
+Two runs of it could give:
+
+| | First run | Second run | |
+|---|---|---|---|
+| Order that they finish in the progress | milk, jam, tea | jam, tea, milk | Changes |
+| Files named by `unique_no` | `unique 4.txt` has milk<br>`unique 5.txt` has jam<br>`unique 8.txt` has tea | `unique 4.txt` has tea<br>`unique 5.txt` has jam<br>`unique 6.txt` has milk | Changes |
+| Files named by `fan_out_no` | `item 1.txt` has tea<br>`item 2.txt` has milk<br>`item 3.txt` has jam | `item 1.txt` has tea<br>`item 2.txt` has milk<br>`item 3.txt` has jam | Always the same |
+| The result | tea, milk, jam | tea, milk, jam | Always the same |
+
+So:
+
+| To | Do this |
+|---|---|
+| Find an item's file again after another run | Name it with `{{fan_out_no}}`, or something from the item itself, such as `{{model.id}}` |
+| Compare two runs | Compare their results, from `--quiet`, or files named with `{{fan_out_no}}`. Don't compare the progress |
+| Put everything in one file, in order | Use [`is_append`](#saving-to-the-same-file), which keeps to the list's order |
+| Have the progress in order too | Leave out `fan_out_max_at_once`, so that items run one after another |
+
+`fan_out_no` is the item's place in the list, so if the list itself can change, something like `{{model.id}}` is better.
+
+### Names that items share
+
+Every item runs the same steps, so a name without anything from the item in it is the same for all of them.
+
+**Files.** Here every item saves to `price.txt`:
+
+```yaml
+  # Wrong
+  - name: save price
+    save:
+      filename: price.txt
+```
+
+The first item to save keeps the file, and the others fail, even if they run one after another:
+
+```
+Item 1 of a fan out has already saved to 'price.txt', which item 2 would replace. Put {{fan_out_no}} in the filename to have a file each, or use is_append: true in the save to share one
+```
+
+With `fan_out_max_at_once`, which item is first can change, so a different one could succeed each time. Either of these puts it right:
+
+```yaml
+  # Right, with a file each
+  - name: save price
+    save:
+      filename: 'price {{fan_out_no}}.txt'
+```
+
+```yaml
+  # Right, with one file for all of them
+  - name: save price
+    save:
+      filename: prices.txt
+      is_append: true
+      content_template: |
+        {{model}}
+```
+
+**Browser sessions.** These have no such error, so take more care. This signs in several testers at once, and looks in each one's basket:
+
+```yaml
+  # Wrong
+  - name: sign in
+    is_fan_out: true
+    fan_out_model: '{{csv}}'
+    fan_out_max_at_once: 2
+    browser:
+      url: https://shop.example/sign-in
+      actions:
+        - fill: { selector: '#user', text: '{{model.user}}' }
+        - fill: { selector: '#password', text: '{{model.password}}' }
+        - click: '#sign-in'
+        - wait_for: '#account'
+      save_session: shop
+  - name: look in the basket
+    browser:
+      session: shop
+      url: https://shop.example/basket
+      actions:
+        - read: { selector: h1, name: heading }
+```
+
+Both testers save their session as `shop`, so the second replaces the first. Both could then look in the same tester's basket, and the run would still succeed. Give each item a session of its own, in both steps:
+
+```yaml
+  # Right
+      save_session: 'shop {{fan_out_no}}'
+```
+
+```yaml
+  # Right
+      session: 'shop {{fan_out_no}}'
+```
 
 ## Settings for longer sequences
 

@@ -89,7 +89,9 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 ## Easy to trip over
 
-- With `fan_out_max_at_once`, the order of the progress and fails, which item has which `unique_no`, and which item wins when they clash over a filename, change from run to run. Everything else stays in the list's order. For a name that's the same every run, use `fan_out_no`.
+- With `fan_out_max_at_once`, these change from run to run: the order of the progress and fails, which item has which `unique_no`, a step's `Number`, and so the step ids in the `--live` page. Everything else stays in the list's order, including the ids in the finished files. For a name that's the same every run, use `fan_out_no`.
+- Items that save to the same file clash, even one at a time. The first to save wins and the others fail, unless they use `is_append`. With `fan_out_max_at_once`, which one is first can change.
+- Items that use the same `save_session` name replace each other's without an error, so one can end up signed in as another. Put `{{fan_out_no}}` in the name.
 - `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
 - `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
@@ -124,7 +126,10 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
-3. Rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
+3. Review the flakey tests 
+   - Timeout: given that a test's job is to fail not pass perhaps the aggresive timeouts are correct, but muse over this incase it's reasonable to lengthen the timeouts on the tests that timeout
+   - If we keep the tight timeouts would it be nice to separate the timeing out tests into a new test class so the split is self-evident?
+4. Rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
 
 ## Previous trip-over points, now resolved
 
