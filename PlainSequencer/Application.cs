@@ -8,6 +8,7 @@ using PlainSequencer.Script;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.SequenceScriptLoader;
+using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -65,6 +66,8 @@ namespace PlainSequencer
         public int TakeUniqueNo() => Interlocked.Increment(ref uniqueNo);
 
         public int NextUniqueNo => Volatile.Read(ref uniqueNo) + 1;
+
+        public SavedFiles SavedFiles { get; } = new SavedFiles();
 
         public SequenceScript Script { get; set; }
 
@@ -265,7 +268,7 @@ namespace PlainSequencer
             try
             {
                 logSequence.StartFailHole(sequenceItemAbstract);
-                await RunFailHoleAsync(scribanModel, cancellationToken);
+                await RunFailHoleAsync(sequenceItemAbstract, scribanModel, cancellationToken);
             }
             finally
             {
@@ -273,7 +276,7 @@ namespace PlainSequencer
             }
         }
 
-        private async Task RunFailHoleAsync(IDictionary<string, object> scribanModel, CancellationToken cancellationToken)
+        private async Task RunFailHoleAsync(SequenceItemAbstract failedStep, IDictionary<string, object> scribanModel, CancellationToken cancellationToken)
         {
             if (!(Script?.fail_hole?.is_silent_on_stderr ?? false))
                 outputter.ErrorLine(Scriban.ScribanUtil.ScribanParse(Script?.fail_hole?.stderr_template ?? $"{new SequenceScript.FailHole().stderr_template}", scribanModel));
@@ -284,7 +287,7 @@ namespace PlainSequencer
             var scriptHole = Script?.fail_hole?.sequence ?? new List<SequenceItem>();
             if (scriptHole.Any())
             {
-                var action = itemActionBuilderFactory.Fetch(null, scribanModel, scriptHole.First(), scriptHole.Skip(1).ToArray());
+                var action = itemActionBuilderFactory.Fetch(null, scribanModel, scriptHole.First(), scriptHole.Skip(1).ToArray(), failedStep);
                 var failScriptResult = await action.ActionAsync(async (ab, mod, can) => outputter.ErrorLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
 
                 if (failScriptResult is not null && !Script.fail_hole.is_silent_on_stderr)

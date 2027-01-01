@@ -135,11 +135,12 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `this_model` | The step's own result. Only in its `new_variables` and saves, as there isn't one before that |
 | `args` | The command line's `--args`, such as `{{args.city}}` |
 | Any variable | From the `new_variables` and loads of earlier steps, such as `{{csv}}` or `{{place.latitude}}` |
-| `read` | What earlier actions in the same `browser` step read. Only in its actions |
+| `read` | What earlier actions in the same `browser` step read. Only in its actions and saves |
 | `response` | The http response, such as `{{response.StatusCode}}`. Only in the saves of an `http` step |
 | `run_id` | The script's `run_id`, or 8 random letters and numbers |
-| `peer_index` | Which item of a fan out this is, starting at 1. It is 0 without one |
-| `unique_no` | This step's own number, for names that mustn't clash. Each item of a fan out has its own, and retries keep the same one |
+| `fan_out_no` | Which item this is, in the step that fans out and every step after it, such as `3`, or `2-1` for the first item inside the second. It's blank without a fan out. See [Telling items apart](#telling-items-apart) |
+| `peer_index` | Which item this is as a number, starting at 1. Only in the step that fans out, and 0 in any other |
+| `unique_no` | This step's own number, which no other step in the run has. Each item of a fan out has its own, and retries keep the same one |
 | `start_directory`, `working_directory`, `command_directory` | See [Settings for longer sequences](#settings-for-longer-sequences) |
 
 The full list is in the comments of `PlainSequencer/Script/SequenceScript.cs`.
@@ -405,6 +406,53 @@ sequence:
       content_template: 'Dear {{model.name}}, you are number {{peer_index}}.'
 ```
 
+### Telling items apart
+
+`{{fan_out_no}}` says which item a step is for. Unlike `peer_index`, every step after the fan out has it too, so use it for anything that needs a different name for each item:
+
+```yaml
+  - name: get customer
+    is_fan_out: true
+    fan_out_model: '{{csv}}'
+    http:
+      method: get
+      url: https://example.com/customers/{{model.id}}
+  - name: save customer
+    save:
+      filename: 'customer {{fan_out_no}}.txt'
+      content_template: '{{model.name}}'
+```
+
+A fan out inside another adds its own number on the end. So if each country fans out to its cities, and each city to its shops, `2-1-3` is the third shop, in the first city, of the second country.
+
+It's the item's place in the list, so it's the same every run if the lists are. It's always text, like a phone number, so put quotes around it in JSON. In the `fail_hole`, it is the `fan_out_no` of the step that failed.
+
+### Saving to the same file
+
+An item can't replace a file that another item has saved in the same run, as that would lose it. The step fails instead. Either put `{{fan_out_no}}` in the filename to have a file each, or use `is_append: true` to share one:
+
+```yaml
+  - name: list the shops
+    is_fan_out: true
+    save:
+      filename: shops.txt
+      is_append: true
+      content_template: |
+        {{fan_out_no}}: {{model.name}}
+```
+
+- The pieces are always in the order of the list, even if a later item finishes first.
+- Nothing is added between them. The `|` above ends each one with a new line.
+- The first save of a run starts the file again, so nothing is left from the last run. An earlier step can save a heading first, without `is_append`.
+- If a step is retried, it replaces its own piece, rather than adding another.
+- Pieces of JSON one after another aren't a JSON file. For that, use the [result of the run](#console-output), which is already a list of every item's result.
+- Nothing else should change the file during the run. If it has changed, the next step to add to it fails.
+- If a step saves something but then fails, even after its retries, what it saved stays in the file.
+
+Replacing another item's file, and adding to a file that something else has changed, fail without using any `max_retries`, as trying again can't help. An `http` step has already sent its request by then, but doesn't send it again.
+
+It works with `is_content_binary` too, for the few kinds of file that can be joined end to end. MP3s usually can, if they have the same sample rate and number of channels, though players may show the wrong length. Pictures, `.wav`, `.mp4` and `.zip` files can't.
+
 ### Several items at the same time
 
 Items run one after another, unless the step has `fan_out_max_at_once`. That's how many can run at the same time, which is quicker when each one spends a while waiting, such as for an API:
@@ -424,9 +472,10 @@ Each item does all of its later steps before the next item takes its place. The 
 Some things to watch for:
 
 - Many requests at once can overload an API, or make it refuse them, so start with a small number.
-- Items that save to the same filename overwrite each other, so put something like `{{peer_index}}` or `{{unique_no}}` in the name. The same goes for the name of a `browser` step's `save_session`.
+- Items can't [replace each other's files](#saving-to-the-same-file), and which of them saves first can change from run to run.
+- Items that use the same name for a `browser` step's `save_session` replace each other's, so put `{{fan_out_no}}` in the name.
 - A fan out inside another has its own limit for each outer item, so 5 inside 5 can be 25 at once.
-- The order of the progress changes from run to run, and so does which item gets which `unique_no`.
+- The order of the progress changes from run to run, and so does which item gets which `unique_no`. Each item's `fan_out_no` doesn't.
 
 It must be at least 1.
 

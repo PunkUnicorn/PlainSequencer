@@ -9,6 +9,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -195,6 +196,25 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
             result.IsSuccess.Should().BeTrue(result.Error);
             result.Output.Should().Contain("£4.50 / tea περὶ small, tea περὶ large / tea περὶ");
             File.Exists(Path.Combine(folder, "£4.50.json")).Should().BeTrue();
+        }
+
+        [Fact]
+        public void Screenshot_OverAnotherItems_Fails_WithoutARetry_ButWithItsPicture()
+        {
+            var result = Run(@"
+  - name: look
+    is_fan_out: true
+    fan_out_model: '{{1..2}}'
+    max_retries: 2
+    browser:
+      url: SHOP/form
+      actions:
+        - screenshot: same.png
+");
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("Item 1 of a fan out has already saved to");
+            Regex.Matches(result.Notation, "Going to ").Should().HaveCount(2, "each item only tries once");
+            Directory.GetFiles(folder, "failed * look.png").Should().ContainSingle();
         }
 
         /// <summary>Does these actions on the form, and gives the step's result</summary>

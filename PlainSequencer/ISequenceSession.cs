@@ -1,5 +1,6 @@
 ﻿using PlainSequencer.Script;
 using PlainSequencer.SequenceItemActions;
+using PlainSequencer.Stuff;
 
 namespace PlainSequencer
 {
@@ -24,6 +25,10 @@ namespace PlainSequencer
 
         /// <summary>What <see cref="TakeUniqueNo"/> will probably give next, without using it up. Another step can take it first</summary>
         int NextUniqueNo { get; }
+
+        /// <summary>Every file that a step saves goes through this</summary>
+        SavedFiles SavedFiles { get; }
+
         SequenceScript Script { get; }
     }
 }

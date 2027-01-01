@@ -22,6 +22,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
+- `HttpSequencer_SavedFiles.cs` covers `fan_out_no`, `is_append`, and items that save to the same file.
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies, and the lists of steps and icons there too. A step with `is_display_off` isn't in the list. Real replies are random, so only check their shape in the live tests. For example, asking for a collie can give a border collie.
@@ -45,9 +46,10 @@ The tests in `HttpSequencer_Browser.cs` have short time limits, so run them by t
 - `Program.cs` wires everything up with Autofac. `Application.cs` loads the script, runs it, prints the result and handles the fail hole.
 - `Script/SequenceScript.cs` is the script format: every setting a script can use is here, and so is the list of what templates can use. Explain new ones in the comments there.
 - `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
-- `SequenceItemAbstract` does the retries, failing, new variables and progress. A step's class only has `AttemptAsync`, and `Prepare` for anything that every retry shares. Throw to fail an attempt. To fail the last one but still save, as `http` and `check` do, check `IsRetryLeft` then call `Fail`.
+- `SequenceItemAbstract` does the retries, failing, new variables and progress. A step's class only has `AttemptAsync`, and `Prepare` for anything that every retry shares. Throw to fail an attempt. To fail the last one but still save, as `http` and `check` do, check `IsRetryLeft` then call `Fail`. Throw a `NoRetryException` if another attempt can't help, as `SavedFiles.cs` does.
 - `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_fan_out`. `FindFanOutModels` in `SequenceItemAbstract` chooses the list. It isn't a step, so it isn't in the tree. Everything after the fan-out runs once per item, and never joins up again.
 - `Logging/LogSequence.cs` records the run in a `RunRecord`, which is only facts. Its `Steps` are as if they ran one at a time, whatever order they started in, and a fail hole's first step has the failed step as its `CausedBy`. A step's `Number` is the order it started in, which never changes, while its place in `Steps` can until the run ends. `SequenceDiagramWriter.cs`, `HtmlWriter.cs`, `DotWriter.cs` and `GraphPageWriter.cs` each draw it, so put how something looks in those, and add another writer for another kind of output. The page's styles are in `HtmlPage.html`. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
+- `Stuff/SavedFiles.cs` writes every file that a step saves, including screenshots, and remembers which step wrote which piece. That is how it stops items replacing each other's files, and keeps `is_append` in order. A step's `Place`, from `PlaceInRun.cs`, is where it is in the tree, and gives its `fan_out_no`. It's from the lists, so it's never affected by the order that steps ran in.
 - `Graphs/GraphDrawer.cs` writes the `--graph-file` files, from `DotWriter`'s notation. For images it uses `InstalledGraphviz.cs`, or else `BrowserGraphviz.cs`, which runs `Graphs/wasm-graphviz` in Edge or Chrome without Playwright. Always give that browser a new profile, as reusing one sometimes makes it hang.
 - `Logging/GraphPageWriter.cs` and `GraphPage.html` make the `--graph-file run.html` page. The page draws `DotWriter`'s notation itself, with the scripts in `Graphs/d3-graphviz`, so writing it needs no Graphviz or browser. It finds a step's details by its id in the notation. `HtmlDetailsWriter.cs` writes those details for both web pages. Only put data in the page as encoded HTML, never inside a script.
 - `Live/LivePage.cs` serves the `--live` page with .NET's `HttpListener`, and `LiveAddress.cs` reads the option. It's the same `GraphPage.html`, which starts empty and is sent updates as server-sent events. An update has the whole notation, and the details of each step that has changed since the last one, going by its `Version`. Anything new that changes the `RunRecord` must go through `Change` or `Changed` in `LogSequence`, or the page won't be told.
@@ -73,6 +75,9 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - There are no default icons, and an emoji never changes which program draws a graph. Some older ones, such as 🌦 and 🏛, are boxes in a `.png` from an installed Graphviz on Windows, even with U+FE0F after them. The README suggests ones that work.
 - `is_fan_out` is the only switch for a fan-out, so that a script reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `ScriptChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
+- `fan_out_no` is text even when it's only `3`, so that a template doesn't break when a second fan-out is added. It isn't called an id, because it's the item's place in the list, and changes if the list does.
+- Items that save to the same file fail, unless `is_append` is set. They used to replace each other's without an error. A step can still replace what earlier steps of its own item saved.
+- `is_append` starts the file again each run, keeps to the lists' order, and allows binary files, as MP3s can be joined. It adds nothing between the pieces.
 - A step can't be started in the background while the rest carries on. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
 - The `--live` page can only be looked at, and only from this computer. It checks the request's `Host`, as a website can point its own name at localhost, and a port gets a random code in its address. Trouble with the page never changes how a run goes.
 - A `--live` step is sent with all of its details, rather than when it's clicked, because the program has gone by the end of the run.
@@ -84,7 +89,9 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 ## Easy to trip over
 
-- With `fan_out_max_at_once`, the order of the progress and fails, and which item has which `unique_no`, change from run to run. Everything else stays in the list's order. Items that save to the same filename clash.
+- With `fan_out_max_at_once`, the order of the progress and fails, which item has which `unique_no`, and which item wins when they clash over a filename, change from run to run. Everything else stays in the list's order. For a name that's the same every run, use `fan_out_no`.
+- `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
+- `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
 - An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, so `{{this_model}}` is blank without an error, but `{{this_model.x}}` fails the step.
@@ -117,6 +124,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts scripts from the page is a different and much bigger idea, as scripts can run any command.
+3. Rename PlainSequencer because it's no long plain. GraphSequencer seems more reasonable lol
 
 ## Previous trip-over points, now resolved
 

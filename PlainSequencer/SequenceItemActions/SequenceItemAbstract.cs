@@ -4,6 +4,7 @@ using PlainSequencer.Options;
 using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
+using PlainSequencer.Stuff;
 using Polly;
 using Polly.Retry;
 using System;
@@ -32,6 +33,7 @@ namespace PlainSequencer.SequenceItemActions
         protected readonly SequenceItem sequenceItem;
         protected readonly int peerIndex;
         private int? uniqueNo;
+        private PlaceInRun place;
 
         public byte[] BytesResponse { get; protected set; }
 
@@ -53,6 +55,7 @@ namespace PlainSequencer.SequenceItemActions
             this.model = @params.Model;
             this.nextSequenceItems = @params.NextSequenceItems;
             this.Parent = @params.Parent;
+            CausedBy = @params.CausedBy;
             this.commandLineOptions = commandLineOptions;
             this.itemActionBuilderFactory = itemActionBuilderFactory;
         }
@@ -83,6 +86,7 @@ namespace PlainSequencer.SequenceItemActions
                 ["sequence_item_result"] = this,
                 ["sequence_item_node"] = this,
                 ["peer_index"] = peerIndex,
+                ["fan_out_no"] = Place.FanOutNo,
                 ["prev_sequence_item"] = Parent?.SequenceItem,
                 ["prev_sequence_item_run"] = Parent,
                 ["prev_sequence_item_result"] = Parent,
@@ -180,21 +184,22 @@ namespace PlainSequencer.SequenceItemActions
         {
             var saveModel = WithThisModel((IDictionary<string, object>)scribanModel);
 
-            foreach (var save in new[] { settings.save }.Concat(settings.saves ?? new()).Where(save => save is not null))
+            foreach (var (save, index) in new[] { settings.save }.Concat(settings.saves ?? new()).Where(save => save is not null).Select((save, index) => (save, index)))
             {
                 var saveContent = save.content_template is null
                     ? content
                     : ScribanUtil.ScribanParse(save.content_template, saveModel);
 
-                await SaveAsync(save, saveContent, bytes, saveModel);
+                await SaveAsync(save, saveContent, bytes, saveModel, index);
             }
         }
 
         /// <summary>
         /// Writes the bytes for a binary save, otherwise the content as text, or as json if it isn't text
         /// </summary>
+        /// <param name="saveIndex">Which of the step's saves this is</param>
         /// <returns>The filename written to, or null if the save has no filename</returns>
-        protected async Task<string> SaveAsync(Save save, object content, byte[] bytes, object scribanModel)
+        protected async Task<string> SaveAsync(Save save, object content, byte[] bytes, object scribanModel, int saveIndex = 0)
         {
             if (string.IsNullOrWhiteSpace(save.filename))
                 return null;
@@ -202,14 +207,15 @@ namespace PlainSequencer.SequenceItemActions
             var saveTo = ScribanUtil.ScribanParse(save.working_directory ?? "", scribanModel);
             var filename = InWorkingDirectory(Path.Combine(saveTo, ScribanUtil.ScribanParse(save.filename, scribanModel)));
 
-            MakeFolderFor(filename);
-
-            if (save.is_content_binary)
-                await File.WriteAllBytesAsync(filename, bytes);
-            else
-                await File.WriteAllTextAsync(filename, content as string ?? JsonConvert.SerializeObject(content, Formatting.Indented));
+            await SaveFileAsync(filename, save.is_content_binary ? bytes : GetBytes(content as string ?? JsonConvert.SerializeObject(content, Formatting.Indented)), save.is_append, saveIndex);
 
             return filename;
+        }
+
+        protected async Task SaveFileAsync(string filename, byte[] bytes, bool isAppend = false, int saveIndex = 0)
+        {
+            MakeFolderFor(filename);
+            await session.SavedFiles.SaveAsync(filename, bytes, isAppend, Place, saveIndex);
         }
 
         protected static void MakeFolderFor(string filename)
@@ -227,7 +233,7 @@ namespace PlainSequencer.SequenceItemActions
             var maxRetries = sequenceItem.max_retries ?? 0;
             var isSlow = RetryDelay.IsSlow(sequenceItem.retry_type, maxRetries);
 
-            return Policy.Handle<Exception>()
+            return Policy.Handle<Exception>(e => !NoRetryException.IsIn(e))
                 .WaitAndRetryAsync(maxRetries, retry => RetryDelay.Get(isSlow, retry), (_, wait) => logProgress.WaitToRetry(this, wait));
         }
 
@@ -240,6 +246,11 @@ namespace PlainSequencer.SequenceItemActions
         protected bool IsRetryLeft => ActionExecuteCount <= (sequenceItem.max_retries ?? 0);
 
         public ISequenceItemActionHierarchy Parent { get; set; }
+
+        /// <summary>For the fail hole's first step, the step that failed</summary>
+        internal SequenceItemAbstract CausedBy { get; }
+
+        internal PlaceInRun Place => place ??= new PlaceInRun(this);
 
         public IReadOnlyList<ISequenceItemActionHierarchy> Children { get; private set; } = new List<ISequenceItemActionHierarchy>();
 

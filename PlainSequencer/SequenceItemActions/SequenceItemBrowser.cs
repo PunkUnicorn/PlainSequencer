@@ -6,6 +6,7 @@ using PlainSequencer.Options;
 using PlainSequencer.Scriban;
 using PlainSequencer.Script;
 using PlainSequencer.SequenceItemSupport;
+using PlainSequencer.Stuff;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -145,7 +146,7 @@ namespace PlainSequencer.SequenceItemActions
                 foreach (var action in sequenceItem.browser.actions ?? new())
                     await DoActionAsync(page, action);
             }
-            catch (Exception) when (!IsRetryLeft)
+            catch (Exception e) when (!IsRetryLeft || NoRetryException.IsIn(e))
             {
                 await TryScreenshotFailAsync(page);
                 throw;
@@ -266,8 +267,7 @@ namespace PlainSequencer.SequenceItemActions
             var fullFilename = InWorkingDirectory(filename);
             var png = await page.ScreenshotAsync();
 
-            MakeFolderFor(fullFilename);
-            await File.WriteAllBytesAsync(fullFilename, png);
+            await SaveFileAsync(fullFilename, png);
             logProgress.Picture(this, filename, png);
         }
 
