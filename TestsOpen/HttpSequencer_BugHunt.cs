@@ -17,6 +17,7 @@ using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -440,6 +441,37 @@ namespace TestsOpen
         #endregion
 
         #region check, transform and the general machinery
+
+        /// <summary>The save's error used to replace the reason that the step failed. The saves clash, so item 2's fails as well</summary>
+        [Theory]
+        [InlineData("check:\n      pass_template: 'false'\n      fail_info_template: 'The price is {{model}}'", "Fail message: The price is 90")]
+        [InlineData("http:\n      method: get\n      url: http://canned/{{model}}", "Http response status code: NotFound")]
+        public void FailedStep_WhoseSaveFailsToo_KeepsBothErrors(string step, string expected)
+        {
+            var htmlFile = Path.Combine(folder, "run.html");
+            var result = ScriptRunner.Run(new CommandLineOptions
+            {
+                YamlFile = WriteFile("both.yaml", $@"
+working_directory: '{folder.Replace('\\', '/')}'
+fail_hole:
+  stderr_template: '<{{{{fan_out_no}}}}: {{{{sequence_item_run.FailMessage}}}}>'
+sequence:
+  - name: fails twice
+    is_fan_out: true
+    fan_out_model: '{{{{[50, 90]}}}}'
+    {step}
+      save:
+        filename: same.txt
+"),
+                HtmlFile = htmlFile
+            }, new CannedApis());
+
+            result.IsSuccess.Should().BeFalse();
+            var second = result.Error.Substring(result.Error.IndexOf("<2: "));
+            second.Should().MatchRegex($"(?s){Regex.Escape(expected)}\nIts save failed too: Item 1 of a fan out has already saved to");
+            result.Notation.Should().Contain("Its save failed too");
+            File.ReadAllText(htmlFile).Should().Contain("Its save failed too");
+        }
 
         [Fact]
         public void Check_FailedCheckIsRetried()

@@ -293,6 +293,9 @@ namespace PlainSequencer.SequenceItemActions
             Exception = e;
         }
 
+        /// <summary>A step that has already failed only has its saves left to do, and why it failed matters more than what went wrong with those</summary>
+        private string DescribeFail(Exception e) => isFail ? $"{failMessage}\nIts save failed too: {e.Message}" : e.Message;
+
         private bool isFail;
         private string failMessage;
 
@@ -385,7 +388,7 @@ namespace PlainSequencer.SequenceItemActions
                     }
                     catch (Exception e)
                     {
-                        logProgress.FinishedAttempt(this, attemptStarted, e.Message);
+                        logProgress.FinishedAttempt(this, attemptStarted, DescribeFail(e));
                         throw;
                     }
                 });
@@ -395,7 +398,9 @@ namespace PlainSequencer.SequenceItemActions
             }
             catch (Exception e)
             {
-                Fail(e);
+                var message = DescribeFail(e);
+                Exception ??= e;
+                Fail(message);
                 return null;
             }
             finally
@@ -403,7 +408,7 @@ namespace PlainSequencer.SequenceItemActions
                 Finished = DateTime.Now;
                 // Failed first, so that it never looks like a success to anything watching the run. Its result is logged before a fail clears it
                 if (isFail)
-                    LogFail();
+                    logProgress.Fail(this, FailMessage);
 
                 logProgress.FinishedItem(this);
                 if (isFail)
@@ -411,14 +416,6 @@ namespace PlainSequencer.SequenceItemActions
 
                 logProgress.Breadcrumb(isFail ? breadcrumb.Failed : breadcrumb.Success);
             }
-        }
-
-        private void LogFail()
-        {
-            if (Exception != null)
-                logProgress.Fail(this, Exception);
-            else
-                logProgress.Fail(this, FailMessage);
         }
 
         private void ClearFailedResult()
