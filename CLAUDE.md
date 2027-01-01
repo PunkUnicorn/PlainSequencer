@@ -50,6 +50,14 @@ Command steps start programs differently on Windows and Linux, and their tests h
 
 To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, such as its breadcrumb and the check for steps with more than one kind, comes from that list. A test checks that nothing is missing from it.
 
+## Like this on purpose
+
+- The fail hole is passed along from step to step. Steps inside it need a different one, so that their own fails don't go back into it.
+- A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
+- The browser part is only ever loaded from its own folder. A script can't choose what is loaded, because it has code to run.
+- A `python` step runs the installed Python as a separate program, so that any package works, and a crash can't take PlainSequencer down.
+- The code in a `python` step isn't a Scriban template, because Python's own braces would clash. It gets its values as data instead.
+
 ## Easy to trip over
 
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
@@ -68,8 +76,6 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
 
 ## Proposals
-
-`new-world.md` has the bigger plans, which are all done, and why they were done that way. The smaller ones are below.
 
 In the order to do them. Breaking changes are fine, as the only scripts that use PlainSequencer so far are in this project.
 
