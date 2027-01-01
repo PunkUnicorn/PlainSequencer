@@ -5,10 +5,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
-    /// The expandable groups in the sequence diagrams, and --no-expandable. These run whole scripts and need no Pact server.
+    /// The expandable groups in the sequence diagrams, and --no-expandable. These run whole scripts.
     /// </summary>
     public class HttpSequencer_ExpandableDiagram
     {

@@ -11,10 +11,10 @@ using System.Text;
 using System.Threading.Tasks;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
-    /// The browser step, against a small shop of its own. These need Edge on Windows or Chrome on Linux, but no Pact server or internet.
+    /// The browser step, against a small shop of its own. These need Edge on Windows or Chrome on Linux, but no internet.
     /// </summary>
     public class HttpSequencer_Browser : IDisposable, IClassFixture<HttpSequencer_Browser.Shop>
     {

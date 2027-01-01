@@ -1,5 +1,5 @@
 using Autofac;
-using PactTests_Shared;
+using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Browser;
 using PlainSequencer.Graphs;
@@ -14,7 +14,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>Runs a whole script, as the program would</summary>
     internal static class ScriptRunner

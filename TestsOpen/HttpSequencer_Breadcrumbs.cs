@@ -7,9 +7,9 @@ using System.IO;
 using System.Linq;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
-    /// <summary>The lines in the progress output for when each step starts, and succeeds or fails. These run whole scripts and need no Pact server.</summary>
+    /// <summary>The lines in the progress output for when each step starts, and succeeds or fails. These run whole scripts.</summary>
     public class HttpSequencer_Breadcrumbs : IDisposable
     {
         private readonly string folder = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}");

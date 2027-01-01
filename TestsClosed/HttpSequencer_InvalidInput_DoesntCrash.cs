@@ -1,6 +1,5 @@
 ﻿using Autofac;
-using PactTests;
-using PactTests_Shared;
+using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
@@ -12,7 +11,7 @@ using System.IO;
 using System.Threading.Tasks;
 using Xunit;
 
-namespace PactTests_ClosedTests
+namespace TestsClosed
 {
     /// <summary>
     /// Big text from:

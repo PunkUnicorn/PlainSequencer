@@ -1,7 +1,7 @@
 ﻿using System;
 using System.IO;
 
-namespace PactTests
+namespace TestsShared
 {
     public class TempFile : IDisposable
     {

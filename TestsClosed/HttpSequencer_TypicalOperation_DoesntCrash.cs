@@ -1,8 +1,7 @@
 ﻿using Autofac;
 using FluentAssertions;
 using Newtonsoft.Json;
-using PactTests;
-using PactTests_Shared;
+using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
@@ -17,7 +16,7 @@ using System.Threading.Tasks;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace PactTests_ClosedTests
+namespace TestsClosed
 {
     /// <summary>
     /// Big text from:

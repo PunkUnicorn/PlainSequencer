@@ -10,10 +10,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
-    /// --html-file and --hide. These run whole scripts and need no Pact server.
+    /// --html-file and --hide. These run whole scripts.
     /// </summary>
     public class HttpSequencer_HtmlFile : IDisposable
     {

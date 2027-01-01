@@ -10,8 +10,8 @@ The projects target .NET 10, so they need its SDK or a newer one.
 
 ```
 dotnet build PlainSequencer.sln
-dotnet test PactTests_OpenTests
-dotnet test PactTests_ClosedTests
+dotnet test TestsOpen
+dotnet test TestsClosed
 dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
@@ -26,8 +26,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
 - Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
 - `ScriptRunner.Run` skips `Program.cs`. To test options, exit codes or stdin, start the real program, as `RunProgram` does in `HttpSequencer_BugHunt.cs`.
-- `PactTests_ClosedTests` checks every request that is sent, with `ExpectedRequests`, which stands in for an API without a server. `CannedApis` is simpler, for when only the replies matter. The projects are named after Pact, which they used to use.
-- `UnitTests_ClosedTests` is an empty placeholder.
+- `TestsClosed` checks every request that is sent, with `ExpectedRequests`, which stands in for an API without a server. `CannedApis` is simpler, for when only the replies matter.
 
 ### On Linux
 
@@ -97,6 +96,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: other programs on the computer can read a localhost port, and a website can sometimes trick a browser into reading it. Make it view only, with a random code in its address, check the request's `Host`, and put everything through `Hide`.
    - Observation: only listen on localhost. To watch a run on another computer, such as a headless Raspberry Pi, `ssh -L 8080:localhost:8080` does it without opening anything to the network.
    - Observation: leave these for later: showing the steps that haven't run yet in grey, buttons to pause or stop, and a live railway line.
+   - Thought: the live page could have a 'save as'
 3. Investigate letting a script customise its sequence diagram, web page and graph
    - Observation: start with what someone would want to change. Likely ones are a step's title or colour, the text on an arrow, and leaving out steps that aren't interesting, such as transforms.
    - Observation: a setting that means the same in all three is best, such as a step's `title`, put in the `RunRecord` for each writer to use. Templates for a whole output would tie scripts to how the writers work inside.

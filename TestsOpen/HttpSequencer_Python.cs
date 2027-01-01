@@ -6,10 +6,10 @@ using System.Linq;
 using System.Text;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
-    /// The python step. These need Python installed, as python on Windows or python3 on Linux, but no Pact server.
+    /// The python step. These need Python installed, as python on Windows or python3 on Linux.
     /// </summary>
     public class HttpSequencer_Python : IDisposable
     {

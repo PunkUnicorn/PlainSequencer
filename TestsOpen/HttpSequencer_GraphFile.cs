@@ -13,10 +13,10 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
-    /// --graph-file. These run whole scripts and need no Pact server. The images and the interactive page need Edge on Windows, or Chrome on Linux, but not Graphviz
+    /// --graph-file. These run whole scripts. The images and the interactive page need Edge on Windows, or Chrome on Linux, but not Graphviz
     /// </summary>
     public class HttpSequencer_GraphFile : IDisposable
     {

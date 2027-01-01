@@ -6,10 +6,10 @@ using System.IO;
 using System.Linq;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
-    /// fan_out_model and is_model_array, and what happens when there is nothing to fan out. These run whole scripts and need no Pact server.
+    /// fan_out_model and is_model_array, and what happens when there is nothing to fan out. These run whole scripts.
     /// </summary>
     public class HttpSequencer_FanOut : IDisposable
     {

@@ -12,10 +12,10 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
-    /// new_variables, this_model, retry_type, the script's working_directory and command_directory, what fails a command, and unknown settings. These run whole scripts and need no Pact server.
+    /// new_variables, this_model, retry_type, the script's working_directory and command_directory, what fails a command, and unknown settings. These run whole scripts.
     /// </summary>
     public class HttpSequencer_ScriptSettings : IDisposable
     {

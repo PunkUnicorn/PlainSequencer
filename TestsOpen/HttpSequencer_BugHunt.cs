@@ -2,8 +2,7 @@ using Autofac;
 using FluentAssertions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using PactTests;
-using PactTests_Shared;
+using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
@@ -21,10 +20,10 @@ using System.Text;
 using System.Threading.Tasks;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
-    /// One test per bug found in the bug hunt. These run whole scripts and need no Pact server.
+    /// One test per bug found in the bug hunt. These run whole scripts.
     /// </summary>
     public class HttpSequencer_BugHunt : IDisposable
     {

@@ -6,7 +6,7 @@ using System.IO;
 using System.Text;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
     /// --stdin-model, which gives the first step its model. These start the real program, because it is the one that sets up stdin

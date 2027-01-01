@@ -11,7 +11,7 @@ using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using static PlainSequencer.Program;
 
-namespace PactTests_Shared
+namespace TestsShared
 {
     public static class AutofacTestSession
     {

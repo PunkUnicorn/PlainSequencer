@@ -9,7 +9,7 @@ using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace PactTests_Shared
+namespace TestsShared
 {
     /// <summary>
     /// Stands in for an API, and checks that it was sent exactly the requests it expects. Any other request gets a 500.

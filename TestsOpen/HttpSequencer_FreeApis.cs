@@ -10,7 +10,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     /// <summary>
     /// Runs all of test1.yml and test2.yaml, which each chain several free APIs together. Once against canned replies, so it

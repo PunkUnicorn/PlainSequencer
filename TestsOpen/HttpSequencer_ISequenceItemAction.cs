@@ -2,8 +2,7 @@
 using FluentAssertions;
 using Moq;
 using Newtonsoft.Json;
-using PactTests;
-using PactTests_Shared;
+using TestsShared;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Script;
@@ -21,7 +20,7 @@ using System.Threading.Tasks;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace PactTests_OpenTests
+namespace TestsOpen
 {
     public class HttpSequencer_ISequenceItemAction
     {
