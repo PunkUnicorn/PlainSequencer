@@ -29,6 +29,9 @@ namespace PlainSequencer.SequenceItemActions
         private string url;
         private BrowserPageOptions options;
 
+        /// <summary>From its save_session, for later steps. It's only ever kept in memory, and private so that templates can't see it</summary>
+        private (string Name, string Data)? savedSession;
+
         [AutofacInjected]
         public JitBrowserStep JitBrowserStep { get; set; }
 
@@ -122,14 +125,19 @@ namespace PlainSequencer.SequenceItemActions
 
         private static bool IsBlank(object setting) => setting is null || setting is string text && string.IsNullOrWhiteSpace(text);
 
+        /// <summary>The nearest one from the steps that led to this one, so that items of a fan out can't get each other's</summary>
         private string FindSession(string name)
         {
             if (name.Length == 0)
                 return null;
 
-            return JitBrowserStep.Sessions.TryGetValue(name, out var found)
-                ? found
-                : throw new InvalidOperationException($"There is no session called '{name}'. An earlier browser step needs save_session: {name}");
+            for (var step = CameFrom; step is not null; step = step.CameFrom)
+            {
+                if (step is SequenceItemBrowser { savedSession: { } saved } && saved.Name == name)
+                    return saved.Data;
+            }
+
+            throw new InvalidOperationException($"There is no session called '{name}'. An earlier browser step needs save_session: {name}. Another item of a fan out doesn't count, as each has its own");
         }
 
         private string Fill(string template) => ScribanUtil.ScribanParse(template ?? "", scribanModel).Trim();
@@ -155,7 +163,7 @@ namespace PlainSequencer.SequenceItemActions
             var saveSession = Fill(sequenceItem.browser.save_session);
             if (saveSession.Length > 0)
             {
-                JitBrowserStep.Sessions[saveSession] = await page.GetSessionAsync();
+                savedSession = (saveSession, await page.GetSessionAsync());
                 Note($"Saved the session as '{saveSession}'");
             }
 

@@ -69,6 +69,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 - The fail hole is passed along from step to step. Steps inside it need a different one, so that their own fails don't go back into it.
 - A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
+- A `save_session` belongs to the step that saved it, and `session` looks back through `CameFrom` for the nearest with that name. So items can use the same name, but never each other's, however they are timed. That's why it isn't an error, as a filename clash is.
 - Settings that only change how a step is drawn share the `display_` prefix, to group them together, or `is_display_` for a true or false one. Breadcrumbs don't have it, as they are for the progress.
 - `display_model_title` belongs to the step that receives the data, because after a fan-out the step before only has the whole list. `display_title` isn't used for a diagram's participants, as 100 items would then be 100 lifelines.
 - Pictures can't be customised with colours, as red and amber already mean failed and running, or with Font Awesome, as only SequenceDiagram.org has it built in. Nor are there templates for a whole output, which would tie scripts to how the writers work inside. Leaving out a whole kind of step at once could be added, if setting `is_display_off` on each one gets tedious.
@@ -91,7 +92,6 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 - With `fan_out_max_at_once`, these change from run to run: the order of the progress and fails, which item has which `unique_no`, a step's `Number`, and so the step ids in the `--live` page. Everything else stays in the list's order, including the ids in the finished files. For a name that's the same every run, use `fan_out_no`.
 - Items that save to the same file clash, even one at a time. The first to save wins and the others fail, unless they use `is_append`. With `fan_out_max_at_once`, which one is first can change.
-- Items that use the same `save_session` name replace each other's without an error, so one can end up signed in as another. Put `{{fan_out_no}}` in the name.
 - `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
 - `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
@@ -137,6 +137,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 - A step with more than one kind, such as `http` and `load`, is an error, and so is one with none, or a `load` of more than one file. `ScriptChecker.cs` finds these before anything runs, in the fail hole too. It used to run only the first kind and ignore the rest. Add any new settings that clash there.
 - Stderr output doesn't fail a command step, only a non-zero exit code does. `is_fail_on_stderr` and `is_ignore_exitcode` change that.
 - `model` is what the step was given in all of its templates, and `this_model` is its own result. `new_variables` used to call the result `model`, and so did `{{model}}` as the whole `content_template` of a save inside another step.
+- Browser sessions used to be one list for the whole run, so items with the same `save_session` name could end up signed in as each other, without an error.
 
 ## Conventions
 

@@ -328,6 +328,122 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
             result.Output.Should().ContainAll("got tea περὶ small", "got tea περὶ large");
         }
 
+        /// <summary>Both sign in as the same session name, and neither goes on until both have</summary>
+        private const string SignInTogether = @"
+  - name: sign in
+    is_fan_out: true
+    fan_out_model: '{{[""Ann"", ""Bob""]}}'
+    fan_out_max_at_once: 2
+    browser:
+      url: SHOP/sign-in?who={{model}}
+      save_session: shop
+  - name: both are in
+    browser:
+      url: SHOP/meet
+";
+
+        [Fact]
+        public void Session_WithTheSameName_IsSeparateForEachItem()
+        {
+            var result = Run(SignInTogether + @"
+  - name: basket
+    browser:
+      session: shop
+      url: SHOP/basket
+      actions:
+        - read: { selector: h1, name: heading }
+");
+            result.IsSuccess.Should().BeTrue(result.Error);
+            JArray.Parse(result.Output).Select(item => (string)item["heading"]).Should().Equal("Basket of Ann", "Basket of Bob");
+        }
+
+        [Fact]
+        public void Session_InTheFailHole_IsTheFailedItems()
+        {
+            Run(SignInTogether + @"
+  - name: fail
+    check:
+      pass_template: 'false'
+", @"
+fail_hole:
+  is_silent_on_stderr: true
+  is_fail_to_sequence: true
+  sequence:
+    - name: nothing yet
+      transform:
+        new_model_template: '1'
+    - name: whose basket
+      browser:
+        session: shop
+        url: SHOP/basket
+        actions:
+          - read: { selector: h1, name: heading }
+        save:
+          filename: baskets.txt
+          is_append: true
+          content_template: '{{fan_out_no}} {{this_model.heading}},'
+".Replace("SHOP", shop.Url)).IsSuccess.Should().BeFalse();
+
+            File.ReadAllText(Path.Combine(folder, "baskets.txt")).Should().Be("1 Basket of Ann,2 Basket of Bob,");
+        }
+
+        [Fact]
+        public void Session_FromBeforeAFanOut_IsForEveryItem_UntilTheySaveTheirOwn()
+        {
+            var result = Run(@"
+  - name: sign in once
+    browser:
+      url: SHOP/sign-in?who=Ann
+      save_session: shop
+  - name: first look
+    is_fan_out: true
+    fan_out_model: '{{[""Bob"", ""Cat""]}}'
+    browser:
+      session: shop
+      url: SHOP/basket
+      actions:
+        - read: { selector: h1, name: heading }
+    new_variables:
+      - { key: first, value: '{{this_model.heading}}' }
+      - { key: who, value: '{{model}}' }
+  - name: sign in again
+    browser:
+      url: SHOP/sign-in?who={{who}}
+      save_session: shop
+  - name: second look
+    browser:
+      session: shop
+      url: SHOP/basket
+      actions:
+        - read: { selector: h1, name: heading }
+  - name: both
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{first}}, {{model.heading}}'
+");
+            result.IsSuccess.Should().BeTrue(result.Error);
+            JArray.Parse(result.Output).Values<string>().Should().Equal("Basket of Ann, Basket of Bob", "Basket of Ann, Basket of Cat");
+        }
+
+        [Fact]
+        public void Session_OfAnotherItem_CantBeUsed()
+        {
+            var result = Run(@"
+  - name: sign in
+    is_fan_out: true
+    fan_out_model: '{{[""Ann"", ""Bob""]}}'
+    browser:
+      url: SHOP/sign-in?who={{model}}
+      save_session: '{{model}}'
+  - name: Ann's basket
+    browser:
+      session: Ann
+      url: SHOP/basket
+");
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("no session called 'Ann'");
+        }
+
         [Fact]
         public void Session_StaysSignedIn_OnlyForStepsThatUseIt()
         {

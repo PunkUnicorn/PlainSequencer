@@ -17,12 +17,10 @@ namespace PlainSequencer.SequenceItemSupport
         public PlaceInRun(SequenceItemAbstract step)
         {
             var backwards = new List<int>();
-            for (var current = step; current is not null;)
+            for (var current = step; current is not null; current = current.CameFrom)
             {
-                var previous = current.Parent as SequenceItemAbstract;
                 backwards.Add(current.PeerIndex);
-                backwards.Add(previous is null && current.CausedBy is not null ? 0 : 1);
-                current = previous ?? current.CausedBy;
+                backwards.Add(current.CausedBy is null ? 1 : 0);
             }
 
             backwards.Reverse();
