@@ -70,6 +70,7 @@ sequence:
             var script = WriteFile("script.yaml", @"
 sequence:
   - name: meet
+    is_fan_out: true
     fan_out_model: '{{1..3}}'
     fan_out_max_at_once: 3
     python:
@@ -146,7 +147,7 @@ sequence:
             WriteFile("other.py", "bonus = 5\n");
             var file = WriteFile("scoring.py", "import other\nresult = 'from the file'\ndef score(n):\n    return n * 10 + other.bonus\nif __name__ == '__main__':\n    raise Exception('not when there is code')\n");
 
-            var result = Run($"sequence:\n  - name: a\n    fan_out_model: '{{{{1..2}}}}'\n    python:\n      file: '{file}'\n      code: |\n        result = {{'score': score(model), 'name': __name__}}\n");
+            var result = Run($"sequence:\n  - name: a\n    is_fan_out: true\n    fan_out_model: '{{{{1..2}}}}'\n    python:\n      file: '{file}'\n      code: |\n        result = {{'score': score(model), 'name': __name__}}\n");
 
             result.IsSuccess.Should().BeTrue(result.Error);
             result.Output.Should().ContainAll("15", "25", "__main__").And.NotContain("from the file");

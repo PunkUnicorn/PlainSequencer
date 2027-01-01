@@ -20,7 +20,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
-- `HttpSequencer_FanOut.cs` covers `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
+- `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
@@ -40,7 +40,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 - `Script/SequenceScript.cs` is the script format: every setting a script can use is here, and so is the list of what templates can use. Explain new ones in the comments there.
 - `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
 - `SequenceItemAbstract` does the retries, failing, new variables and progress. A step's class only has `AttemptAsync`, and `Prepare` for anything that every retry shares. Throw to fail an attempt. To fail the last one but still save, as `http` and `check` do, check `IsRetryLeft` then call `Fail`.
-- `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `fan_out_model`. `FindFanOutModels` in `SequenceItemAbstract` chooses the list. It isn't a step, so it isn't in the tree. Everything after the fan-out runs once per item, and never joins up again.
+- `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_fan_out`. `FindFanOutModels` in `SequenceItemAbstract` chooses the list. It isn't a step, so it isn't in the tree. Everything after the fan-out runs once per item, and never joins up again.
 - `Logging/LogSequence.cs` records the run in a `RunRecord`, which is only facts. Its `Steps` are as if they ran one at a time, whatever order they started in, and a fail hole's first step has the failed step as its `CausedBy`. `SequenceDiagramWriter.cs`, `HtmlWriter.cs`, `DotWriter.cs` and `GraphPageWriter.cs` each draw it, so put how something looks in those, and add another writer for another kind of output. The page's styles are in `HtmlPage.html`. The diagram of a failure is wrapped by the default `stderr_template` in `SequenceScript.cs`, so change both if you change the groups.
 - `Graphs/GraphDrawer.cs` writes the `--graph-file` files, from `DotWriter`'s notation. For images it uses `InstalledGraphviz.cs`, or else `BrowserGraphviz.cs`, which runs `Graphs/wasm-graphviz` in Edge or Chrome without Playwright. Always give that browser a new profile, as reusing one sometimes makes it hang.
 - `Logging/GraphPageWriter.cs` and `GraphPage.html` make the `--graph-file run.html` page. The page draws `DotWriter`'s notation itself, with the scripts in `Graphs/d3-graphviz`, so writing it needs no Graphviz or browser. It finds a step's details by its id in the notation. `HtmlDetailsWriter.cs` writes those details for both web pages. Only put data in the page as encoded HTML, never inside a script.
@@ -57,6 +57,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 - The fail hole is passed along from step to step. Steps inside it need a different one, so that their own fails don't go back into it.
 - A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
+- `is_fan_out` is the only switch for a fan-out, so that a script reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `ScriptChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
 - A step can't be started in the background while the rest carries on. Something later would have to wait for it, and nothing in a run joins up again. The commented-out `Fork` in `SequenceScript.cs` was an earlier idea like this.
 - The browser part is only ever loaded from its own folder. A script can't choose what is loaded, because it has code to run.

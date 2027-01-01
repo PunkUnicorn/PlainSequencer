@@ -19,7 +19,7 @@ namespace PlainSequencer.SequenceItemSupport
             var step = builder.Build();
 
             // If it can't fan out, the step itself runs instead, only to fail and say why
-            if (thisItem.IsFanOut() && ((SequenceItemAbstract)step).FindFanOutModels() is { } models)
+            if (thisItem.is_fan_out && ((SequenceItemAbstract)step).FindFanOutModels() is { } models)
             {
                 var fanOut = CompositeSequenceItemAction.FanOutBuildFrom(builder, models);
                 parent?.AddChildren(fanOut.Steps.Cast<ISequenceItemActionHierarchy>());

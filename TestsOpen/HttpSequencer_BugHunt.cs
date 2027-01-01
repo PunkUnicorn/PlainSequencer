@@ -65,7 +65,7 @@ namespace TestsOpen
             => RunScript(new CommandLineOptions { Direct = new SequenceScript { sequence = items.ToList() } });
 
         private static SequenceItem Transform(string name, string template, bool isText = false, bool isArray = false)
-            => new SequenceItem { name = name, fan_out_model = isArray ? "{{model}}" : null, transform = new Transform { new_model_template = template, is_new_model_plain_text = isText } };
+            => new SequenceItem { name = name, is_fan_out = isArray, transform = new Transform { new_model_template = template, is_new_model_plain_text = isText } };
 
         private static Run Shell(string windows, string linux)
             => RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
@@ -501,7 +501,7 @@ namespace TestsOpen
             sequence = new List<SequenceItem>
             {
                 Transform("list", list),
-                new SequenceItem { name = "always-fails", fan_out_model = "{{model}}", check = new Check { pass_template = "false" } }
+                new SequenceItem { name = "always-fails", is_fan_out = true, check = new Check { pass_template = "false" } }
             }
         };
 

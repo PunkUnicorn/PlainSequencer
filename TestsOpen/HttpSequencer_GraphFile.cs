@@ -58,7 +58,7 @@ sequence:
     transform:
       new_model_template: '[ ""one"", ""two"" ]'
   - name: each
-    fan_out_model: '{{model}}'
+    is_fan_out: true
     transform:
       is_new_model_plain_text: true
       new_model_template: 'got {{model}}'
@@ -110,6 +110,7 @@ fail_hole:
         new_model_template: '2'
 sequence:
   - name: each
+    is_fan_out: true
     fan_out_model: '{{1..3}}'
     max_retries: 1
     retry_type: fast-backoff
@@ -311,7 +312,7 @@ sequence:
     transform:
       new_model_template: '[ ""</script><script>alert(1)</script>"", ""<!--<script>"" ]'
   - name: each
-    fan_out_model: '{{model}}'
+    is_fan_out: true
     max_retries: 1
     retry_type: fast-backoff
     check:

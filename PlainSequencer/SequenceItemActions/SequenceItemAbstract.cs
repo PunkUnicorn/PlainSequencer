@@ -133,10 +133,10 @@ namespace PlainSequencer.SequenceItemActions
         private object EvaluateFanOutModel()
         {
             // Trimmed because text can be an item too, and a yaml block ends with a new line. It isn't a step yet, so it shouldn't use up a unique_no
-            var template = sequenceItem.fan_out_model.Trim();
+            var template = string.IsNullOrWhiteSpace(sequenceItem.fan_out_model) ? "{{model}}" : sequenceItem.fan_out_model.Trim();
             var models = ScribanUtil.ScribanEvaluate(template, MakeScribanModel(session.NextUniqueNo))
                 ?? throw new InvalidOperationException($"'{Name}' can't fan out, because " + (model is null && template.Contains("model")
-                    ? "there is no model. The first step only has one with --stdin-model, and a load doesn't make one, so use its variable in the fan_out_model instead"
+                    ? "there is no model. The first step only has one with --stdin-model, and a load doesn't make one, so use fan_out_model to choose another list"
                     : $"its fan_out_model gave null: {template}"));
 
             // A list written as json, or in a variable that is text

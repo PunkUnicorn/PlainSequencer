@@ -151,7 +151,15 @@ end{{end}}";
 		public string retry_type;
         		
 		/// <summary>
-		/// A scriban template for the list to fan out over, such as {{model}}, {{model.results}} or {{csv}}. The model is then each item of it.
+		/// True to fan out, which runs this step and those after it once for each item of a list, rather than once with the whole list.
+		/// The list is the model, unless there is a <see cref="fan_out_model"/>
+		/// </summary>
+		public bool is_fan_out { get => isFanOut ?? false; set => isFanOut = value; }
+		private bool? isFanOut;
+		/// <summary>Only to tell a mistake from a choice. A method, because a property would be a setting</summary>
+		public bool IsFanOutLeftOut() => isFanOut is null;
+		/// <summary>
+		/// A scriban template for the list that is_fan_out uses, such as {{model.results}} or {{csv}}. The default is {{model}}. The model is then each item of it.
 		/// Text that is a json list works too, and anything else that isn't a list is one item.
 		/// An empty list skips this step and those after it, and null is a fail
 		/// </summary>
@@ -162,8 +170,6 @@ end{{end}}";
 		/// A fan out inside another has its own limit for each outer item, so 5 inside 5 can be 25 at once
 		/// </summary>
 		public int? fan_out_max_at_once { get; set; }
-		// A method, because a property would be a setting
-		public bool IsFanOut() => !string.IsNullOrWhiteSpace(fan_out_model);
 		/// <summary>
 		/// If this step's result is a list, keep only this many from the start of it
 		/// </summary>

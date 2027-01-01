@@ -298,6 +298,7 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
         {
             var result = Run(Search + @"
   - name: each
+    is_fan_out: true
     fan_out_model: '{{model.products}}'
     transform:
       is_new_model_plain_text: true
@@ -341,6 +342,7 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
         {
             var result = Run(@"
   - name: 'find/it'
+    is_fan_out: true
     fan_out_model: '{{1..2}}'
     browser:
       url: SHOP/basket
@@ -385,6 +387,7 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
         {
             var result = Run(@"
   - name: meet
+    is_fan_out: true
     fan_out_model: '{{[""Ann"", ""Bob""]}}'
     fan_out_max_at_once: 2
     browser:

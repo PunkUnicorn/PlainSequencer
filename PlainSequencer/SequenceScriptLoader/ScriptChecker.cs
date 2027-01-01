@@ -43,8 +43,19 @@ namespace PlainSequencer.SequenceScriptLoader
             if (item?.fan_out_max_at_once < 1)
                 yield return $"has a fan_out_max_at_once of {item.fan_out_max_at_once}. It must be at least 1, which is one at a time";
 
-            if (item?.fan_out_max_at_once is not null && !item.IsFanOut())
-                yield return "has a fan_out_max_at_once, but doesn't fan out. It also needs a fan_out_model";
+            // With is_fan_out: false it's a choice, such as to try the step without its fan out
+            var fanOutSettings = FindFanOutSettings(item).ToArray();
+            if (fanOutSettings.Any() && item.IsFanOutLeftOut())
+                yield return $"has a {(fanOutSettings.Length > 1 ? JoinWithAnd(fanOutSettings) : fanOutSettings[0])}, but not is_fan_out: true";
+        }
+
+        private static IEnumerable<string> FindFanOutSettings(SequenceItem item)
+        {
+            if (!string.IsNullOrWhiteSpace(item?.fan_out_model))
+                yield return nameof(SequenceItem.fan_out_model);
+
+            if (item?.fan_out_max_at_once is not null)
+                yield return nameof(SequenceItem.fan_out_max_at_once);
         }
 
         /// <summary>A save beside the step's kind, instead of inside it, is an easy mistake to make</summary>

@@ -153,7 +153,7 @@ sequence:
                     new SequenceItem
                     {
                         name = "two-of-two",
-                        fan_out_model = "{{model}}",
+                        is_fan_out = true,
                         http = new Http
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
@@ -242,7 +242,7 @@ sequence:
                     new SequenceItem
                     {
                         name = "three-of-three-get-detail",
-                        fan_out_model = "{{model}}",
+                        is_fan_out = true,
                         http = new Http
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },
@@ -303,7 +303,7 @@ sequence:
                     new SequenceItem
                     {
                         name = "two-of-three-check-passes",
-                        fan_out_model = "{{model}}",
+                        is_fan_out = true,
                         http = new Http
                         {
                             header = new NamedStringList { new KeyValuePair<string, string>("Accept", "application/json" ) },

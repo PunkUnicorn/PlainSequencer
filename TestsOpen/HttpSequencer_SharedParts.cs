@@ -128,6 +128,7 @@ sequence:
             var result = RunYaml(@"
 sequence:
   - name: each
+    is_fan_out: true
     fan_out_model: '{{1..3}}'
     transform:
       new_model_template: '{{unique_no}}'

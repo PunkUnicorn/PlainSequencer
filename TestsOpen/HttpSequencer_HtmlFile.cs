@@ -50,7 +50,7 @@ sequence:
       - key: kept
         value: something new
   - name: each
-    fan_out_model: '{{model}}'
+    is_fan_out: true
     transform:
       is_new_model_plain_text: true
       new_model_template: 'got {{model}}'
@@ -199,6 +199,7 @@ sequence:
             Run(@"
 sequence:
   - name: each
+    is_fan_out: true
     fan_out_model: '{{1..6}}'
     check:
       pass_template: '{{model != 4}}'

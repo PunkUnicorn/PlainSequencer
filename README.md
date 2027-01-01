@@ -61,7 +61,7 @@ sequence:
     transform:
       new_model_template: '[ "Ann", "Bob" ]'
   - name: greet
-    fan_out_model: '{{model}}'
+    is_fan_out: true
     transform:
       is_new_model_plain_text: true
       new_model_template: 'Hello {{model}}'
@@ -79,14 +79,14 @@ Use `--stdin-model` to give the first step its `{{model}}` from another program 
 get-customers | PlainSequencer --yaml script.yml --stdin-model
 ```
 
-If that's a list, the first step can use `fan_out_model: '{{model}}'` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the script.
+If that's a list, the first step can use `is_fan_out: true` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the script.
 
 For example, if `people.json` has `[ { "name": "Ann" }, { "name": "Bob" } ]`, this greets both of them:
 
 ```yaml
 sequence:
   - name: greet
-    fan_out_model: '{{model}}'
+    is_fan_out: true
     transform:
       is_new_model_plain_text: true
       new_model_template: 'Hello {{model.name}}'
@@ -96,7 +96,7 @@ sequence:
 cat people.json | PlainSequencer --yaml greet.yml --stdin-model --quiet
 ```
 
-If the list is inside something else, such as `{ "people": [...] }`, use `fan_out_model: '{{model.people}}'`.
+If the list is inside something else, such as `{ "people": [...] }`, add `fan_out_model: '{{model.people}}'`.
 
 ### Exit codes
 
@@ -279,20 +279,34 @@ All the mistakes are listed at once, including those in the `fail_hole`. Things 
 
 ## Doing something for each item of a list
 
-`fan_out_model` on a step chooses a list, and runs the step once for each item in it. Everything after the step also runs once for each item. `{{model}}` is then the item:
+A step is normally given the whole list. With `is_fan_out: true`, it runs once for each item instead, and so does everything after it. `{{model}}` is then the item:
+
+```yaml
+  - name: make a list
+    transform:
+      new_model_template: '[ "Ann", "Bob" ]'
+  - name: greet
+    is_fan_out: true
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'Hello {{model}}'
+```
+
+The list is the model, which is the previous step's result. To use another list, choose it with `fan_out_model`:
 
 ```yaml
   - name: load customers
     load:
       csv: customers.csv
   - name: get customer
+    is_fan_out: true
     fan_out_model: '{{csv}}'
     http:
       method: get
       url: https://example.com/customers/{{model.id}}
 ```
 
-It can be the whole model, as `'{{model}}'`, or part of it, such as `'{{model.results}}'`. On the first step, which only has a model with `--stdin-model`, it can be from the command line, such as `'{{args.cities | string.split ","}}'`.
+It can also be part of the model, such as `'{{model.results}}'`. On the first step, which only has a model with `--stdin-model`, it can be from the command line, such as `'{{args.cities | string.split ","}}'`.
 
 An empty list means there is nothing to do, so the step and everything after it is skipped. If there is no list at all, the step fails, as it does for a mistake in the template. A `load` doesn't change the model, so to fan out what it loaded, use `fan_out_model` with its variable, as above.
 
@@ -308,7 +322,7 @@ sequence:
       code: |
         result = [person for person in variables["csv"] if int(person["age"]) > 17]
   - name: write letter
-    fan_out_model: '{{model}}'
+    is_fan_out: true
     save:
       filename: 'letter to {{model.name}}.txt'
       content_template: 'Dear {{model.name}}, you are number {{peer_index}}.'
@@ -320,6 +334,7 @@ Items run one after another, unless the step has `fan_out_max_at_once`. That's h
 
 ```yaml
   - name: get customer
+    is_fan_out: true
     fan_out_model: '{{csv}}'
     fan_out_max_at_once: 5
     http:
@@ -336,7 +351,9 @@ Some things to watch for:
 - A fan out inside another has its own limit for each outer item, so 5 inside 5 can be 25 at once.
 - The order of the progress changes from run to run, and so does which item gets which `unique_no`.
 
-It must be at least 1, on a step that has `fan_out_model`. Anything else is a [mistake in the script](#mistakes-in-scripts).
+It must be at least 1.
+
+Only `is_fan_out: true` makes a step fan out. Leaving it out beside `fan_out_model` or `fan_out_max_at_once` is a [mistake in the script](#mistakes-in-scripts), as it's easy to forget. To try a step without its fan out, set `is_fan_out: false`, and the other two are ignored.
 
 ## Settings for longer sequences
 
@@ -462,6 +479,7 @@ Python can also be in a `file`. With both, the file runs first, then the code, w
 
 ```yaml
   - name: score customers
+    is_fan_out: true
     fan_out_model: '{{csv}}'
     python:
       file: scoring.py
@@ -541,7 +559,7 @@ The actions are done in order, and the step's result is whatever they read, such
 - `drag` drags one thing on to another. Some websites have their own way of doing this, so it may not work on all of them.
 - `wait_for` waits until something can be seen.
 - `read` reads one thing's text, or what is typed in it. A check box gives `true` or `false`, and a dropdown gives the text of what is chosen. It fails if the selector matches more than one, so use `>> nth=0` for the first.
-- `read_all` reads a list, which can be used with `fan_out_model`. It waits for the first one, and fails if there are none.
+- `read_all` reads a list, which can be used with `is_fan_out` and `fan_out_model`. It waits for the first one, and fails if there are none.
 - `screenshot` saves what can be seen of the page as a png, which is also shown in the `--html-file` page and the `.html` graph.
 
 Selectors are CSS, or [any other that Playwright has](https://playwright.dev/dotnet/docs/other-locators), such as `text=Sign in`. For example:
@@ -633,6 +651,7 @@ sequence:
       - key: shop
         value: '{{this_model.shop}}'
   - name: describe
+    is_fan_out: true
     fan_out_model: '{{model.products}}'
     transform:
       is_new_model_plain_text: true
