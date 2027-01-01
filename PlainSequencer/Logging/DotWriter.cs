@@ -17,20 +17,23 @@ namespace PlainSequencer.Logging
         internal const string ResultId = "result";
 
         private const string FailColour = "#c4122f";
+        private const string BusyColour = "#a86400";
 
         private readonly RunRecord run;
         private readonly SecretHider secrets;
         private readonly Dictionary<StepRecord, string> ids;
         private readonly StringBuilder dot = new StringBuilder();
 
-        private DotWriter(RunRecord run, SecretHider secrets)
+        private DotWriter(RunRecord run, SecretHider secrets, bool isNumbered)
         {
             this.run = run;
             this.secrets = secrets;
-            ids = run.Steps.Select((step, index) => (step, index)).ToDictionary(place => place.step, place => StepId(place.index));
+            ids = run.Steps.Select((step, index) => (step, index)).ToDictionary(place => place.step, place => StepId(isNumbered ? place.step.Number : place.index + 1));
         }
 
-        public static string Write(RunRecord run, SecretHider secrets) => new DotWriter(run, secrets).Write();
+        /// <param name="isNumbered">True to name steps by their <see cref="StepRecord.Number"/>, so that a step keeps its id while the run adds more.
+        /// Otherwise it's by their place, which is the same every time a script runs</param>
+        public static string Write(RunRecord run, SecretHider secrets, bool isNumbered = false) => new DotWriter(run, secrets, isNumbered).Write();
 
         private string Write()
         {
@@ -72,12 +75,13 @@ namespace PlainSequencer.Logging
         private string Heading(StepRecord[] steps)
         {
             var fails = steps.Count(step => step.IsFail);
-            var took = HtmlWriter.Duration(run.Finished - run.Started);
+            var took = HtmlWriter.Duration((run.Finished ?? DateTime.Now) - run.Started);
             var count = HtmlWriter.Count(steps.Length, "step");
 
             return Lines(
                 string.IsNullOrWhiteSpace(run.Name) ? "PlainSequencer run" : Shorten(run.Name),
-                run.IsSuccess ? $"Succeeded in {took}, after {count}" : $"Failed after {took}. {fails} of {count} failed",
+                run.IsRunning ? HtmlDetailsWriter.RunningSummary(steps.Length, fails)
+                    : run.IsSuccess ? $"Succeeded in {took}, after {count}" : $"Failed after {took}. {fails} of {count} failed",
                 run.Error is null ? null : ShortenLines(run.Error));
         }
 
@@ -85,10 +89,13 @@ namespace PlainSequencer.Logging
         {
             var item = step.PeerIndex > 0 ? $"{step.PeerIndex} of {step.PeerCount}, " : "";
             var tries = step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
-            var took = HtmlWriter.Duration((step.Finished ?? run.Finished) - step.Started);
+            var doing = HtmlDetailsWriter.Doing(run, step);
+            var took = HtmlWriter.Duration((step.Finished ?? run.Finished ?? DateTime.Now) - step.Started);
 
-            var label = Lines(Shorten(step.Name), $"{item}{step.Kind}{tries}, {took}", step.IsFail ? ShortenLines(step.FailMessage) : null);
+            var label = Lines(Shorten(step.Name), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.IsFail ? ShortenLines(step.FailMessage) : null);
             var colours = step.IsFail ? $", color=\"{FailColour}\", fillcolor=\"#fdeaec\", penwidth=2" : "";
+            if (doing is not null && !step.IsFail)
+                colours = $", class={HtmlDetailsWriter.DoingClass(run, step)}, color=\"{BusyColour}\", fillcolor=\"#fdf3e1\", penwidth=2{(step.RetryAt is null ? "" : ", style=\"rounded,filled,dashed\"")}";
 
             Line($"{indent}{Id(step)} [label={Quote(label)}{colours}];");
         }
@@ -110,8 +117,8 @@ namespace PlainSequencer.Logging
         /// <summary>Not its name, as a fan out has many steps with the same one</summary>
         private string Id(StepRecord step) => ids[step];
 
-        /// <summary>What a step is called in the notation, from its place in the run's steps</summary>
-        internal static string StepId(int index) => $"step{index + 1}";
+        /// <summary>What a step is called in the notation, from its number or its place in the run's steps, starting at 1</summary>
+        internal static string StepId(int number) => $"step{number}";
 
         /// <summary>The space keeps it from touching the arrow</summary>
         private string ArrowLabel(DataSnapshot data) => Quote(data is null ? "" : $" {Title(data)}");

@@ -22,7 +22,7 @@ namespace PlainSequencer.Logging
             html.Clear();
 
             for (var index = 0; index < run.Steps.Count; index++)
-                WriteStep(run.Steps[index], DotWriter.StepId(index));
+                WriteStep(run.Steps[index], DotWriter.StepId(index + 1));
 
             if (run.Result is not null)
             {
@@ -45,11 +45,13 @@ namespace PlainSequencer.Logging
         private void WriteStep(StepRecord step, string id)
         {
             var item = step.PeerIndex > 0 ? $"{step.PeerIndex} of {step.PeerCount}, " : "";
-            var took = Duration((step.Finished ?? run.Finished) - step.Started);
+            var took = Duration((step.Finished ?? finished) - step.Started);
+            var about = Doing(run, step) is string doing ? $", {doing}" : $"{Tries(step)}, {took}";
+            var cssClass = step.IsFail ? "failed" : DoingClass(run, step);
             var failHole = step.IsInFailHole ? ", in the fail hole" : "";
 
-            html.Append($"<section id=\"about-{id}\"{(step.IsFail ? " class=\"failed\"" : "")} hidden><h2 tabindex=\"-1\">{Encode(Hide(step.Name))}</h2>");
-            html.Append($"<p class=\"when\">{item}{Encode(step.Kind)}{Tries(step)}, {took}{failHole}</p>");
+            html.Append($"<section id=\"about-{id}\"{(cssClass is null ? "" : $" class=\"{cssClass}\"")} hidden><h2 tabindex=\"-1\">{Encode(Hide(step.Name))}</h2>");
+            html.Append($"<p class=\"when\">{item}{Encode(step.Kind)}{about}{failHole}</p>");
             WriteStepDetails(step);
             html.Append("</section>");
         }

@@ -104,12 +104,12 @@ namespace PlainSequencer.Logging
 
         private void WriteStep(StepRecord step)
         {
-            var finished = step.Finished ?? run.Finished;
+            var stepFinished = step.Finished ?? finished;
             var fail = step.IsFail ? $"<span class=\"fail-text\">{Encode(DataSnapshot.Shorten(DataSnapshot.FirstLine(Hide(step.FailMessage ?? ""))))}</span>" : "";
 
             html.Append($"<li class=\"stop{(step.IsFail ? " failed" : "")}\"><details><summary>");
             html.Append($"<span class=\"name\"><b>{Encode(Hide(step.Name))}</b><span>{Encode(step.Kind)}{Tries(step)}</span>{fail}</span>");
-            html.Append($"<span class=\"time\">{Duration(finished - step.Started)}</span>{TimeSpanBar(step.Started, finished)}</summary><div class=\"inside\">");
+            html.Append($"<span class=\"time\">{Duration(stepFinished - step.Started)}</span>{TimeSpanBar(step.Started, stepFinished)}</summary><div class=\"inside\">");
 
             WriteStepDetails(step);
 
@@ -127,12 +127,12 @@ namespace PlainSequencer.Logging
         }
 
         /// <summary>When a step ran, as part of the whole run</summary>
-        private string TimeSpanBar(DateTime started, DateTime finished)
+        private string TimeSpanBar(DateTime stepStarted, DateTime stepFinished)
         {
-            var total = Math.Max(1, (run.Finished - run.Started).TotalMilliseconds);
+            var total = Math.Max(1, (finished - run.Started).TotalMilliseconds);
             string Percent(TimeSpan time) => Math.Clamp(time.TotalMilliseconds / total * 100, 0, 100).ToString("0.##", CultureInfo.InvariantCulture);
 
-            return $"<span class=\"span\"><i style=\"left: min({Percent(started - run.Started)}%, 100% - 3px); width: {Percent(finished - started)}%\"></i></span>";
+            return $"<span class=\"span\"><i style=\"left: min({Percent(stepStarted - run.Started)}%, 100% - 3px); width: {Percent(stepFinished - stepStarted)}%\"></i></span>";
         }
     }
 }

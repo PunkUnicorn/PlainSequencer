@@ -216,7 +216,8 @@ sequence:
             var log = new LogSequence();
             log.Record.Name = "two items";
             log.Record.RunId = "r1";
-            log.Record.Started = log.Record.Finished = new DateTime(2027, 1, 1);
+            log.Record.Started = new DateTime(2027, 1, 1);
+            log.Record.Finished = log.Record.Started;
 
             void Do(ISequenceItemAction step, string fail = null)
             {

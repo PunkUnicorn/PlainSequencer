@@ -18,12 +18,15 @@ namespace PlainSequencer.Logging
         private const int MostTryCharacters = 500;
 
         protected readonly RunRecord run;
+        /// <summary>When the run finished, or now if it hasn't</summary>
+        protected readonly DateTime finished;
         protected readonly StringBuilder html = new StringBuilder();
         private readonly SecretHider secrets;
 
         protected HtmlDetailsWriter(RunRecord run, SecretHider secrets)
         {
             this.run = run;
+            finished = run.Finished ?? DateTime.Now;
             this.secrets = secrets;
         }
 
@@ -40,10 +43,12 @@ namespace PlainSequencer.Logging
         {
             var steps = run.Steps.Where(step => !step.IsInFailHole).ToArray();
             var fails = steps.Count(step => step.IsFail);
-            var took = Duration(run.Finished - run.Started);
+            var took = Duration(finished - run.Started);
 
             html.Append($"<h1>{Encode(Hide(Title))}</h1>");
-            html.Append(run.IsSuccess
+            html.Append(run.IsRunning
+                ? $"<p class=\"outcome\">{RunningSummary(steps.Length, fails)}</p>"
+                : run.IsSuccess
                 ? $"<p class=\"outcome\">Succeeded in {took}, after {Count(steps.Length, "step")}</p>"
                 : $"<p class=\"outcome\"><span class=\"fail-text\">Failed</span> after {took}. {fails} of {Count(steps.Length, "step")} failed</p>");
             html.Append($"<p class=\"when\">Run {Encode(Hide(run.RunId))}, started {run.Started.ToString("d MMMM yyyy 'at' HH:mm:ss", CultureInfo.InvariantCulture)}</p>");
@@ -76,6 +81,25 @@ namespace PlainSequencer.Logging
                 WriteData($"New variable {variable.Key}", variable.Value);
         }
 
+        /// <summary>Without how long it has taken, so that this only changes when something happens</summary>
+        internal static string RunningSummary(int steps, int fails) => $"Running. {Count(steps, "step")} so far{(fails > 0 ? $", {fails} failed" : "")}";
+
+        /// <summary>What a step is doing now, or null if it or the whole run has finished. The same goes for how long it has taken</summary>
+        internal static string Doing(RunRecord run, StepRecord step)
+        {
+            if (!run.IsRunning || step.Finished is not null)
+                return null;
+
+            var tries = step.Attempts.Count;
+            return step.RetryAt is not null
+                ? $"waiting to retry, {(tries == 1 ? "1 try" : $"{tries} tries")} so far"
+                : tries > 0 ? $"running, try {tries + 1}" : "running";
+        }
+
+        /// <summary>The class for what a step is doing now, for the page's styles, or null if it or the whole run has finished</summary>
+        internal static string DoingClass(RunRecord run, StepRecord step)
+            => Doing(run, step) is null ? null : step.RetryAt is not null ? "waiting" : "running";
+
         protected static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
 
         private void WriteTries(StepRecord step)
@@ -100,6 +124,8 @@ namespace PlainSequencer.Logging
         {
             if (run.Result is not null)
                 WriteText(null, run.Result.Data.Text);
+            else if (run.IsRunning)
+                html.Append("<p>There is no result yet</p>");
             else
                 html.Append("<p>There is no result, because the run failed. To have whatever it got to, set is_output_after_failure in the script</p>");
         }

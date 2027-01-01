@@ -15,7 +15,9 @@ namespace PlainSequencer.Logging
         public string Name { get; set; }
         public string RunId { get; set; }
         public DateTime Started { get; set; }
-        public DateTime Finished { get; set; }
+        /// <summary>Null until it finishes</summary>
+        public DateTime? Finished { get; set; }
+        public bool IsRunning => Finished is null;
         public bool IsSuccess { get; set; }
 
         /// <summary>What stopped the whole run, rather than failing a step, or null</summary>
@@ -30,6 +32,7 @@ namespace PlainSequencer.Logging
         public void AddStep(StepRecord step)
         {
             started.Add(step);
+            step.Number = started.Count;
             steps = null;
         }
 
@@ -64,6 +67,9 @@ namespace PlainSequencer.Logging
 
     public class StepRecord
     {
+        /// <summary>The order it started in, from 1. Unlike its place in the run's steps, this never changes as more are added</summary>
+        public int Number { get; internal set; }
+
         public string Name { get; init; }
 
         /// <summary>Its section in the script, such as http</summary>
@@ -84,6 +90,9 @@ namespace PlainSequencer.Logging
 
         /// <summary>Null until it finishes</summary>
         public DateTime? Finished { get; set; }
+
+        /// <summary>When its next try starts, or null if it isn't waiting for one</summary>
+        public DateTime? RetryAt { get; set; }
 
         public DataSnapshot Model { get; init; }
 

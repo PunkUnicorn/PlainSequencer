@@ -225,7 +225,7 @@ namespace PlainSequencer.SequenceItemActions
             var isSlow = RetryDelay.IsSlow(sequenceItem.retry_type, maxRetries);
 
             return Policy.Handle<Exception>()
-                .WaitAndRetryAsync(maxRetries, retry => RetryDelay.Get(isSlow, retry));
+                .WaitAndRetryAsync(maxRetries, retry => RetryDelay.Get(isSlow, retry), (_, wait) => logProgress.WaitToRetry(this, wait));
         }
 
         [JsonProperty]
@@ -360,6 +360,7 @@ namespace PlainSequencer.SequenceItemActions
                 await retryPolicy.ExecuteAsync(async () =>
                 {
                     ++ActionExecuteCount;
+                    logProgress.StartAttempt(this);
                     var attemptStarted = DateTime.Now;
                     try
                     {
@@ -384,21 +385,28 @@ namespace PlainSequencer.SequenceItemActions
             finally
             {
                 Finished = DateTime.Now;
+                // Failed first, so that it never looks like a success to anything watching the run. Its result is logged before a fail clears it
+                if (isFail)
+                    LogFail();
+
                 logProgress.FinishedItem(this);
                 if (isFail)
-                    FinishFail();
+                    ClearFailedResult();
 
                 logProgress.Breadcrumb(isFail ? breadcrumb.Failed : breadcrumb.Success);
             }
         }
 
-        private void FinishFail()
+        private void LogFail()
         {
             if (Exception != null)
                 logProgress.Fail(this, Exception);
             else
                 logProgress.Fail(this, FailMessage);
+        }
 
+        private void ClearFailedResult()
+        {
             if (!sequenceItem.is_continue_on_failure)
                 ActionResult = null;
             else

@@ -10,12 +10,12 @@
 :root {
   color-scheme: light dark;
   --paper: #ffffff; --ink: #16243d; --quiet: #5a6880; --well: #eef2f7; --rule: #cbd4e1; --fail: #c8102e; --fail-well: #fdecee;
-  --step: #0b5cad; --focus: #a86400;
+  --step: #0b5cad; --focus: #a86400; --busy: #a86400; --busy-well: #fdf3e1;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --paper: #17202f; --ink: #e8edf5; --quiet: #a3b0c5; --well: #212d40; --rule: #3a4961; --fail: #ff7d8a; --fail-well: #42232d;
-    --step: #65a9f2; --focus: #e3a548;
+    --step: #65a9f2; --focus: #e3a548; --busy: #e3a548; --busy-well: #40331c;
   }
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -54,6 +54,7 @@ img { display: block; max-width: 100%; border: 1px solid var(--rule); border-rad
 .node { cursor: pointer; }
 .node :is(path, polygon) { fill: var(--well); stroke: var(--step); }
 .node.failed :is(path, polygon) { fill: var(--fail-well); stroke: var(--fail); }
+.node:is(.running, .waiting) :is(path, polygon) { fill: var(--busy-well); stroke: var(--busy); }
 .node:hover :is(path, polygon) { stroke-width: 2.5; }
 .node.chosen :is(path, polygon) { stroke-width: 4; }
 .node:focus { outline: none; }

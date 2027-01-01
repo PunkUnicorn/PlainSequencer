@@ -91,6 +91,18 @@ namespace PlainSequencer.Logging
                 steps[item].Pictures.Add(new PictureRecord(name, png));
         }
 
+        public void StartAttempt(ISequenceItemAction item)
+        {
+            lock (recordLock)
+                steps[item].RetryAt = null;
+        }
+
+        public void WaitToRetry(ISequenceItemAction item, TimeSpan wait)
+        {
+            lock (recordLock)
+                steps[item].RetryAt = DateTime.Now + wait;
+        }
+
         public void FinishedAttempt(ISequenceItemAction item, DateTime started, string failMessage)
         {
             lock (recordLock)
