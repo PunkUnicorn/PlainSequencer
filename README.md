@@ -1094,6 +1094,16 @@ sequence:
 
 `dir` isn't a program, but a command inside `cmd`, so `cmd` is what to run. The `/c` tells it to do one command, then finish.
 
+### Quotes around arguments
+
+`args` is split at its spaces, after its templates are filled in. So put quotes around anything that could have a space in it, or `New York` would be two arguments, without an error:
+
+```yaml
+      args: report.py "{{args.city}}"
+```
+
+If YAML needs quotes around the whole value as well, use single ones, as in `args: '"{{args.city}}" report.txt'`. In `args: "report.py {{args.city}}"` the quotes are only YAML's, and the program never gets them.
+
 ### Why the encoding matters
 
 Programs hand each other bytes, not letters, so both sides have to agree which bytes mean which letters. PlainSequencer always reads a program's output as UTF-8, which covers every alphabet. But on Windows, each command window (a "console") has its own encoding, and it's usually an old one, such as 437, a set of 256 characters from the 1980s. Tools such as `cmd` and PowerShell write in whatever their console is set to. Plain English letters have the same bytes in both, so everything looks fine until a `é` or a `£` comes along and turns into `�`. Letters that the old encoding doesn't have at all, such as some Greek ones, are lost before PlainSequencer sees them, so it can't repair them afterwards.
