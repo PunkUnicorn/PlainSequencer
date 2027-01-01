@@ -24,7 +24,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
-- `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies and the list of steps there too.
+- `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If either script changes, change the canned replies, and the lists of steps and icons there too. A step with `is_display_off` isn't in the list. Real replies are random, so only check their shape in the live tests. For example, asking for a collie can give a border collie.
 - `HttpSequencer_UnfinishedRun.cs` covers how a run is drawn before it ends, and `HttpSequencer_LivePage.cs` covers `--live`. Give tests their own `LivePage`, as the usual one opens the real browser.
 - New tests should run scripts with `ScriptRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
 - To test that items run at the same time, have them wait for each other, as `MeetingApi` does in `HttpSequencer_FanOut.cs`.
@@ -69,7 +69,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
 - Settings that only change how a step is drawn share the `display_` prefix, to group them together, or `is_display_` for a true or false one. Breadcrumbs don't have it, as they are for the progress.
 - `display_model_title` belongs to the step that receives the data, because after a fan-out the step before only has the whole list. `display_title` isn't used for a diagram's participants, as 100 items would then be 100 lifelines.
-- Pictures can't be customised with colours, as red and amber already mean failed and running, or with Font Awesome, as only SequenceDiagram.org has it built in. Nor are there templates for a whole output, which would tie scripts to how the writers work inside.
+- Pictures can't be customised with colours, as red and amber already mean failed and running, or with Font Awesome, as only SequenceDiagram.org has it built in. Nor are there templates for a whole output, which would tie scripts to how the writers work inside. Leaving out a whole kind of step at once could be added, if setting `is_display_off` on each one gets tedious.
 - There are no default icons, and an emoji never changes which program draws a graph. Some older ones, such as 🌦 and 🏛, are boxes in a `.png` from an installed Graphviz on Windows, even with U+FE0F after them. The README suggests ones that work.
 - `is_fan_out` is the only switch for a fan-out, so that a script reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `ScriptChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
@@ -110,6 +110,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a script. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceScript.cs` is mentioned. The comments there already explain most settings, so start from those.
+   - Observation: some settings work on every kind of step, such as the retries, fan-out, breadcrumbs and `display_` ones. Explain those once, in a section of their own. The README's "Choosing what the pictures show" is already like that.
 2. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
@@ -131,6 +132,7 @@ In the order to do them. Breaking changes are fine, as the only scripts that use
 - Script settings are `snake_case`, and a missing one should mean the default. A blank true/false setting is a loading error, so make those `bool`, not `bool?`. Any other blank setting should mean the default.
 - Everything in the web page must go through `Hide`, then `Encode`. Hide before cutting text short, or part of a secret can be left.
 - Text in the DOT notation must go through `Hide`, then be shortened, then `Quote`, for the same reason.
+- The sequence diagram, progress and errors don't go through `Hide`, so they can show secrets. The README warns about that.
 - A `browser` step must never show what it typed, or a session's cookies. Playwright's own errors can have what was typed, so `FillAsync` leaves those lines out.
 - Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the script.
 - Update `README.md` when options or script settings change.

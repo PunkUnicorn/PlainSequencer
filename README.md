@@ -123,6 +123,8 @@ Each step has a `name`, and one of these:
 
 If a result is JSON, it becomes data, so later templates can use parts of it, such as `{{model.price}}`.
 
+Any kind of step can also have an icon and titles for the pictures of the run, or be left out of them. See [Choosing what the pictures show](#choosing-what-the-pictures-show).
+
 ## What templates can use
 
 Most settings are [Scriban](https://github.com/scriban/scriban) templates. These are the most useful things in them:
@@ -198,6 +200,8 @@ PlainSequencer --yaml script.yml --args api_key=abc123 user=paul --html-file run
 ```
 
 It can't hide secrets that are written in the script itself, or that come from a reply, such as a token from logging in. Nor can it hide anything in a screenshot.
+
+Only the web pages and graphs hide secrets. The console output doesn't, including its progress, sequence diagram and errors, so check that before you share it too.
 
 The page is most use when something fails, as you can open the step that failed and see everything it had. In a scheduled run or a build, keep the page along with the exit code, and nobody needs to run it again to see why.
 
