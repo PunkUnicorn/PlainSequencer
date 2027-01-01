@@ -5,6 +5,7 @@ name: Tests on Linux
 on:
   push:
     branches: ['**']
+    paths-ignore: ['**.md'] # No test reads these, so a push that only changes them is skipped
   workflow_dispatch: # A button to run it by hand, once this file is in main
 
 permissions:
