@@ -19,50 +19,11 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// --live and --live-no-open. These run whole scripts, mostly with a viewer that only reads the updates. One uses a real browser, so needs Edge on Windows, or Chrome on Linux
+    /// --live and --live-no-open. These run whole scripts, with a viewer that only reads the updates. HttpSequencer_BrowserLivePage.cs has the ones with a real browser
     /// </summary>
-    public class HttpSequencer_LivePage : IDisposable
+    public class HttpSequencer_LivePage : LivePageTest
     {
         private static readonly HttpClient client = new HttpClient();
-
-        private readonly string folder = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}");
-        private readonly string address = $"http://localhost:{FindPort()}/my-run";
-
-        public HttpSequencer_LivePage() => Directory.CreateDirectory(folder);
-
-        public void Dispose() => Directory.Delete(folder, true);
-
-        private static int FindPort()
-        {
-            var listener = new TcpListener(IPAddress.Loopback, 0);
-            listener.Start();
-            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            listener.Stop();
-            return port;
-        }
-
-        private const string TwoSteps = @"
-name: my run
-sequence:
-  - name: first
-    transform: { new_model_template: '""{{args.api_key}} and more""' }
-  - name: second
-    http: { method: get, url: 'https://api.test/second' }
-";
-
-        private ScriptRunner.Result Run(Action<string> open = null, Func<Task> duringSecond = null, string live = null, bool isNoOpen = false, bool isQuiet = false, TimeSpan? maxWait = null, string yaml = TwoSteps)
-        {
-            var filename = Path.Combine(folder, "script.yaml");
-            File.WriteAllText(filename, yaml);
-            return ScriptRunner.Run(
-                new CommandLineOptions { YamlFile = filename, Live = live ?? address, IsLiveNoOpen = isNoOpen, IsQuiet = isQuiet, Args = new[] { "api_key=s3cretvalue" } },
-                new WatchingApi(async _ =>
-                {
-                    await (duringSecond?.Invoke() ?? Task.CompletedTask);
-                    return true;
-                }),
-                livePage: new LivePage(open ?? (_ => throw new InvalidOperationException("no browser in this test")), maxWait));
-        }
 
         /// <summary>Reads updates as the page does, until the last one, or until it has enough. Then it says so, as the page does when it is closed</summary>
         private static async Task<List<JObject>> WatchAsync(string address, int most = int.MaxValue)
@@ -191,6 +152,20 @@ sequence:
             Run(_ => { }, maxWait: TimeSpan.FromMilliseconds(50)).IsSuccess.Should().BeTrue();
         }
 
+        /// <summary>A slow update is followed by a long gap, which used to leave the page saying that it had lost touch with the run</summary>
+        [Fact]
+        public async Task EndOfTheRun_IsSent_WithoutWaitingForTheGapAfterAnUpdate()
+        {
+            Task<List<JObject>> watching = null;
+            var filename = Path.Combine(folder, "script.yaml");
+            File.WriteAllText(filename, Many(2));
+
+            ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Live = address },
+                livePage: new LivePage(url => watching = Task.Run(() => WatchAsync(url)), TimeSpan.FromMinutes(1), updateGap: TimeSpan.FromMinutes(10))).IsSuccess.Should().BeTrue();
+
+            ((string)(await watching).Last()["Heading"]).Should().Contain("Succeeded in");
+        }
+
         [Fact]
         public void ClosingThePage_DoesntChangeTheRun()
         {
@@ -243,38 +218,6 @@ sequence:
             ((string)watching.GetAwaiter().GetResult().Last()["Heading"]).Should().Contain("What stopped it").And.Contain("nope.nope");
         }
 
-        /// <summary>Looks at the page with the browser step, in a run of its own</summary>
-        private string Look(string name, string actions)
-        {
-            var filename = Path.Combine(folder, $"{name}.yaml");
-            File.WriteAllText(filename, $"sequence:\n  - name: look\n    browser:\n      url: '{address}'\n      max_wait_seconds: 60\n      actions:\n{actions}");
-            var result = ScriptRunner.Run(new CommandLineOptions { YamlFile = filename }, jitBrowserStep: new JitBrowserStep(HttpSequencer_Browser.BuiltFolder));
-            result.IsSuccess.Should().BeTrue(result.Error);
-            return result.Output;
-        }
-
-        [Fact]
-        public async Task RealBrowser_RedrawsAsTheRunGoesOn_AndKeepsTheEnd()
-        {
-            Task<string> staying = null;
-            string during = null;
-
-            // One page looks part way through. The other chooses a step, and stays until the end
-            Run(_ => staying = Task.Run(() => Look("stay", @"
-        - click: 'g.node:has-text(""first"")'
-        - read: { selector: '#live:has-text(""The run has ended"")', name: ended }
-        - read: { selector: 'g.node:has-text(""Result"")', name: last }
-        - read_all: { selector: 'g.node', name: nodes }
-        - read: { selector: '#about section:visible', name: chosen }
-")), async () => during = await Task.Run(() => Look("during", @"
-        - read: { selector: 'g.node.running', name: running }
-        - read: { selector: '#heading', name: heading }
-")), maxWait: TimeSpan.FromMinutes(1)).IsSuccess.Should().BeTrue();
-
-            during.Should().Contain("http, running").And.Contain("Running. 2 steps so far");
-            (await staying).Should().ContainAll("The run has ended", "Result", "first", "second", "(hidden) and more").And.NotContain("running");
-        }
-
         [Fact]
         public async Task OtherPages_CanBeWrittenInTheSameRun()
         {
@@ -295,7 +238,7 @@ sequence:
         private async Task<(int ExitCode, string StdOut, string StdErr)> RunProgramAsync(string options, string lastStep, Func<Task> duringRequest, string path = null)
         {
             using var api = new HttpListener();
-            var apiUrl = $"http://localhost:{FindPort()}/";
+            var apiUrl = $"http://localhost:{FreePort.Find()}/";
             api.Prefixes.Add(apiUrl);
             api.Start();
 
@@ -376,19 +319,6 @@ sequence:
             ((string)(await viewing).First()["Heading"]).Should().Contain("Running. 0 steps so far");
         }
 
-        private static string Many(int items, string first = "") => $@"
-name: big run
-sequence:
-{first}
-  - name: each
-    is_fan_out: true
-    fan_out_model: '{{{{1..{items}}}}}'
-    fan_out_max_at_once: 10
-    transform: {{ new_model_template: '{{{{model}}}}' }}
-  - name: then
-    transform: {{ new_model_template: '{{{{model}}}}' }}
-";
-
         [Fact]
         public async Task BigRun_SendsManyChangesTogether_WithoutLosingAny()
         {
@@ -402,27 +332,6 @@ sequence:
                 latest[detail.Name] = (string)detail.Value;
             latest.Should().HaveCount(601, "it has the result too");
             latest.Values.Should().NotContain(html => html.Contains("running"));
-        }
-
-        /// <summary>More steps than are animated, and far more than could be redrawn in time if each line's way to its new place was worked out</summary>
-        [Fact]
-        public async Task RealBrowser_KeepsUpWithABigRun()
-        {
-            Task<string> staying = null;
-
-            Run(_ => staying = Task.Run(() => Look("big", @"
-        - click: 'g.node:has-text(""second"")'
-        - click: '#in'
-        - read: { selector: '#live:has-text(""The run has ended"")', name: ended }
-        - read: { selector: 'g.node:has-text(""Result"")', name: last }
-        - read: { selector: '#heading', name: heading }
-        - read_all: { selector: 'g.node', name: nodes }
-        - read: { selector: '#about section:visible', name: chosen }
-")), () => Task.Delay(1500), maxWait: TimeSpan.FromMinutes(1), yaml: Many(150, "  - name: second\n    http: { method: get, url: 'https://api.test/second' }")).IsSuccess.Should().BeTrue();
-
-            var page = await staying;
-            page.Should().ContainAll("The run has ended", "after 301 steps", "150 of 150, transform", "https://api.test/second").And.NotContain("running");
-            page.Split("transform, ").Length.Should().Be(301);
         }
     }
 }

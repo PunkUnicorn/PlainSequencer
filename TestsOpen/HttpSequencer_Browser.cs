@@ -8,7 +8,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -19,6 +18,7 @@ namespace TestsOpen
     /// <summary>
     /// The browser step, against a small shop of its own. These need Edge on Windows or Chrome on Linux, but no internet.
     /// </summary>
+    [Collection(OneAtATime.Name)]
     public class HttpSequencer_Browser : IDisposable, IClassFixture<HttpSequencer_Browser.Shop>
     {
         /// <summary>Search results take a moment to appear, and the basket needs the cookie from signing in</summary>
@@ -32,14 +32,11 @@ namespace TestsOpen
 
             public Shop()
             {
-                using (var finder = new TcpListener(IPAddress.Loopback, 0))
-                {
-                    finder.Start();
-                    Url = $"http://127.0.0.1:{((IPEndPoint)finder.LocalEndpoint).Port}";
-                }
+                Url = $"http://127.0.0.1:{FreePort.Find()}";
                 listener.Prefixes.Add($"{Url}/");
                 listener.Start();
-                _ = ServeAsync();
+                // Off xUnit's own few threads, or the pages have to wait whenever other tests are blocking all of them
+                _ = Task.Run(ServeAsync);
             }
 
             public void Dispose() => listener.Close();

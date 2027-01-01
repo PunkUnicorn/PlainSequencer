@@ -31,10 +31,6 @@ jobs:
       - name: TestsClosed
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet test TestsClosed --no-build
-      - name: TestsOpen, except the browser step
+      - name: TestsOpen
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: dotnet test TestsOpen --no-build --filter "FullyQualifiedName!~HttpSequencer_Browser"
-      # By themselves, as they have short time limits
-      - name: TestsOpen, the browser step
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: dotnet test TestsOpen --no-build --filter "FullyQualifiedName~HttpSequencer_Browser"
+        run: dotnet test TestsOpen --no-build
