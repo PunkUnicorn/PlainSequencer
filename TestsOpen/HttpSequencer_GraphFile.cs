@@ -16,7 +16,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// --graph-file. These run whole scripts. The images and the interactive page need Edge on Windows, or Chrome on Linux, but not Graphviz
+    /// --graph-file. These run whole recipes. The images and the interactive page need Edge on Windows, or Chrome on Linux, but not Graphviz
     /// </summary>
     public class HttpSequencer_GraphFile : IDisposable
     {
@@ -30,11 +30,11 @@ namespace TestsOpen
 
         private string HtmlFile => Path.Combine(folder, "run.html");
 
-        private ScriptRunner.Result Run(string yaml, string[] args = null, string[] hide = null, bool isDot = true, bool isHtml = false)
+        private RecipeRunner.Result Run(string yaml, string[] args = null, string[] hide = null, bool isDot = true, bool isHtml = false)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, yaml);
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Args = args, GraphFiles = isDot ? new[] { DotFile } : null, HtmlFile = isHtml ? HtmlFile : null, Hide = hide });
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Args = args, GraphFiles = isDot ? new[] { DotFile } : null, HtmlFile = isHtml ? HtmlFile : null, Hide = hide });
         }
 
         /// <summary>Checks that every line is DOT that Graphviz can read, so that no data has got out of its quotes</summary>
@@ -171,11 +171,11 @@ sequence:
 
         private string PngFile => Path.Combine(folder, "run.png");
 
-        private ScriptRunner.Result RunWithFiles(string[] files, IGraphviz graphviz)
+        private RecipeRunner.Result RunWithFiles(string[] files, IGraphviz graphviz)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, FansOut);
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, GraphFiles = files }, graphDrawer: new GraphDrawer(() => graphviz));
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, GraphFiles = files }, graphDrawer: new GraphDrawer(() => graphviz));
         }
 
         private static void CheckImages(IReadOnlyDictionary<string, byte[]> images)
@@ -256,9 +256,9 @@ sequence:
         [Fact]
         public void SeveralFiles_AreEachWritten_FromTheRealProgram()
         {
-            var script = Path.Combine(folder, "script.yml");
-            File.WriteAllText(script, FansOut);
-            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{script}\" --graph-file \"{DotFile}\" \"{SvgFile}\" \"{PngFile}\" --quiet")
+            var recipe = Path.Combine(folder, "recipe.yml");
+            File.WriteAllText(recipe, FansOut);
+            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{recipe}\" --graph-file \"{DotFile}\" \"{SvgFile}\" \"{PngFile}\" --quiet")
             {
                 RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             });
@@ -323,10 +323,10 @@ sequence:
         /// <summary>There is nothing to draw images with, as writing the page shouldn't need it</summary>
         private string WritePage(string yaml, bool isSuccess)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, yaml);
             var options = new CommandLineOptions { YamlFile = filename, GraphFiles = new[] { PageFile }, Args = new[] { "api_key=s3cretvalue" } };
-            ScriptRunner.Run(options, graphDrawer: new GraphDrawer(() => null)).IsSuccess.Should().Be(isSuccess);
+            RecipeRunner.Run(options, graphDrawer: new GraphDrawer(() => null)).IsSuccess.Should().Be(isSuccess);
             return File.ReadAllText(PageFile);
         }
 
@@ -335,7 +335,7 @@ sequence:
         {
             var filename = Path.Combine(folder, "read.yaml");
             File.WriteAllText(filename, $"sequence:\n  - name: look\n    browser:\n      url: '{new Uri(PageFile).AbsoluteUri}'\n      actions:\n{actions}");
-            var result = ScriptRunner.Run(new CommandLineOptions { YamlFile = filename }, jitBrowserStep: new JitBrowserStep(HttpSequencer_Browser.BuiltFolder));
+            var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = filename }, jitBrowserStep: new JitBrowserStep(HttpSequencer_Browser.BuiltFolder));
             result.IsSuccess.Should().BeTrue(result.Error);
             return result.Output;
         }

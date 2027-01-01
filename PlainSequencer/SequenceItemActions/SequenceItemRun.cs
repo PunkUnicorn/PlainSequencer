@@ -2,7 +2,7 @@
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Scriban;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemSupport;
 using System;
 using System.Diagnostics;
@@ -51,7 +51,7 @@ namespace PlainSequencer.SequenceItemActions
 
 		/// <summary>
 		/// Execute an external program. It gets the model through stdin, and gives its output through stdout.
-		/// It fails if the exit code isn't zero. Many programs write progress or warnings to stderr, so that only fails if the script asks for it
+		/// It fails if the exit code isn't zero. Many programs write progress or warnings to stderr, so that only fails if the recipe asks for it
 		/// </summary>
 		/// <param name="run">The yaml run: block</param>
 		/// <param name="workingExec">Name of the executable to run</param>

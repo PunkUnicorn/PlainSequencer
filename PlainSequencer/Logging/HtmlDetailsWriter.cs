@@ -114,7 +114,7 @@ namespace PlainSequencer.Logging
             return Encode(step.Title is null ? name : DataSnapshot.Shorten(name));
         }
 
-        /// <summary>The name to find it by in the script, if its title is shown instead</summary>
+        /// <summary>The name to find it by in the recipe, if its title is shown instead</summary>
         protected string NameIfTitled(StepRecord step) => step.Title is null || step.Title == step.Name ? "" : $"{Encode(Hide(step.Name))}, ";
 
         protected static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
@@ -144,7 +144,7 @@ namespace PlainSequencer.Logging
             else if (run.IsRunning)
                 html.Append("<p>There is no result yet</p>");
             else
-                html.Append("<p>There is no result, because the run failed. To have whatever it got to, set is_output_after_failure in the script</p>");
+                html.Append("<p>There is no result, because the run failed. To have whatever it got to, set is_output_after_failure in the recipe</p>");
         }
 
         private void WriteData(string heading, DataSnapshot data) => WriteText(heading, data.Text);
@@ -160,7 +160,7 @@ namespace PlainSequencer.Logging
             html.Append($"<pre class=\"{cssClass}\" tabindex=\"0\">\n{Encode(text.Length > MostCharacters ? text[..MostCharacters] : text)}</pre>");
 
             if (text.Length > MostCharacters)
-                html.Append($"<p class=\"cut\">This is the first {MostCharacters:N0} of {text.Length:N0} characters. Use a save in the script to get all of it</p>");
+                html.Append($"<p class=\"cut\">This is the first {MostCharacters:N0} of {text.Length:N0} characters. Use a save in the recipe to get all of it</p>");
         }
 
         internal static string Duration(TimeSpan time) => time.TotalSeconds switch

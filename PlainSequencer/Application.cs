@@ -4,10 +4,10 @@ using PlainSequencer.Graphs;
 using PlainSequencer.Live;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
-using PlainSequencer.SequenceScriptLoader;
+using PlainSequencer.SequenceRecipeLoader;
 using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
@@ -22,7 +22,7 @@ namespace PlainSequencer
     public class Application : IApplication, ISequenceSession
     {
         private readonly ICommandLineOptions commandLineOptions;
-        private readonly ILoadScript scriptLoader;
+        private readonly ILoadRecipe recipeLoader;
         private readonly ISequenceItemActionBuilderFactory itemActionBuilderFactory;
         private readonly IHttpClientProvider httpClientProvider;
         private readonly IConsoleOutputter outputter;
@@ -30,10 +30,10 @@ namespace PlainSequencer
         private readonly JitBrowserStep jitBrowserStep;
         private readonly GraphDrawer graphDrawer;
         private readonly LivePage livePage;
-        private SequenceScript script;
+        private SequenceRecipe recipe;
 
         public Application(ICommandLineOptions commandLineOptions, 
-            ILoadScript scriptLoader, 
+            ILoadRecipe recipeLoader, 
             ISequenceItemActionBuilderFactory itemActionBuilderFactory, 
             IHttpClientProvider httpClientProvider, 
             IConsoleOutputter outputter,
@@ -43,7 +43,7 @@ namespace PlainSequencer
             LivePage livePage)
         {
             this.commandLineOptions = commandLineOptions;
-            this.scriptLoader = scriptLoader;
+            this.recipeLoader = recipeLoader;
             this.itemActionBuilderFactory = itemActionBuilderFactory;
             this.httpClientProvider = httpClientProvider;
             this.outputter = outputter;
@@ -67,20 +67,20 @@ namespace PlainSequencer
 
         public SavedFiles SavedFiles { get; } = new SavedFiles();
 
-        public SequenceScript Script { get; set; }
+        public SequenceRecipe Recipe { get; set; }
 
         public IHttpClientProvider HttpClientProvider => httpClientProvider;
 
         public async Task<bool> RunAsync(object startModel)
         {
-            this.script = LoadScript();
+            this.recipe = LoadRecipe();
 
-            if (script == null)
+            if (recipe == null)
                 return false;
 
-            // Rather than getting halfway through the script first
+            // Rather than getting halfway through the recipe first
             var graphFiles = commandLineOptions.GraphFiles?.ToArray() ?? Array.Empty<string>();
-            if ((ScriptChecker.FindProblems(script) ?? jitBrowserStep.FindProblem(script) ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
+            if ((RecipeChecker.FindProblems(recipe) ?? jitBrowserStep.FindProblem(recipe) ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
             {
                 outputter.ErrorLine(problem);
                 return false;
@@ -89,13 +89,13 @@ namespace PlainSequencer
             var htmlFile = string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile) ? null : Path.GetFullPath(commandLineOptions.HtmlFile);
             graphFiles = graphFiles.Select(Path.GetFullPath).ToArray();
 
-            // Do this first, so that a filename it can't write to is found before the script does anything
+            // Do this first, so that a filename it can't write to is found before the recipe does anything
             foreach (var filename in graphFiles.Append(htmlFile).Where(filename => filename is not null))
                 File.WriteAllText(filename, "");
 
-            RunId = string.IsNullOrWhiteSpace(script.run_id) ? Guid.NewGuid().ToString("N").Substring(0, 8) : script.run_id;
+            RunId = string.IsNullOrWhiteSpace(recipe.run_id) ? Guid.NewGuid().ToString("N").Substring(0, 8) : recipe.run_id;
             var record = logSequence.Record;
-            record.Name = script.name;
+            record.Name = recipe.name;
             record.RunId = RunId;
             record.Started = DateTime.Now;
 
@@ -111,7 +111,7 @@ namespace PlainSequencer
             try
             {
                 await livePage.OpenAsync(commandLineOptions, outputter);
-                isSuccess = await RunScriptAsync(startModel);
+                isSuccess = await RunRecipeAsync(startModel);
             }
             catch (Exception e)
             {
@@ -134,7 +134,7 @@ namespace PlainSequencer
             return isSuccess && isDrawn;
         }
 
-        /// <summary>The script has already run by now, so this shouldn't hide how that went</summary>
+        /// <summary>The recipe has already run by now, so this shouldn't hide how that went</summary>
         private async Task<bool> TryDrawGraphAsync(string dot, Func<string, string> writePage, string[] graphFiles)
         {
             try
@@ -149,7 +149,7 @@ namespace PlainSequencer
             }
         }
 
-        private async Task<bool> RunScriptAsync(object startModel)
+        private async Task<bool> RunRecipeAsync(object startModel)
         {
             // Again, as the page from --live can take a while to open
             logSequence.Record.Started = DateTime.Now;
@@ -158,13 +158,13 @@ namespace PlainSequencer
                 startModel = ReadStdInModel();
 
             var cancellationToken = new CancellationToken();
-            var firstSequenceItem = script.sequence.FirstOrDefault();
-            var nextSequenceItems = script.sequence.Skip(1).ToArray();
+            var firstSequenceItem = recipe.sequence.FirstOrDefault();
+            var nextSequenceItems = recipe.sequence.Skip(1).ToArray();
 
             const int defaultClientTimeoutSeconds = 90;
-            httpClientProvider.Client.Timeout = TimeSpan.FromSeconds(script.client_timeout_seconds ?? defaultClientTimeoutSeconds);
+            httpClientProvider.Client.Timeout = TimeSpan.FromSeconds(recipe.client_timeout_seconds ?? defaultClientTimeoutSeconds);
 
-            Script = this.script;
+            Recipe = this.recipe;
             var directoryModel = new Dictionary<string, object>
             {
                 ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
@@ -174,10 +174,10 @@ namespace PlainSequencer
                 ["start_directory"] = StartDirectory,
                 ["is_windows"] = OperatingSystem.IsWindows()
             };
-            WorkingDirectory = FindDirectory(script.working_directory, directoryModel, "");
+            WorkingDirectory = FindDirectory(recipe.working_directory, directoryModel, "");
 
             directoryModel["working_directory"] = WorkingDirectory;
-            CommandDirectory = FindDirectory(script.command_directory, directoryModel, null);
+            CommandDirectory = FindDirectory(recipe.command_directory, directoryModel, null);
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
             Top = runItem as ISequenceItemActionHierarchy;
 
@@ -192,7 +192,7 @@ namespace PlainSequencer
             }
 
             var isOutput = runItem.IsFail
-                ? script.is_output_after_failure
+                ? recipe.is_output_after_failure
                 : true;
 
             if (isOutput)
@@ -201,7 +201,7 @@ namespace PlainSequencer
 
                 // The fail hole draws the diagrams for fails
                 if (!runItem.IsFail)
-                    outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(script.name ?? "Success", isExpandable: !commandLineOptions.IsNoExpandable));
+                    outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(recipe.name ?? "Success", isExpandable: !commandLineOptions.IsNoExpandable));
 
                 if (model is not null)
                 if (model is not string || (model as string).Length > 0)
@@ -229,11 +229,11 @@ namespace PlainSequencer
             return string.IsNullOrWhiteSpace(text) ? null : SequenceItemStatic.GetResponseItems(null, null, text);
         }
 
-        private SequenceScript LoadScript()
+        private SequenceRecipe LoadRecipe()
         {
             try
             {
-                return LoadScriptUnguarded();
+                return LoadRecipeUnguarded();
             }
             catch (UnknownSettingsException e)
             {
@@ -242,20 +242,20 @@ namespace PlainSequencer
             }
         }
 
-        private SequenceScript LoadScriptUnguarded()
+        private SequenceRecipe LoadRecipeUnguarded()
         {
-            SequenceScript script = null;
+            SequenceRecipe recipe = null;
 
             if (commandLineOptions.IsStdIn)
-                script = scriptLoader.ConvertUnknownContents(Console.In.ReadToEnd());
+                recipe = recipeLoader.ConvertUnknownContents(Console.In.ReadToEnd());
             else if (!string.IsNullOrWhiteSpace(commandLineOptions.YamlFile))
-                script = scriptLoader.LoadYamlFile(commandLineOptions.YamlFile);
+                recipe = recipeLoader.LoadYamlFile(commandLineOptions.YamlFile);
             else if (!string.IsNullOrWhiteSpace(commandLineOptions.JsonFile))
-                script = scriptLoader.LoadJsonFile(commandLineOptions.JsonFile);
+                recipe = recipeLoader.LoadJsonFile(commandLineOptions.JsonFile);
             else if (commandLineOptions.Direct != null)
-                script = commandLineOptions.Direct;
+                recipe = commandLineOptions.Direct;
 
-            return script;
+            return recipe;
         }
 
         public async Task AddToFailHoleAsync(SequenceItemAbstract sequenceItemAbstract, IDictionary<string, object> scribanModel, CancellationToken cancellationToken)
@@ -277,20 +277,20 @@ namespace PlainSequencer
 
         private async Task RunFailHoleAsync(SequenceItemAbstract failedStep, IDictionary<string, object> scribanModel, CancellationToken cancellationToken)
         {
-            if (!(Script?.fail_hole?.is_silent_on_stderr ?? false))
-                outputter.ErrorLine(Scriban.ScribanUtil.ScribanParse(Script?.fail_hole?.stderr_template ?? $"{new SequenceScript.FailHole().stderr_template}", scribanModel));
+            if (!(Recipe?.fail_hole?.is_silent_on_stderr ?? false))
+                outputter.ErrorLine(Scriban.ScribanUtil.ScribanParse(Recipe?.fail_hole?.stderr_template ?? $"{new SequenceRecipe.FailHole().stderr_template}", scribanModel));
 
-            if (!Script?.fail_hole?.is_fail_to_sequence ?? false)
+            if (!Recipe?.fail_hole?.is_fail_to_sequence ?? false)
                 return;
 
-            var scriptHole = Script?.fail_hole?.sequence ?? new List<SequenceItem>();
-            if (scriptHole.Any())
+            var recipeHole = Recipe?.fail_hole?.sequence ?? new List<SequenceItem>();
+            if (recipeHole.Any())
             {
-                var action = itemActionBuilderFactory.Fetch(null, scribanModel, scriptHole.First(), scriptHole.Skip(1).ToArray(), failedStep);
-                var failScriptResult = await action.ActionAsync(async (ab, mod, can) => outputter.ErrorLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
+                var action = itemActionBuilderFactory.Fetch(null, scribanModel, recipeHole.First(), recipeHole.Skip(1).ToArray(), failedStep);
+                var failRecipeResult = await action.ActionAsync(async (ab, mod, can) => outputter.ErrorLine($"{ab.Name} - {ab.FailMessage}"), cancellationToken);
 
-                if (failScriptResult is not null && !Script.fail_hole.is_silent_on_stderr)
-                    outputter.ErrorLine(failScriptResult as string ?? JsonConvert.SerializeObject(failScriptResult, Formatting.Indented));
+                if (failRecipeResult is not null && !Recipe.fail_hole.is_silent_on_stderr)
+                    outputter.ErrorLine(failRecipeResult as string ?? JsonConvert.SerializeObject(failRecipeResult, Formatting.Indented));
             }
         }
     }

@@ -82,16 +82,16 @@ namespace PlainSequencer.Logging
         /// <summary>An emoji, or null</summary>
         public string Icon { get; init; }
 
-        /// <summary>What the script calls it here instead of its name, or null. It can be long, and have secrets in it</summary>
+        /// <summary>What the recipe calls it here instead of its name, or null. It can be long, and have secrets in it</summary>
         public string Title { get; init; }
 
-        /// <summary>What the script calls the data it was given, or null. It can be long, and have secrets in it</summary>
+        /// <summary>What the recipe calls the data it was given, or null. It can be long, and have secrets in it</summary>
         public string ModelTitle { get; init; }
 
-        /// <summary>The script doesn't want it in the pictures. Whether it's drawn is up to <see cref="DrawnSteps"/></summary>
+        /// <summary>The recipe doesn't want it in the pictures. Whether it's drawn is up to <see cref="DrawnSteps"/></summary>
         public bool IsDisplayOff { get; init; }
 
-        /// <summary>Its section in the script, such as http</summary>
+        /// <summary>Its section in the recipe, such as http</summary>
         public string Kind { get; init; }
 
         /// <summary>The step before it, or null</summary>

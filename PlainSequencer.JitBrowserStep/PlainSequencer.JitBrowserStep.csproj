@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The part of the browser step that needs Playwright. PlainSequencer loads it from its jit_browser_step folder if a script has a browser step, and works without it otherwise -->
+  <!-- The part of the browser step that needs Playwright. PlainSequencer loads it from its jit_browser_step folder if a recipe has a browser step, and works without it otherwise -->
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>

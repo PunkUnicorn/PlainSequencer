@@ -1,4 +1,4 @@
-﻿using PlainSequencer.Script;
+﻿using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using System;
 using System.Collections.Generic;
@@ -7,11 +7,11 @@ using System.Linq;
 namespace PlainSequencer.SequenceItemSupport
 {
     /// <summary>
-    /// A kind of step: its section in the script, and the class that runs it
+    /// A kind of step: its section in the recipe, and the class that runs it
     /// </summary>
     public class StepType
     {
-        /// <summary>Every kind of step. ScriptChecker makes sure that a step only has the section of one of them</summary>
+        /// <summary>Every kind of step. RecipeChecker makes sure that a step only has the section of one of them</summary>
         public static IReadOnlyList<StepType> All { get; } = new[]
         {
             Make<Http, SequenceItemHttp>(nameof(SequenceItem.http), item => item.http),
@@ -21,7 +21,7 @@ namespace PlainSequencer.SequenceItemSupport
             Make<Transform, SequenceItemTransform>(nameof(SequenceItem.transform), item => item.transform),
             Make<Save, SequenceItemSave>(nameof(SequenceItem.save), item => item.save),
             Make<Python, SequenceItemPython>(nameof(SequenceItem.python), item => item.python),
-            Make<Script.Browser, SequenceItemBrowser>(nameof(SequenceItem.browser), item => item.browser)
+            Make<Recipe.Browser, SequenceItemBrowser>(nameof(SequenceItem.browser), item => item.browser)
         };
 
         private readonly Func<SequenceItem, IStepSettings> getSettings;
@@ -40,7 +40,7 @@ namespace PlainSequencer.SequenceItemSupport
             where TStep : SequenceItemAbstract
             => new StepType(name, typeof(TSettings), typeof(TStep), new TSettings().breadcrumb, getSettings);
 
-        /// <summary>What its section is called in the script</summary>
+        /// <summary>What its section is called in the recipe</summary>
         public string Name { get; }
         public Type SettingsClass { get; }
         public Type StepClass { get; }

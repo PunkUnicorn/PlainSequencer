@@ -1,4 +1,4 @@
-﻿using PlainSequencer.Script;
+﻿using PlainSequencer.Recipe;
 using System.Collections.Generic;
 using System.Dynamic;
 
@@ -6,7 +6,7 @@ namespace PlainSequencer.Options
 {
     public interface ICommandLineOptions
     {
-        SequenceScript Direct { get; set; }
+        SequenceRecipe Direct { get; set; }
         bool IsStdIn { get; set; }
         bool IsStdInModel { get; set; }
         string JsonFile { get; set; }

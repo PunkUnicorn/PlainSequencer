@@ -1,4 +1,4 @@
-﻿using PlainSequencer.Script;
+﻿using PlainSequencer.Recipe;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,16 +22,16 @@ namespace PlainSequencer.Browser
         private readonly object browserLock = new object();
         private IBrowser browser;
 
-        /// <param name="folder">Only for tests. It is always next to PlainSequencer, and a script can't change it, as it has code to run</param>
+        /// <param name="folder">Only for tests. It is always next to PlainSequencer, and a recipe can't change it, as it has code to run</param>
         public JitBrowserStep(string folder = null) => this.folder = folder ?? Path.Combine(AppContext.BaseDirectory, FolderName);
 
         private string AssemblyFile => Path.Combine(folder, $"{ProjectName}.dll");
 
-        /// <returns>Why this script's browser steps can't run, or null if they can, or if it has none</returns>
-        public string FindProblem(SequenceScript script)
+        /// <returns>Why this recipe's browser steps can't run, or null if they can, or if it has none</returns>
+        public string FindProblem(SequenceRecipe recipe)
         {
-            var step = (script.sequence ?? new())
-                .Concat(script.fail_hole?.sequence ?? new())
+            var step = (recipe.sequence ?? new())
+                .Concat(recipe.fail_hole?.sequence ?? new())
                 .FirstOrDefault(item => item?.browser is not null);
 
             return step is null || File.Exists(AssemblyFile)

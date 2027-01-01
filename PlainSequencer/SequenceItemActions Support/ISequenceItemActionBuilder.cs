@@ -1,4 +1,4 @@
-﻿using PlainSequencer.Script;
+﻿using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 
 namespace PlainSequencer.SequenceItemSupport

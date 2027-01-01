@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 using PlainSequencer;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff;
@@ -35,11 +35,11 @@ namespace TestsOpen
 
         public void Dispose() => Directory.Delete(folder, true);
 
-        private ScriptRunner.Result RunYaml(string yaml, CannedApis apis = null)
+        private RecipeRunner.Result RunYaml(string yaml, CannedApis apis = null)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, $"working_directory: '{folder.Replace('\\', '/')}'\n{yaml}");
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename }, apis);
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename }, apis);
         }
 
         /// <summary>Has threads that all start together, and each do their share</summary>
@@ -314,9 +314,9 @@ sequence:
         {
             using var container = AutofacTestSession.ConfigureTestSession(new CommandLineOptions());
             var app = (Application)container.Resolve<IApplication>();
-            app.Script = new SequenceScript
+            app.Recipe = new SequenceRecipe
             {
-                fail_hole = new SequenceScript.FailHole
+                fail_hole = new SequenceRecipe.FailHole
                 {
                     is_fail_to_sequence = true,
                     is_silent_on_stderr = true,

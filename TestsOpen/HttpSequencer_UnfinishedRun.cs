@@ -32,7 +32,7 @@ namespace TestsOpen
 
         private bool Run(string yaml, Func<string, Task<bool>> reply)
         {
-            options.YamlFile = Path.Combine(folder, "script.yaml");
+            options.YamlFile = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(options.YamlFile, yaml);
 
             using var container = AutofacTestSession.ConfigureTestSession(options, new WatchingApi(reply));
@@ -186,7 +186,7 @@ sequence:
 
             part.Should().Contain("step3 [label=\"last");
             Dot().Should().Contain("step3 [label=\"last").And.Contain("step4 [label=\"last");
-            // A file's ids are by place, so they're the same each time a script runs
+            // A file's ids are by place, so they're the same each time a recipe runs
             Dot(isNumbered: false).Split('\n').Select(line => line.Trim()).Where(line => line.Contains("[label=\"each") || line.Contains("[label=\"last"))
                 .Select(line => line.Split(' ')[0]).Should().Equal("step1", "step2", "step3", "step4");
         }

@@ -21,9 +21,9 @@ namespace TestsOpen
 
         private (int ExitCode, string StdOut, string StdErr) RunProgram(string yaml, string stdIn, string options = "--stdin-model")
         {
-            var script = Path.Combine(folder, "script.yml");
-            File.WriteAllText(script, yaml);
-            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{script}\" --quiet {options}")
+            var recipe = Path.Combine(folder, "recipe.yml");
+            File.WriteAllText(recipe, yaml);
+            using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(Program).Assembly.Location}\" -y \"{recipe}\" --quiet {options}")
             {
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardInputEncoding = new UTF8Encoding(false), StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8

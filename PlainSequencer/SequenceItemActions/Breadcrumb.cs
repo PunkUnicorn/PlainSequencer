@@ -1,5 +1,5 @@
 using PlainSequencer.Scriban;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemSupport;
 using Scriban;
 using Scriban.Parsing;

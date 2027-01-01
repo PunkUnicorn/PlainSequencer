@@ -2,10 +2,10 @@ using FluentAssertions;
 using Newtonsoft.Json;
 using PlainSequencer.Options;
 using PlainSequencer.Scriban;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
-using PlainSequencer.SequenceScriptLoader;
+using PlainSequencer.SequenceRecipeLoader;
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -16,26 +16,26 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// new_variables, this_model, retry_type, the script's working_directory and command_directory, what fails a command, and unknown settings. These run whole scripts.
+    /// new_variables, this_model, retry_type, the recipe's working_directory and command_directory, what fails a command, and unknown settings. These run whole recipes.
     /// </summary>
-    public class HttpSequencer_ScriptSettings : IDisposable
+    public class HttpSequencer_RecipeSettings : IDisposable
     {
         private readonly string folder = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}");
 
-        public HttpSequencer_ScriptSettings() => Directory.CreateDirectory(folder);
+        public HttpSequencer_RecipeSettings() => Directory.CreateDirectory(folder);
 
         public void Dispose() => Directory.Delete(folder, true);
 
-        private ScriptRunner.Result RunYaml(string yaml, params string[] args) => RunYaml(yaml, null, args);
+        private RecipeRunner.Result RunYaml(string yaml, params string[] args) => RunYaml(yaml, null, args);
 
-        private ScriptRunner.Result RunYaml(string yaml, CannedApis apis, params string[] args)
+        private RecipeRunner.Result RunYaml(string yaml, CannedApis apis, params string[] args)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, yaml);
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Args = args.Append($"folder={folder.Replace('\\', '/')}") }, apis);
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Args = args.Append($"folder={folder.Replace('\\', '/')}") }, apis);
         }
 
-        private static string Text(ScriptRunner.Result result)
+        private static string Text(RecipeRunner.Result result)
         {
             result.Error.Should().BeEmpty();
             result.IsSuccess.Should().BeTrue();
@@ -74,7 +74,7 @@ sequence:
 
             result.IsSuccess.Should().BeFalse();
             result.Output.Should().BeEmpty();
-            result.Error.Replace("\r", "").TrimEnd('\n').Should().Be($"Unknown settings in the script:\n{expected}");
+            result.Error.Replace("\r", "").TrimEnd('\n').Should().Be($"Unknown settings in the recipe:\n{expected}");
         }
 
         [Fact]
@@ -88,10 +88,10 @@ sequence:
         [Fact]
         public void UnknownSettings_AreAnErrorInJson()
         {
-            var filename = Path.Combine(folder, "script.json");
+            var filename = Path.Combine(folder, "recipe.json");
             File.WriteAllText(filename, @"{ ""sequence"": [ { ""name"": ""one"", ""transfrom"": { ""new_model_template"": ""a"" } } ] }");
 
-            var result = ScriptRunner.Run(new CommandLineOptions { JsonFile = filename });
+            var result = RecipeRunner.Run(new CommandLineOptions { JsonFile = filename });
 
             result.IsSuccess.Should().BeFalse();
             result.Error.Should().Contain("sequence[0].transfrom (in step 'one')");
@@ -102,7 +102,7 @@ sequence:
         [InlineData("{ \"sequence\": [ { \"name\": \"one\", \"transfrom\": \"a\" } ] }")]
         public void UnknownSettings_AreAnErrorFromStdIn(string contents)
         {
-            Action load = () => new LoadScript().ConvertUnknownContents(contents);
+            Action load = () => new LoadRecipe().ConvertUnknownContents(contents);
 
             load.Should().Throw<UnknownSettingsException>().WithMessage("*sequence[0].transfrom (in step 'one')*");
         }
@@ -128,7 +128,7 @@ sequence:
             result.IsSuccess.Should().BeFalse();
             result.Output.Should().BeEmpty();
             result.Progress.Should().BeEmpty();
-            result.Error.Replace("\r", "").TrimEnd('\n').Should().Be($"Mistakes in the script:\n  {expected}");
+            result.Error.Replace("\r", "").TrimEnd('\n').Should().Be($"Mistakes in the recipe:\n  {expected}");
         }
 
         [Fact]
@@ -139,7 +139,7 @@ sequence:
             var result = RunYaml($"browser_channel: chrome\nbrowser_executable_path: /a/browser\n{steps}");
             result.IsSuccess.Should().BeFalse();
             result.Progress.Should().BeEmpty();
-            result.Error.Should().Contain("Mistakes in the script").And.Contain("The script has browser_channel and browser_executable_path");
+            result.Error.Should().Contain("Mistakes in the recipe").And.Contain("The recipe has browser_channel and browser_executable_path");
 
             Text(RunYaml($"browser_channel: chrome\nbrowser_executable_path:\n{steps}")).Should().Be("hello");
         }
@@ -197,7 +197,7 @@ sequence:
         [InlineData("sequence:\n  - run:\n      is_fail_on_stderr:", "sequence[0].run.is_fail_on_stderr")]
         public void BlankTrueOrFalseSettings_AreAnError_ThatSaysWhere(string yaml, string expectedPath)
         {
-            Action load = () => new LoadScript().ConvertUnknownContents(yaml + "\n");
+            Action load = () => new LoadRecipe().ConvertUnknownContents(yaml + "\n");
 
             load.Should().Throw<JsonException>().WithMessage($"*'{expectedPath}'*");
         }
@@ -613,7 +613,7 @@ sequence:
 
         private static readonly bool IsWindows = RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
-        /// <summary>The folder that a command runs in, with these settings at the top of the script</summary>
+        /// <summary>The folder that a command runs in, with these settings at the top of the recipe</summary>
         private string FindWhereCommandsRun(string settings)
         {
             var command = IsWindows ? "exec: cmd.exe\n      args: /c cd" : "exec: pwd";
@@ -757,7 +757,7 @@ sequence:
         }
 
         /// <summary>Runs a command that writes "out" to stdout, maybe "careful" to stderr, then exits</summary>
-        private ScriptRunner.Result RunCommand(int exitCode, bool isStdErr, params string[] settings)
+        private RecipeRunner.Result RunCommand(int exitCode, bool isStdErr, params string[] settings)
         {
             var command = IsWindows
                 ? $"exec: cmd.exe\n      args: '/c \"echo out&{(isStdErr ? "echo careful>&2&" : "")}exit {exitCode}\"'"
@@ -839,14 +839,14 @@ sequence:
         }
 
         [Fact]
-        public void RunId_IsDifferentEveryRun_UnlessTheScriptHasOne()
+        public void RunId_IsDifferentEveryRun_UnlessTheRecipeHasOne()
         {
-            const string script = "sequence:\n  - name: a\n    transform:\n      is_new_model_plain_text: true\n      new_model_template: '{{run_id}}'\n";
+            const string recipe = "sequence:\n  - name: a\n    transform:\n      is_new_model_plain_text: true\n      new_model_template: '{{run_id}}'\n";
 
-            var first = Text(RunYaml(script));
+            var first = Text(RunYaml(recipe));
             first.Should().MatchRegex("^[0-9a-f]{8}$");
-            Text(RunYaml(script)).Should().NotBe(first);
-            Text(RunYaml("run_id: mine\n" + script)).Should().Be("mine");
+            Text(RunYaml(recipe)).Should().NotBe(first);
+            Text(RunYaml("run_id: mine\n" + recipe)).Should().Be("mine");
         }
 
         #endregion

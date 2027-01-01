@@ -1,5 +1,5 @@
 ﻿using Newtonsoft.Json;
-using PlainSequencer.SequenceScriptLoader;
+using PlainSequencer.SequenceRecipeLoader;
 using SharpYaml;
 using SharpYaml.Serialization;
 using System;

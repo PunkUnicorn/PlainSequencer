@@ -154,13 +154,13 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
 
         private string[] Pictures => Directory.GetFiles(folder, "*.png", SearchOption.AllDirectories).Select(Path.GetFileName).OrderBy(name => name).ToArray();
 
-        /// <param name="steps">The script's sequence, where SHOP is the shop's url</param>
-        private ScriptRunner.Result Run(string steps, string settings = "", string jitFolder = null, params string[] args)
+        /// <param name="steps">The recipe's sequence, where SHOP is the shop's url</param>
+        private RecipeRunner.Result Run(string steps, string settings = "", string jitFolder = null, params string[] args)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, $"run_id: fixed\nworking_directory: '{folder}'\n{settings}\nsequence:\n{steps.Replace("SHOP", shop.Url)}");
             var options = new CommandLineOptions { YamlFile = filename, IsVerbose = true, HtmlFile = HtmlFile, Args = args.Any() ? args : null };
-            return ScriptRunner.Run(options, jitBrowserStep: new JitBrowserStep(jitFolder ?? BuiltFolder));
+            return RecipeRunner.Run(options, jitBrowserStep: new JitBrowserStep(jitFolder ?? BuiltFolder));
         }
 
         private const string Search = @"
@@ -665,7 +665,7 @@ fail_hole:
         }
 
         [Fact]
-        public void WithoutTheJitBrowserStep_StopsBeforeTheScriptDoesAnything()
+        public void WithoutTheJitBrowserStep_StopsBeforeTheRecipeDoesAnything()
         {
             const string save = "  - name: first\n    save: { filename: first.txt, content_template: x }\n";
             var nowhere = Path.Combine(folder, "nowhere");
@@ -675,7 +675,7 @@ fail_hole:
             result.Error.Should().ContainAll("'look' is a browser step", nowhere, "dotnet build PlainSequencer.JitBrowserStep");
             File.Exists(Path.Combine(folder, "first.txt")).Should().BeFalse();
 
-            // Other scripts don't need it
+            // Other recipes don't need it
             Run(save, jitFolder: nowhere).IsSuccess.Should().BeTrue();
         }
 

@@ -25,11 +25,11 @@ sequence:
     http: { method: get, url: 'https://api.test/second' }
 ";
 
-        private protected ScriptRunner.Result Run(Action<string> open = null, Func<Task> duringSecond = null, string live = null, bool isNoOpen = false, bool isQuiet = false, TimeSpan? maxWait = null, string yaml = TwoSteps)
+        private protected RecipeRunner.Result Run(Action<string> open = null, Func<Task> duringSecond = null, string live = null, bool isNoOpen = false, bool isQuiet = false, TimeSpan? maxWait = null, string yaml = TwoSteps)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, yaml);
-            return ScriptRunner.Run(
+            return RecipeRunner.Run(
                 new CommandLineOptions { YamlFile = filename, Live = live ?? address, IsLiveNoOpen = isNoOpen, IsQuiet = isQuiet, Args = new[] { "api_key=s3cretvalue" } },
                 new WatchingApi(async _ =>
                 {

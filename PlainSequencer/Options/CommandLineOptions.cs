@@ -1,5 +1,5 @@
 ﻿using CommandLine;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using System;
 using System.Collections.Generic;
@@ -38,7 +38,7 @@ namespace PlainSequencer.Options
 
             if (options is { IsStdIn: true, IsStdInModel: true })
             {
-                Console.Error.WriteLine("Use either --stdin or --stdin-model, because stdin can't be both the script and the first step's model");
+                Console.Error.WriteLine("Use either --stdin or --stdin-model, because stdin can't be both the recipe and the first step's model");
                 return null;
             }
 
@@ -53,22 +53,22 @@ namespace PlainSequencer.Options
             return options;
         }
 
-        [Option('y', "yaml", Group = "Input", HelpText = "Yaml sequence script filename")]
+        [Option('y', "yaml", Group = "Input", HelpText = "Yaml recipe filename")]
         public string YamlFile { get; set; }
 
-        [Option('j', "json", Group = "Input", HelpText = "Json sequence script filename")]
+        [Option('j', "json", Group = "Input", HelpText = "Json recipe filename")]
         public string JsonFile { get; set; }
 
-        [Option('s', "stdin", Group = "Input", HelpText = "Read the sequence script from stdin (autodetects yaml/json)")]
+        [Option('s', "stdin", Group = "Input", HelpText = "Read the recipe from stdin (autodetects yaml/json)")]
         public bool IsStdIn { get; set; }
 
-        [Option("stdin-model", Required = false, HelpText = "Read the first step's model from stdin, such as a json list from another program. The script then has to come from --yaml or --json")]
+        [Option("stdin-model", Required = false, HelpText = "Read the first step's model from stdin, such as a json list from another program. The recipe then has to come from --yaml or --json")]
         public bool IsStdInModel { get; set; }
 
-        [Option('d', "direct", Group = "Input", HelpText = "For unit tests but it might possibly work for the command line; it resolves the value of this variable to a SequenceScript complex object")]
-        public SequenceScript Direct { get; set; }
+        [Option('d', "direct", Group = "Input", HelpText = "For unit tests but it might possibly work for the command line; it resolves the value of this variable to a SequenceRecipe complex object")]
+        public SequenceRecipe Direct { get; set; }
 
-        [Option('a', "args", Required = false, HelpText = "Key/pair values for the sequence script's arguments, e.g. -a \"blah=dev\" \"blah2=server3\" then reference {{args.blah}} and {{args.blah2}} within the script")]
+        [Option('a', "args", Required = false, HelpText = "Key/pair values for the recipe's arguments, e.g. -a \"blah=dev\" \"blah2=server3\" then reference {{args.blah}} and {{args.blah2}} within the recipe")]
         public IEnumerable<string> Args { get; set; }
 
         [Option('q', "quiet", Required = false, HelpText = "Don't show progress or the sequence diagram of a successful run on stdout, so that stdout only has the result")]

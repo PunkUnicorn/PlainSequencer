@@ -54,8 +54,8 @@ namespace PlainSequencer.JitBrowserStep
             catch (PlaywrightException e)
             {
                 var hint = options.ExecutablePath is null
-                    ? "To use another that is installed, set the script's browser_channel, such as msedge or chrome, or its browser_executable_path"
-                    : "The script's browser_executable_path has to be the full path of a browser based on Chromium";
+                    ? "To use another that is installed, set the recipe's browser_channel, such as msedge or chrome, or its browser_executable_path"
+                    : "The recipe's browser_executable_path has to be the full path of a browser based on Chromium";
                 throw new InvalidOperationException($"Couldn't start the browser '{options.ExecutablePath ?? options.Channel}'. {hint}\n{e.Message}", e);
             }
         }

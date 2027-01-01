@@ -362,5 +362,5 @@ MigrationBackup/
 FodyWeavers.xsd
 /HttpSequencer/PricingApiConcurrentTest.yaml
 
-# Files saved by the example scripts
+# Files saved by the example recipes
 runoutput/

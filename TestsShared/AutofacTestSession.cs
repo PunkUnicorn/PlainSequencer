@@ -7,7 +7,7 @@ using PlainSequencer.Live;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.SequenceItemSupport;
-using PlainSequencer.SequenceScriptLoader;
+using PlainSequencer.SequenceRecipeLoader;
 using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using static PlainSequencer.Program;
@@ -40,7 +40,7 @@ namespace TestsShared
                 .As<IApplication>()
                 .SingleInstance();
 
-            builder.RegisterInstance(new LoadScript()).As<ILoadScript>()
+            builder.RegisterInstance(new LoadRecipe()).As<ILoadRecipe>()
                 .SingleInstance();
 
             builder.RegisterType<AutofacSequenceItemActionFactory>().As<ISequenceItemActionFactory>()

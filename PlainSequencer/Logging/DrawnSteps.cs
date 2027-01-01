@@ -4,7 +4,7 @@ using System.Linq;
 namespace PlainSequencer.Logging
 {
     /// <summary>
-    /// Which steps are in a run's pictures, and what each one's arrow comes from, without those that the script leaves out with is_display_off.
+    /// Which steps are in a run's pictures, and what each one's arrow comes from, without those that the recipe leaves out with is_display_off.
     /// Everything that draws a run uses this, so that they all agree
     /// </summary>
     internal static class DrawnSteps

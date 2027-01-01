@@ -13,7 +13,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// fan_out_no, and what happens when items of a fan out save to the same file, with and without is_append. These run whole scripts.
+    /// fan_out_no, and what happens when items of a fan out save to the same file, with and without is_append. These run whole recipes.
     /// </summary>
     public class HttpSequencer_SavedFiles : IDisposable
     {
@@ -27,13 +27,13 @@ namespace TestsOpen
 
         private string Saved(string filename = "same.txt") => File.ReadAllText(InFolder(filename)).Replace("\r", "");
 
-        private ScriptRunner.Result Run(string yaml, IHttpClientProvider api = null)
+        private RecipeRunner.Result Run(string yaml, IHttpClientProvider api = null)
         {
-            File.WriteAllText(InFolder("script.yaml"), $"working_directory: '{folder.Replace('\\', '/')}'\n{yaml}");
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = InFolder("script.yaml") }, api);
+            File.WriteAllText(InFolder("recipe.yaml"), $"working_directory: '{folder.Replace('\\', '/')}'\n{yaml}");
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = InFolder("recipe.yaml") }, api);
         }
 
-        private ScriptRunner.Result RunWell(string yaml, IHttpClientProvider api = null)
+        private RecipeRunner.Result RunWell(string yaml, IHttpClientProvider api = null)
         {
             var result = Run(yaml, api);
             result.Error.Should().BeEmpty();

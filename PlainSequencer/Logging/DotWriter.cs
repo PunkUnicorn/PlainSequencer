@@ -32,7 +32,7 @@ namespace PlainSequencer.Logging
         }
 
         /// <param name="isNumbered">True to name steps by their <see cref="StepRecord.Number"/>, so that a step keeps its id while the run adds more.
-        /// Otherwise it's by their place, which is the same every time a script runs</param>
+        /// Otherwise it's by their place, which is the same every time a recipe runs</param>
         public static string Write(RunRecord run, SecretHider secrets, bool isNumbered = false) => new DotWriter(run, secrets, isNumbered).Write();
 
         private string Write()

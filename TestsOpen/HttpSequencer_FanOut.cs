@@ -14,7 +14,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// is_fan_out, fan_out_model and fan_out_max_at_once, and what happens when there is nothing to fan out. These run whole scripts.
+    /// is_fan_out, fan_out_model and fan_out_max_at_once, and what happens when there is nothing to fan out. These run whole recipes.
     /// </summary>
     public class HttpSequencer_FanOut : IDisposable
     {
@@ -24,11 +24,11 @@ namespace TestsOpen
 
         public void Dispose() => Directory.Delete(folder, true);
 
-        private ScriptRunner.Result RunYaml(string yaml, params string[] args)
+        private RecipeRunner.Result RunYaml(string yaml, params string[] args)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, yaml);
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Args = args.Append($"folder={folder.Replace('\\', '/')}") });
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Args = args.Append($"folder={folder.Replace('\\', '/')}") });
         }
 
         /// <summary>A step that fans out, and says what each item was</summary>
@@ -46,7 +46,7 @@ sequence:
     transform:
       new_model_template: '{json}'";
 
-        private static void ShouldBe(ScriptRunner.Result result, params string[] expected)
+        private static void ShouldBe(RecipeRunner.Result result, params string[] expected)
         {
             result.Error.Should().BeEmpty();
             result.IsSuccess.Should().BeTrue();
@@ -88,7 +88,7 @@ sequence:
             var result = RunYaml(Make("[ 1 ]") + Each(setting));
 
             result.IsSuccess.Should().BeFalse();
-            result.Error.Replace("\r", "").Trim().Should().Be($"Mistakes in the script:\n  {expected}");
+            result.Error.Replace("\r", "").Trim().Should().Be($"Mistakes in the recipe:\n  {expected}");
             result.Progress.Should().BeEmpty();
         }
 
@@ -210,7 +210,7 @@ sequence:
         [Fact]
         public void MaxAtOnce_InsideAnother_HasItsOwnLimitForEachOuterItem()
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, @"
 sequence:
   - name: outer
@@ -231,7 +231,7 @@ sequence:
       is_new_model_plain_text: true
       new_model_template: '{{model}} from {{prev_step.Parent.ActionResult}}'
 ");
-            var result = ScriptRunner.Run(new CommandLineOptions { YamlFile = filename }, new MeetingApi(4));
+            var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = filename }, new MeetingApi(4));
 
             ShouldBe(result.Flatten(), "11 from 10", "12 from 10", "21 from 20", "22 from 20");
         }
@@ -240,7 +240,7 @@ sequence:
         [Fact]
         public void MaxAtOnce_InTheFailHole_RunsForEachFail()
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, @"
 fail_hole:
   is_silent_on_stderr: true
@@ -265,14 +265,14 @@ sequence:
 ");
             var options = new CommandLineOptions { YamlFile = filename, Args = new[] { $"folder={folder.Replace('\\', '/')}" } };
 
-            ScriptRunner.Run(options, new MeetingApi(2)).IsSuccess.Should().BeFalse();
+            RecipeRunner.Run(options, new MeetingApi(2)).IsSuccess.Should().BeFalse();
 
             Directory.GetFiles(folder, "told*").Select(Path.GetFileName).Should().BeEquivalentTo("told 11.txt", "told 12.txt", "told 21.txt", "told 22.txt");
         }
 
-        private ScriptRunner.Result RunRequests(string setting, OverlappingApi api)
+        private RecipeRunner.Result RunRequests(string setting, OverlappingApi api)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, $@"
 is_output_after_failure: true
 fail_hole:
@@ -295,7 +295,7 @@ sequence:
       is_new_model_plain_text: true
       new_model_template: 'got {{{{model}}}}'
 ");
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Args = new[] { $"folder={folder.Replace('\\', '/')}" } }, api);
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Args = new[] { $"folder={folder.Replace('\\', '/')}" } }, api);
         }
 
         [Fact]
@@ -342,7 +342,7 @@ sequence:
             var result = RunYaml(Make("[ 1 ]") + Each(setting));
 
             result.IsSuccess.Should().BeFalse();
-            result.Error.Should().Contain("Mistakes in the script").And.Contain(expected);
+            result.Error.Should().Contain("Mistakes in the recipe").And.Contain(expected);
             result.Progress.Should().BeEmpty();
         }
 
@@ -487,7 +487,7 @@ sequence:
     internal static class FanOutResultExtensions
     {
         /// <summary>A fan out inside another gives lists of lists. This makes it one list</summary>
-        public static ScriptRunner.Result Flatten(this ScriptRunner.Result result)
+        public static RecipeRunner.Result Flatten(this RecipeRunner.Result result)
         {
             result.Output = new JArray(JArray.Parse(result.Output).SelectMany(item => item)).ToString();
             return result;

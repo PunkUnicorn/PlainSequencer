@@ -1,4 +1,4 @@
-﻿using PlainSequencer.Script;
+﻿using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using System;
 using System.Linq;

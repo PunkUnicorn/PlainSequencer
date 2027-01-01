@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 namespace PlainSequencer.Live
 {
     /// <summary>
-    /// Serves the --live page while a script runs. It can only be looked at, and trouble with it never changes how the run goes
+    /// Serves the --live page while a recipe runs. It can only be looked at, and trouble with it never changes how the run goes
     /// </summary>
     public class LivePage
     {

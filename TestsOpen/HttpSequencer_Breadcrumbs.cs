@@ -1,6 +1,6 @@
 using FluentAssertions;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,7 +9,7 @@ using Xunit;
 
 namespace TestsOpen
 {
-    /// <summary>The lines in the progress output for when each step starts, and succeeds or fails. These run whole scripts.</summary>
+    /// <summary>The lines in the progress output for when each step starts, and succeeds or fails. These run whole recipes.</summary>
     public class HttpSequencer_Breadcrumbs : IDisposable
     {
         private readonly string folder = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}");
@@ -18,18 +18,18 @@ namespace TestsOpen
 
         public void Dispose() => Directory.Delete(folder, true);
 
-        private ScriptRunner.Result RunYaml(string yaml, CannedApis apis = null)
+        private RecipeRunner.Result RunYaml(string yaml, CannedApis apis = null)
         {
-            var filename = Path.Combine(folder, "script.yaml");
+            var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, $"run_id: r1\nworking_directory: '{folder.Replace('\\', '/')}'\n{yaml}");
-            return ScriptRunner.Run(new CommandLineOptions { YamlFile = filename, Args = new[] { "who=me" } }, apis);
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Args = new[] { "who=me" } }, apis);
         }
 
-        private static string[] Lines(ScriptRunner.Result result)
+        private static string[] Lines(RecipeRunner.Result result)
             => result.Progress.Replace("\r", "").Split('\n').Where(line => line.StartsWith("r1 - ")).Select(line => line.Substring("r1 - ".Length)).ToArray();
 
         /// <summary>The breadcrumb of each step, in the order they started</summary>
-        private static string[] Headings(ScriptRunner.Result result)
+        private static string[] Headings(RecipeRunner.Result result)
             => Lines(result).Where(line => line.EndsWith(" - Started")).Select(line => line.Substring(0, line.Length - " - Started".Length)).ToArray();
 
         [Fact]
@@ -205,9 +205,9 @@ sequence:
         }
 
         [Fact]
-        public void RunId_IsShort_AndNewEachTime_UnlessTheScriptHasOne()
+        public void RunId_IsShort_AndNewEachTime_UnlessTheRecipeHasOne()
         {
-            string RunIdOf(string runId) => ScriptRunner.Run(new CommandLineOptions { Direct = new SequenceScript
+            string RunIdOf(string runId) => RecipeRunner.Run(new CommandLineOptions { Direct = new SequenceRecipe
             {
                 run_id = runId,
                 sequence = new List<SequenceItem> { new SequenceItem { name = "a", transform = new Transform { new_model_template = "x" } } }

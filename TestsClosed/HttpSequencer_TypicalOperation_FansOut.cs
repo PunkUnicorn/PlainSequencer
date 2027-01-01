@@ -5,7 +5,7 @@ using TestsShared;
 using PlainSequencer;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
-using PlainSequencer.Script;
+using PlainSequencer.Recipe;
 using PlainSequencer.Stuff;
 using System;
 using System.Collections.Generic;
@@ -27,9 +27,9 @@ namespace TestsClosed
             mrOutput = output;
         }
 
-        private SequenceScript MakeYamlSequence(string commandPostfix, bool outputDespiteErrors=false)
+        private SequenceRecipe MakeYamlSequence(string commandPostfix, bool outputDespiteErrors=false)
         {
-            return new SequenceScript
+            return new SequenceRecipe
             {
                 is_output_after_failure = outputDespiteErrors,
                 sequence = new List<SequenceItem>
