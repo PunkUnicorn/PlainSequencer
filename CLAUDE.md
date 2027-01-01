@@ -38,7 +38,7 @@ Command steps start programs differently on Windows and Linux, and their tests h
 
 ### Running them faster
 
-The tests in `HttpSequencer_Browser.cs` have short time limits, so run them by themselves, after the rest. The others can run at the same time: build once, then use `dotnet test --no-build` with a `--filter` for each part.
+The tests in `HttpSequencer_Browser.cs` have short time limits, so run them by themselves, after the rest. Do the same with `RealBrowser_KeepsUpWithABigRun` in `HttpSequencer_LivePage.cs`, which has timed out when run beside other tests. The others can run at the same time: build once, then use `dotnet test --no-build` with a `--filter` for each part.
 
 ## How it works
 
@@ -87,18 +87,18 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - With `fan_out_max_at_once`, the order of the progress and fails, and which item has which `unique_no`, change from run to run. Everything else stays in the list's order. Items that save to the same filename clash.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
 - An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_sequence_item_run.Model`.
-- `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, and `{{this_model}}` is blank without an error.
+- `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, so `{{this_model}}` is blank without an error, but `{{this_model.x}}` fails the step.
 - A `new_variables` value only keeps its type if it is one `{{expression}}`, ignoring any spaces around it. Anything else is text, even `value: 5`. There's no setting for a type, because an expression can already give any of them, as the README shows.
 - The script's `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run, and is the folder PlainSequencer was started in if left out. Neither changes the other.
-- In `GraphPage.html`, each redraw puts the graph back to how Graphviz has it, so `drawn` adds the page's own classes and attributes again. A redraw and a zoom stop each other, so they take turns, using `movement` and `isRedrawing`.
+- In `GraphPage.html`, each redraw puts the graph back to how Graphviz has it, so `drawn` adds the page's own classes and attributes again. On the live page, `renderer.attributer` also adds `failed` and `chosen`, so that they show during animations, and a new class may need to be in both. A redraw and a zoom stop each other, so they take turns, using `movement` and `isRedrawing`.
 - Reading `LogSequence.Record` while steps are running needs `Read`, which holds them up, so keep it quick.
-- With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`.
-- In a `browser` step's actions, `read` has what its earlier actions read. It is only there, as after the step the same things are in `this_model`, or the next step's `model`.
+- With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`. If the script sets its own `run_id`, every run uses the same folder, so it can have files from the last one.
+- In a `browser` step's actions, `read` has what its earlier actions read. The `save` and `saves` inside the step have it too, but nothing after that does. The same things are in `this_model`, or the next step's `model`.
 - .NET properties keep their C# names in templates, so it is `.Model`, not `.model`. Renaming a step's public properties breaks scripts.
 - A step takes its `unique_no` the first time `MakeScribanModel` is called, and keeps it. A `fan_out_model` isn't in a step yet, so it only sees what the next number will probably be.
-- When putting text into JSON in a template, use `string.literal` to add the quotes and escaping.
+- When putting text into JSON in a template, use `string.literal` to add the quotes and escaping. A null gives nothing at all, and rare control characters give escapes that JSON doesn't have, such as `\v` and `\x01`. Either makes the JSON invalid, so the result is text, without an error.
 - Scriban's `string.split` drops empty parts.
-- Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those limits off, so a template that loops forever will hang.
+- Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those two limits off, so a template that loops forever will hang. Scriban's limit on nesting is still on, so writing out data that is nested about 20 levels deep, such as with `{{model}}`, fails the step.
 - JSON nested more than 64 levels deep is treated as text, without an error. That is Newtonsoft.Json's protection against a crash, so leave it on.
 - In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.sequence_item_run.FailMessage}}`, as in `test1.yml`.
 
