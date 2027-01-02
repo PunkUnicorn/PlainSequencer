@@ -1,0 +1,29 @@
+name: a heckler
+
+# The other trail of test5.yaml, which runs this with its fork step. It can also run by itself. It can be quite rude
+
+working_directory: "{{args.output ?? 'runoutput'}}"
+client_timeout_seconds: 30
+
+sequence:
+  - name: think of something rude
+    display_icon: 🤬
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://evilinsult.com/generate_insult.php
+      query:
+        - key: lang
+          value: en
+        - key: type
+          value: json
+    # { "number": "117", "language": "en", "insult": "...", ... }
+
+  - name: shout it
+    display_icon: 🍅
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{model.insult}}'
+      save:
+        filename: heckle.txt

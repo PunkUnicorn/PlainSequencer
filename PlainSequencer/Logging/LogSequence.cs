@@ -91,6 +91,7 @@ namespace PlainSequencer.Logging
                     IsDisplayOff = item.SequenceItem.is_display_off,
                     IsSkipped = item is SequenceItemAbstract { IsSkipped: true },
                     Kind = StepType.Of(item.SequenceItem).Name,
+                    IsFork = item.SequenceItem.fork is not null,
                     Parent = parent,
                     CausedBy = isInFailHole && parent is null ? failHoleCause : null,
                     PeerIndex = place.PeerIndex,
@@ -135,6 +136,12 @@ namespace PlainSequencer.Logging
         public void DataOutProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level) => Progress(item, message, level);
 
         public void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level) => Progress(item, message, level);
+
+        public void StartSideRun(ISequenceItemAction item, SideRunRecord sideRun)
+            => Change(item, step => step.SideRun = sideRun);
+
+        public void EndSideRun(ISequenceItemAction item)
+            => Change(item, step => step.SideRun.IsFinished = true);
 
         public void Picture(ISequenceItemAction item, string name, byte[] png)
         {

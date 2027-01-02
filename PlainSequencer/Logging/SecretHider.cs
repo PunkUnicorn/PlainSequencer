@@ -17,21 +17,33 @@ namespace PlainSequencer.Logging
 
         private static readonly string[] secretEndings = { "key", "token", "secret", "password", "pwd", "auth", "credentials" };
 
-        private readonly string[] secrets;
+        private readonly object addLock = new object();
+        /// <summary>Replaced rather than changed, as something else can be using it</summary>
+        private volatile string[] secrets = Array.Empty<string>();
 
-        public SecretHider(ICommandLineOptions options)
+        public SecretHider(ICommandLineOptions options) => Add(options);
+
+        /// <summary>Also hides these args, such as those of a side run</summary>
+        public void Add(ICommandLineOptions options)
         {
             var args = SequenceItemStatic.GetArgs(options) ?? new Dictionary<string, string>();
-            secrets = args
+            var found = args
                 .Where(arg => IsSecret(arg.Key) || (options.Hide?.Contains(arg.Key) ?? false))
                 .Select(arg => arg.Value)
                 .Where(value => !string.IsNullOrWhiteSpace(value))
                 // How it looks in a url, and in json, which can itself be inside json
                 .SelectMany(value => new[] { value, Uri.EscapeDataString(value), UrlEncoder.Default.Encode(value), InJson(value), InJson(InJson(value)) })
-                .Distinct()
-                // Longest first, so that a secret which is part of another doesn't leave the rest of it behind
-                .OrderByDescending(value => value.Length)
                 .ToArray();
+
+            lock (addLock)
+            {
+                // Each item of a fan out can have the same ones
+                if (found.All(secrets.Contains))
+                    return;
+
+                // Longest first, so that a secret which is part of another doesn't leave the rest of it behind
+                secrets = secrets.Concat(found).Distinct().OrderByDescending(value => value.Length).ToArray();
+            }
         }
 
         public string Hide(string text) => secrets.Aggregate(text, (hidden, secret) => hidden?.Replace(secret, Hidden));

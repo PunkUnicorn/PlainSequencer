@@ -58,9 +58,9 @@ namespace PlainSequencer.SequenceItemSupport
             else
                 await RunItemsAsync();
 
-            // In the list's order, whichever finished first
+            // In the list's order, whichever finished first. An item that failed part way has no result, only whatever it had got to
             return results
-                .Where((_, i) => ((ISequenceItemResult)Steps[i]).IsItemSuccess || Steps[i].SequenceItem.is_continue_on_failure)
+                .Where((_, i) => !((SequenceItemAbstract)Steps[i]).IsStoppedByFail)
                 .ToArray();
         }
     }

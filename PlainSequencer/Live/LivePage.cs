@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 namespace PlainSequencer.Live
 {
     /// <summary>
-    /// Serves the --live page while a recipe runs. It can only be looked at, and trouble with it never changes how the run goes
+    /// Serves the --live page while a recipe runs, and one for each run of another recipe. It can only be looked at, and trouble with it never changes how the run goes
     /// </summary>
     public class LivePage
     {
@@ -33,12 +33,13 @@ namespace PlainSequencer.Live
         private readonly ConcurrentDictionary<int, TaskCompletionSource> seen = new ConcurrentDictionary<int, TaskCompletionSource>();
         private readonly ConcurrentDictionary<HttpListenerContext, Task> replies = new ConcurrentDictionary<HttpListenerContext, Task>();
         private readonly TaskCompletionSource firstViewer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource runEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>The run on each page, by the end of its path. The main run's is blank. They're kept until the main run ends, so that a link to one still works just after it has finished</summary>
+        private readonly ConcurrentDictionary<string, WatchedRun> runs = new ConcurrentDictionary<string, WatchedRun>();
         private int lastViewer;
+        private int lastSideRun;
 
         private HttpListener listener;
         private LiveAddress address;
-        private ILogSequence log;
         private SecretHider secrets;
 
         /// <param name="openBrowser">Opens the address in the user's browser. It throws if it can't</param>
@@ -52,13 +53,13 @@ namespace PlainSequencer.Live
 
         /// <summary>Starts serving the page</summary>
         /// <returns>Why it can't, or null. Null too if there is no --live</returns>
-        public string Start(ICommandLineOptions options, ILogSequence log)
+        public string Start(ICommandLineOptions options, ILogSequence log, SecretHider secrets)
         {
             if (string.IsNullOrWhiteSpace(options.Live))
                 return null;
 
-            this.log = log;
-            secrets = new SecretHider(options);
+            runs[""] = new WatchedRun(log);
+            this.secrets = secrets;
             address = LiveAddress.Parse(options.Live);
 
             var starting = new HttpListener();
@@ -75,6 +76,33 @@ namespace PlainSequencer.Live
             listener = starting;
             _ = Task.Run(ListenAsync);
             return null;
+        }
+
+        private class WatchedRun
+        {
+            public WatchedRun(ILogSequence log) => Log = log;
+
+            public ILogSequence Log { get; }
+            public TaskCompletionSource Ended { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        /// <summary>Gives a run of another recipe a page of its own, at an address inside the main one</summary>
+        /// <returns>The page's path, for a link from the main page, or null if there is no --live</returns>
+        public string AddSideRun(ILogSequence log)
+        {
+            if (listener is null)
+                return null;
+
+            var end = $"/side/{Interlocked.Increment(ref lastSideRun)}";
+            runs[end] = new WatchedRun(log);
+            return address.Path + end;
+        }
+
+        /// <param name="path">From <see cref="AddSideRun"/></param>
+        public void EndSideRun(string path)
+        {
+            if (path is not null && runs.TryGetValue(path[address.Path.Length..], out var run))
+                run.Ended.TrySetResult();
         }
 
         /// <summary>Opens the page, and waits for it, as a short run would be over before it was ready. With --live-no-open it only says where the page is</summary>
@@ -106,7 +134,8 @@ namespace PlainSequencer.Live
             if (listener is null)
                 return;
 
-            runEnded.TrySetResult();
+            foreach (var run in runs.Values)
+                run.Ended.TrySetResult();
             await Task.WhenAny(Task.WhenAll(replies.Values.ToArray()), Task.Delay(maxWaitToFinish));
             listener.Close();
         }
@@ -142,11 +171,14 @@ namespace PlainSequencer.Live
                 response.Headers["Referrer-Policy"] = "no-referrer";
 
                 var path = FindPath(context.Request);
-                if (path == "")
-                    await WriteAsync(response, "text/html; charset=utf-8", log.Read(run => GraphPageWriter.WriteLive(run, secrets, address.Path)));
-                else if (path == "/events")
-                    await SendUpdatesAsync(response);
-                else if (path == "/seen" && int.TryParse(context.Request.QueryString["viewer"], out var viewer) && seen.TryGetValue(viewer, out var isSeen))
+                var (runPath, page) = SplitPath(path);
+                if (path is null || !runs.TryGetValue(runPath, out var watched))
+                    response.StatusCode = (int)HttpStatusCode.NotFound;
+                else if (page == "")
+                    await WriteAsync(response, "text/html; charset=utf-8", watched.Log.Read(run => GraphPageWriter.WriteLive(run, secrets, address.Path + runPath)));
+                else if (page == "/events")
+                    await SendUpdatesAsync(response, watched);
+                else if (page == "/seen" && int.TryParse(context.Request.QueryString["viewer"], out var viewer) && seen.TryGetValue(viewer, out var isSeen))
                 {
                     isSeen.TrySetResult();
                     response.StatusCode = (int)HttpStatusCode.NoContent;
@@ -174,6 +206,13 @@ namespace PlainSequencer.Live
             return isAllowed ? path[address.Path.Length..].TrimEnd('/') : null;
         }
 
+        /// <summary>Which run's page it is for, and what is wanted from it</summary>
+        private static (string Run, string Page) SplitPath(string path)
+        {
+            var end = new[] { "/events", "/seen" }.FirstOrDefault(end => path?.EndsWith(end, StringComparison.Ordinal) ?? false) ?? "";
+            return (path?[..^end.Length], end);
+        }
+
         private static async Task WriteAsync(HttpListenerResponse response, string contentType, string text)
         {
             response.ContentType = contentType;
@@ -181,7 +220,7 @@ namespace PlainSequencer.Live
         }
 
         /// <summary>Everything so far, then what changes, until the run ends. Each step's details go too, as the page can't ask for them once this has closed</summary>
-        private async Task SendUpdatesAsync(HttpListenerResponse response)
+        private async Task SendUpdatesAsync(HttpListenerResponse response, WatchedRun watched)
         {
             var viewer = Interlocked.Increment(ref lastViewer);
             seen[viewer] = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -189,7 +228,7 @@ namespace PlainSequencer.Live
             for (var version = -1; ;)
             {
                 var making = Stopwatch.StartNew();
-                var update = log.Read(run => GraphPageWriter.WriteUpdate(run, secrets, version));
+                var update = watched.Log.Read(run => GraphPageWriter.WriteUpdate(run, secrets, version));
                 var took = making.Elapsed;
                 version = update.Version;
 
@@ -204,8 +243,8 @@ namespace PlainSequencer.Live
                 }
 
                 // The end is sent straight away, as after a slow update the gap can be longer than FinishAsync waits
-                await Task.WhenAny(runEnded.Task, Task.Delay(took * GapForEachUpdate > updateGap ? took * GapForEachUpdate : updateGap));
-                await log.WaitForChangeAsync(version);
+                await Task.WhenAny(watched.Ended.Task, Task.Delay(took * GapForEachUpdate > updateGap ? took * GapForEachUpdate : updateGap));
+                await watched.Log.WaitForChangeAsync(version);
             }
         }
 

@@ -13,7 +13,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// Runs all of test1.yml and test2.yaml, which each chain several free APIs together. Once against canned replies, so it
+    /// Runs all of test1.yml and test2.yaml to test5.yaml, which each chain several free APIs together. Once against canned replies, so it
     /// always runs and needs no internet, and once against the real APIs, which only runs when asked for.
     /// </summary>
     public class HttpSequencer_FreeApis : IDisposable
@@ -42,11 +42,11 @@ namespace TestsOpen
             }
         }
 
-        private RecipeRunner.Result Run(string recipe, IHttpClientProvider httpClientProvider = null)
+        private RecipeRunner.Result Run(string recipe, IHttpClientProvider httpClientProvider = null, params string[] args)
             => RecipeRunner.Run(new CommandLineOptions
             {
                 YamlFile = Path.Combine(AppContext.BaseDirectory, recipe),
-                Args = new[] { $"output={folder}" }
+                Args = args.Append($"output={folder}")
             }, httpClientProvider);
 
         private static string Cat(string id) => $@"{{""id"":""{id}"",""url"":""https://cdn2.thecatapi.com/images/{id}.jpg"",""width"":492,""height"":316}}";
@@ -232,7 +232,7 @@ namespace TestsOpen
                 ["postcard from Thessaloniki.txt"] = "Greetings from Thessaloniki, Greece, where it is 9.9°C!\n\nand to wait for his Son\nκαὶ ἀναμένειν\n  - 1 Thessalonians 1:10\n\nOn the front: Gold stater, long ago\nhttps://www.metmuseum.org/art/collection/search/30"
             };
             Posts(result).Select(Tidy).Should().Equal(expected.Values);
-            SavedPostcards().Should().BeEquivalentTo(expected);
+            SavedFiles().Should().BeEquivalentTo(expected);
 
             // Each city has its own titles. The first two are on arrows, and the last is on a step's notes
             result.Notation.Should().ContainAll("1 Thessalonians", "Corinth, Greece", "-13.2°C", "weather in Rome", "postcard from Thessaloniki");
@@ -257,13 +257,13 @@ namespace TestsOpen
                 postcard.Should().MatchRegex("[\u0370-\u03ff]", "it has the verse in Greek").And.NotContain("<S>");
                 postcard.Should().MatchRegex(@"https://www\.metmuseum\.org/art/collection/search/\d+");
             }
-            SavedPostcards().Should().HaveCount(3);
+            SavedFiles().Should().HaveCount(3);
 
             ShouldDrawEveryStep(result.Notation, Test2Steps, Test2Icons);
         }
 
-        /// <summary>The postcards by filename, which should be in one folder named after the run's id</summary>
-        private Dictionary<string, string> SavedPostcards()
+        /// <summary>What was saved by filename, which should be in one folder named after the run's id</summary>
+        private Dictionary<string, string> SavedFiles()
         {
             var runFolder = Directory.GetDirectories(folder).Should().ContainSingle().Subject;
             Path.GetFileName(runFolder).Should().MatchRegex("^[0-9a-f]{8}$");
@@ -271,6 +271,184 @@ namespace TestsOpen
         }
 
         private static string Tidy(string text) => text.Replace("\r", "").TrimEnd();
+
+        #endregion
+
+        #region test3
+
+        private static CannedApis AwayDayApis(string excuses = "office")
+        {
+            static object Colleague(string first, string last, string city) => new { name = new { first, last }, location = new { city } };
+            static string Excuse(string excuse) => JsonConvert.SerializeObject(new[] { new { id = 101, excuse, category = "office" } });
+            const string portraits = "https://api.dicebear.com/11.x/bottts/svg?seed=";
+
+            return new CannedApis()
+                .Reply("https://randomuser.me/api/?results=3&nat=gb,ie,nz&inc=name,location",
+                    JsonConvert.SerializeObject(new { results = new[] { Colleague("Ann", "Lee", "Leeds"), Colleague("Bob", "O'Hara", "Cork"), Colleague("Zoë", "King", "Nelson") } }))
+                .Reply("https://corporatebs-generator.sameerkumar.website/", @"{""phrase"":""Boldly Scale Ideas""}", @"{""phrase"":""Quickly Pivot Mindshare""}", @"{""phrase"":""Calmly Own Silos""}")
+                .Reply($"https://excuser-three.vercel.app/v1/excuse/{excuses}", Excuse("My \"good\" shoes are wet."), Excuse("I was asleep."), Excuse("I forgot."))
+                .Reply($"{portraits}Ann%20Lee", "<svg>Ann</svg>")
+                .Reply($"{portraits}Bob%20O%27Hara", "<svg>Bob</svg>")
+                .Reply($"{portraits}Zo%C3%AB%20King", "<svg>Zoë</svg>");
+        }
+
+        [Fact]
+        public void Test3_WithCannedReplies_PutsEveryoneInOneLetter()
+        {
+            var apis = AwayDayApis();
+
+            var result = Run("test3.yaml", apis);
+
+            result.Error.Should().BeEmpty();
+            result.IsSuccess.Should().BeTrue();
+            apis.Requests.Should().HaveCount(1 + 3 * 3);
+
+            var letter = string.Join("\n",
+                "Dear all,", "",
+                "Sadly, 3 of us couldn't come to the away day.", "",
+                "Ann Lee from Leeds, who is busy trying to boldly scale ideas, says:", "  \"My \"good\" shoes are wet.\"", "",
+                "Bob O'Hara from Cork, who is busy trying to quickly pivot mindshare, says:", "  \"I was asleep.\"", "",
+                "Zoë King from Nelson, who is busy trying to calmly own silos, says:", "  \"I forgot.\"", "",
+                "The next one is on Friday.");
+            Tidy(JsonConvert.DeserializeObject<string>(result.Output)).Should().Be(letter);
+            SavedFiles().Should().BeEquivalentTo(new Dictionary<string, string>
+            {
+                ["letter.txt"] = letter,
+                ["portrait 1 Ann.svg"] = "<svg>Ann</svg>",
+                ["portrait 2 Bob.svg"] = "<svg>Bob</svg>",
+                ["portrait 3 Zoë.svg"] = "<svg>Zoë</svg>"
+            });
+
+            Regex.Matches(result.Notation, "^ask all of them->write the letter:", RegexOptions.Multiline).Should().ContainSingle("they are joined up again");
+        }
+
+        [Fact]
+        public void Test3_CanHaveAnotherSortOfExcuse()
+            => Run("test3.yaml", AwayDayApis("family"), "excuses=family").Error.Should().BeEmpty();
+
+        [LiveFact]
+        [Trait("Category", "Live")]
+        public void Test3_WithRealApis_PutsEveryoneInOneLetter()
+        {
+            var result = Run("test3.yaml");
+
+            result.Error.Should().BeEmpty("the real APIs should all answer. If one is down or has changed, that isn't a PlainSequencer bug");
+            Regex.Matches(JsonConvert.DeserializeObject<string>(result.Output), @"\S from \S.*, who is busy trying to \S.*, says:\r?\n  ""\S").Should().HaveCount(3);
+            SavedFiles().Where(file => file.Key.EndsWith(".svg")).Should().HaveCount(3).And.OnlyContain(file => file.Value.StartsWith("<svg"));
+        }
+
+        #endregion
+
+        #region test4
+
+        private static CannedApis ZooApis() => new CannedApis()
+            .Reply("https://dog.ceo/api/breeds/image/random", Dog("pug/1.jpg"))
+            .Reply("https://randomfox.ca/floof/", @"{""image"":""https:\/\/randomfox.ca\/images\/1.jpg"",""link"":""https:\/\/randomfox.ca\/?i=1""}")
+            .Reply("https://random-d.uk/api/v2/random", @"{""message"":""Powered by random-d.uk"",""url"":""http://random-d.uk/api/1.gif""}")
+            .Reply("https://images.dog.ceo/breeds/pug/1.jpg", "a dog")
+            .Reply("https://randomfox.ca/images/1.jpg", "a fox")
+            .Reply("https://random-d.uk/api/1.gif", "a duck");
+
+        private static string Sign(string animal, string eats, string picture) => $"{animal}\nEats {eats}. Please do not feed.\n{picture}";
+
+        [Fact]
+        public void Test4_WithCannedReplies_HasAnAlbumAndASignForEach()
+        {
+            var apis = ZooApis();
+
+            var result = Run("test4.yaml", apis);
+
+            result.Error.Should().BeEmpty();
+            result.IsSuccess.Should().BeTrue();
+            apis.Requests.Should().HaveCount(3 * 2);
+
+            var saved = SavedFiles();
+            saved.Keys.Should().BeEquivalentTo("dog sign.txt", "fox sign.txt", "duck sign.txt", "dog-1.jpg", "fox-1.jpg", "duck-1.gif", "album.html");
+            saved["duck-1.gif"].Should().Be("a duck");
+            Regex.Matches(saved["album.html"], "src=\"([^\"]*)\"").Select(match => match.Groups[1].Value).Should().Equal("dog-1.jpg", "fox-1.jpg", "duck-1.gif");
+
+            Posts(result).Select(Tidy).Should().Equal(
+                Sign("DOG", "slippers", "https://images.dog.ceo/breeds/pug/1.jpg"),
+                Sign("FOX", "whatever is in the bin", "https://randomfox.ca/images/1.jpg"),
+                Sign("DUCK", "peas, but not bread", "https://random-d.uk/api/1.gif"));
+        }
+
+        [Fact]
+        public void Test4_WhenAPictureIsMissing_StillHasEverySign_ButFails()
+        {
+            // Not an address that can be asked for
+            var missing = ZooApis().Reply("https://randomfox.ca/floof/", @"{""image"":""nowhere""}");
+
+            var result = Run("test4.yaml", missing);
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("test4-album.yaml failed");
+            Posts(result).Should().HaveCount(3);
+            SavedFiles().Keys.Should().Contain("fox sign.txt").And.Contain("duck-1.gif").And.NotContain(name => name.StartsWith("fox-"));
+        }
+
+        [LiveFact]
+        [Trait("Category", "Live")]
+        public void Test4_WithRealApis_HasAnAlbumAndASignForEach()
+        {
+            var result = Run("test4.yaml");
+
+            result.Error.Should().BeEmpty("the real APIs should all answer. If one is down or has changed, that isn't a PlainSequencer bug");
+            Posts(result).Should().HaveCount(3).And.OnlyContain(sign => Regex.IsMatch(sign, @"\nhttps://\S+/\S+\.\w+\r?\n$"));
+            SavedFiles().Should().HaveCount(3 + 3 + 1);
+        }
+
+        #endregion
+
+        #region test5
+
+        private static CannedApis ComedyApis() => new CannedApis()
+            .Reply("https://icanhazdadjoke.com/", @"{""id"":""a"",""joke"":""I'm \""hungry\"". Hi Hungry."",""status"":200}")
+            .Reply("https://api.chucknorris.io/jokes/random?category=dev", @"{""id"":""b"",""value"":""Chuck Norris has no bugs.""}")
+            .Reply("https://v2.jokeapi.dev/joke/Programming?safe-mode&type=single", @"{""error"":false,""type"":""single"",""joke"":""One line.\nAnother line.""}")
+            .Reply("https://evilinsult.com/generate_insult.php?lang=en&type=json", @"{""number"":""1"",""insult"":""You smell of cheese.""}")
+            .Reply("https://zenquotes.io/api/random", @"[{""q"":""Be wise"",""a"":""Somebody"",""h"":""""}]")
+            .Reply("https://api.imgflip.com/get_memes", @"{""success"":true,""data"":{""memes"":[{""name"":""Zero"",""url"":""https://i.imgflip.com/0.jpg""},{""name"":""One"",""url"":""https://i.imgflip.com/1.jpg""}]}}");
+
+        private const string Programme = "TONIGHT\n\nSomebody's Dad\n  I'm \"hungry\". Hi Hungry.\n\nChuck Norris\n  Chuck Norris has no bugs.\n\nThe Robot\n  One line.\n  Another line.\n\n"
+            + "And finally, Somebody:\n  Be wise\n\nPoster: One, https://i.imgflip.com/1.jpg";
+
+        [Fact]
+        public void Test5_WithCannedReplies_PrintsTheProgramme()
+        {
+            var apis = ComedyApis();
+
+            var result = Run("test5.yaml", apis);
+
+            result.Error.Should().BeEmpty();
+            result.IsSuccess.Should().BeTrue();
+            apis.Requests.Should().HaveCount(6);
+            Tidy(JsonConvert.DeserializeObject<string>(result.Output)).Should().Be(Programme);
+            SavedFiles().Should().BeEquivalentTo(new Dictionary<string, string> { ["programme.txt"] = Programme, ["heckle.txt"] = "You smell of cheese." });
+        }
+
+        [Fact]
+        public void Test5_ForAPoliteAudience_HasNoHeckler()
+        {
+            var apis = ComedyApis();
+
+            Run("test5.yaml", apis, "is_polite=true").Error.Should().BeEmpty();
+
+            apis.Requests.Should().NotContain(url => url.Contains("evilinsult"));
+            SavedFiles().Keys.Should().Equal("programme.txt");
+        }
+
+        [LiveFact]
+        [Trait("Category", "Live")]
+        public void Test5_WithRealApis_PrintsTheProgramme()
+        {
+            var result = Run("test5.yaml");
+
+            result.Error.Should().BeEmpty("the real APIs should all answer. If one is down or has changed, that isn't a PlainSequencer bug");
+            JsonConvert.DeserializeObject<string>(result.Output).Should().ContainAll("Somebody's Dad", "Chuck Norris", "The Robot")
+                .And.MatchRegex(@"And finally, \S.*:\r?\n  \S").And.MatchRegex(@"Poster: \S.*, https://i\.imgflip\.com/");
+            SavedFiles().Keys.Should().BeEquivalentTo("programme.txt", "heckle.txt");
+        }
 
         #endregion
     }
