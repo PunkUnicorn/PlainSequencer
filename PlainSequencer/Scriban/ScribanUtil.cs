@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace PlainSequencer.Scriban
 {
@@ -59,14 +60,31 @@ namespace PlainSequencer.Scriban
 				var value = MakeContext(model, ScribanCleanName).Evaluate(only.Expression);
 
 				// Scriban's lists can be worked out lazily, so get all of it now
-				return value is IEnumerable<object> list and not IList and not IDictionary<string, object>
+				return ToPlain(value is IEnumerable<object> list and not IList and not IDictionary<string, object>
 					? list.ToList()
-					: value;
+					: value);
 			}
 			catch (Exception e)
 			{
 				throw new InvalidOperationException($"Template:\n{template}\n\n{e.Message}", e);
 			}
+		}
+
+		/// <summary>
+		/// Objects and lists that a template made itself, such as {{ { page: 1 } }}, as the same types that come from json.
+		/// Otherwise Scriban's own types are written as json with its workings in them, so a 1 would be { "Value": 1, "IsReadOnly": false }
+		/// </summary>
+		private static object ToPlain(object value)
+		{
+			// One can be inside itself. That's an exception, rather than a crash
+			RuntimeHelpers.EnsureSufficientExecutionStack();
+
+			return value switch
+			{
+				ScriptObject made when made.GetType() == typeof(ScriptObject) => made.ToDictionary(member => member.Key, member => ToPlain(member.Value)),
+				ScriptArray or List<object> => ((IEnumerable<object>)value).Select(ToPlain).ToList(),
+				_ => value
+			};
 		}
 
 		private static string ScribanRawParse(string template, object model, MemberRenamerDelegate f = null) => Template.Parse(template).Render(MakeContext(model, f ?? ScribanCleanName));
@@ -85,7 +103,10 @@ namespace PlainSequencer.Scriban
 			return context;
 		}
 
-		/// <summary>Lets Scriban's date functions take a date that is text, as json has no dates of its own, such as {{model.created | date.to_string "%F"}}</summary>
+		/// <summary>
+		/// Lets Scriban's date functions take a date that is text, as json has no dates of its own, such as {{model.created | date.to_string "%F"}}.
+		/// Also writes objects and lists as json, such as {{model}}. Scriban's own way looks like json, but isn't
+		/// </summary>
 		private class DataContext : TemplateContext
 		{
 			public override object ToObject(SourceSpan span, object value, Type destinationType)
@@ -93,6 +114,33 @@ namespace PlainSequencer.Scriban
 					&& DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date)
 					? date
 					: base.ToObject(span, value, destinationType);
+
+			/// <summary>Only for what ends up as text. Text and numbers are left as they are, so that they can be part of something else, such as a url</summary>
+			/// <param name="nested">It's inside something that Scriban is writing in its own way</param>
+			public override string ObjectToString(object value, bool nested = false)
+			{
+				if (nested || !IsData(value))
+					return base.ObjectToString(value, nested);
+
+				try
+				{
+					return JsonConvert.SerializeObject(ToPlain(value));
+				}
+				catch (Exception e) when (e is JsonException or InsufficientExecutionStackException)
+				{
+					// Such as an object that is inside itself
+					return base.ObjectToString(value, nested);
+				}
+			}
+
+			/// <summary>Not Scriban's groups of functions, such as date, as those have their own ways to be written</summary>
+			private static bool IsData(object value) => value switch
+			{
+				byte[] => false,
+				ScriptObject => value.GetType() == typeof(ScriptObject),
+				IDictionary or IDictionary<string, object> or IList or ScriptRange => true,
+				_ => false
+			};
 		}
 
 		/// <summary>

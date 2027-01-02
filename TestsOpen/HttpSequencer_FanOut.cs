@@ -77,7 +77,7 @@ sequence:
         [InlineData("is_fan_out: false")]
         [InlineData("is_fan_out: false\n    fan_out_model: '{{model}}'\n    fan_out_max_at_once: 2")]
         public void WithoutIsFanOut_TheStepRunsOnce_WithTheWholeList(string setting)
-            => RunYaml(Make("[ \"a\", \"b\" ]") + Each(setting)).Output.Trim().Should().Be("\"0=[\\\"a\\\", \\\"b\\\"]\"");
+            => RunYaml(Make("[ \"a\", \"b\" ]") + Each(setting)).Output.Trim().Should().Be("\"0=[\\\"a\\\",\\\"b\\\"]\"");
 
         [Theory]
         [InlineData("fan_out_model: '{{model}}'", "'each' has a fan_out_model, but not is_fan_out: true")]

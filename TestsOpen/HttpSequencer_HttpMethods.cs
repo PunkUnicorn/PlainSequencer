@@ -263,10 +263,10 @@ namespace TestsOpen
 
             public RawServer()
             {
-                var port = FreePort.Find();
-                Url = $"http://127.0.0.1:{port}/";
-                listener = new TcpListener(IPAddress.Loopback, port);
+                // Any free port is fine here, as it's never let go of before it's used
+                listener = new TcpListener(IPAddress.Loopback, 0);
                 listener.Start();
+                Url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
 
                 // Keeps this off xUnit's own few threads
                 Task.Run(async () =>
