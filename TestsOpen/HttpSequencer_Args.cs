@@ -11,13 +11,13 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// --args-file and --stdin-args. Those about how they work together start the real program, because it is the one that reads them
+    /// The files and stdin in --args. Those about how they work together start the real program, because it is the one that reads them
     /// </summary>
-    public class HttpSequencer_ArgsFile : IDisposable
+    public class HttpSequencer_Args : IDisposable
     {
         private readonly string folder = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}");
 
-        public HttpSequencer_ArgsFile() => Directory.CreateDirectory(folder);
+        public HttpSequencer_Args() => Directory.CreateDirectory(folder);
 
         public void Dispose() => Directory.Delete(folder, true);
 
@@ -82,12 +82,14 @@ namespace TestsOpen
         public void Mistakes_AreErrors_WithoutShowingWhatCouldBeSecret(string text, string expected)
             => ((Action)(() => ArgsReader.Parse(text, "test"))).Should().Throw<FormatException>().Which.Message.Should().Be(expected);
 
-        [Fact]
-        public void File_ThenStdIn_ThenArgs_EachReplaceTheLast()
+        [Theory]
+        [InlineData("stdin")]
+        [InlineData("-")]
+        public void LaterFilesReplaceEarlierOnes_ButTheCommandLineWins(string stdInName)
         {
             var file = WriteFile("args.txt", "a=file\nb=file\nc=caf\u00e9\n");
 
-            var (exitCode, stdOut, stdErr) = RunProgram("{{args.a}} {{args.b}} {{args.c}} {{args.d}}", $"--args-file \"{file}\" --stdin-args --args a=args", "b=\u03c0,d=stdin\n");
+            var (exitCode, stdOut, stdErr) = RunProgram("{{args.a}} {{args.b}} {{args.c}} {{args.d}}", $"--args a=args \"{file}\" {stdInName}", "b=\u03c0,d=stdin\n");
 
             stdErr.Should().BeEmpty();
             exitCode.Should().Be(0);
@@ -100,15 +102,15 @@ namespace TestsOpen
             var file = WriteFile("args.txt", "api_key=hunter2\nuser=paul1234\n");
             var page = Path.Combine(folder, "run.html");
 
-            RunProgram("{{args.api_key}} {{args.user}}", $"--args-file \"{file}\" --hide user --html-file \"{page}\"").ExitCode.Should().Be(0);
+            RunProgram("{{args.api_key}} {{args.user}}", $"--args \"{file}\" --hide user --html-file \"{page}\"").ExitCode.Should().Be(0);
 
             File.ReadAllText(page).Should().Contain("(hidden)").And.NotContain("hunter2").And.NotContain("paul1234");
         }
 
         [Theory]
-        [InlineData("--args-file missing-file.txt", "missing-file.txt")]
-        [InlineData("--stdin-args", "--stdin-args line 1 isn't name=value")]
-        [InlineData("--stdin-args --stdin-model", "only one of")]
+        [InlineData("--args a=New York", "'York' isn't name=value, or a file that exists")]
+        [InlineData("--args stdin", "stdin line 1 isn't name=value")]
+        [InlineData("--args stdin --stdin-model", "only one of")]
         [InlineData("--args a=1 a=2", "--args has more than one value for: a")]
         public void WrongOptions_AreErrors(string options, string expectedError)
         {

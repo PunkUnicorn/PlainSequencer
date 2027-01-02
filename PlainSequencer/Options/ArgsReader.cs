@@ -8,8 +8,8 @@ using System.Text.RegularExpressions;
 namespace PlainSequencer.Options
 {
     /// <summary>
-    /// Reads name=value pairs for --args-file and --stdin-args, and puts them together with --args.
-    /// With several lines there is one pair on each, and the rest of the line is its value, whatever is in it.
+    /// Puts together the name=value pairs that are in --args, and in any files that it names.
+    /// In a file with several lines there is one pair on each, and the rest of the line is its value, whatever is in it.
     /// With only one line, the pairs on it can be separated by commas, pipes or colons
     /// </summary>
     public static class ArgsReader
@@ -20,23 +20,25 @@ namespace PlainSequencer.Options
         /// <summary>A quoted value, which can have separators in it. It has to end where the pair does</summary>
         private static readonly Regex quotedValue = new Regex(@"\G[^=""',|:]+=\s*(?:""[^""]*""|'[^']*')(?=\s*(?:[,|:]|$))");
 
-        /// <summary>All of the pairs, where --args replace those from stdin, which replace those from the file</summary>
-        /// <exception cref="FormatException">The message never has any of the text, as it could be a secret</exception>
-        public static IEnumerable<string> ReadAll(CommandLineOptions options)
+        /// <summary>What to put in --args to read more of them from stdin. It's a word because the command line library ignores a -</summary>
+        public const string StdIn = "stdin";
+
+        /// <summary>Replaces each file, and stdin, with the pairs in it. Later ones replace earlier ones, but those written in --args itself always win</summary>
+        /// <exception cref="FormatException">The message never has any of a file's text, as it could be a secret</exception>
+        public static IEnumerable<string> ReadAll(IEnumerable<string> args)
         {
             var all = new Dictionary<string, string>();
 
-            if (!string.IsNullOrWhiteSpace(options.ArgsFile))
-                AddTo(all, Parse(File.ReadAllText(options.ArgsFile), "--args-file"));
+            foreach (var source in args.Where(arg => !arg.Contains('=')))
+                AddTo(all, Parse(source == StdIn ? ReadStdIn() : ReadFile(source), source));
 
-            if (options.IsStdInArgs)
-                AddTo(all, Parse(ReadStdIn(), "--stdin-args"));
-
-            // These have already been split up by the command line, and one with no = is blank
-            AddTo(all, FindRepeats((options.Args ?? Enumerable.Empty<string>()).Select(arg => arg.Split('=', 2)).Select(arg => (arg[0], arg.ElementAtOrDefault(1) ?? "")), "--args"));
+            AddTo(all, FindRepeats(args.Where(arg => arg.Contains('=')).Select(arg => arg.Split('=', 2)).Select(arg => (arg[0], arg[1])), "--args"));
 
             return all.Select(arg => $"{arg.Key}={arg.Value}").ToArray();
         }
+
+        private static string ReadFile(string filename)
+            => File.Exists(filename) ? File.ReadAllText(filename) : throw new FormatException($"'{filename}' isn't name=value, or a file that exists");
 
         public static List<(string Name, string Value)> Parse(string text, string source)
         {

@@ -13,10 +13,8 @@ namespace PlainSequencer.Options
         //string Variables { get; set; }
         string YamlFile { get; set; }
 
-        /// <summary>These include any from --args-file and --stdin-args</summary>
+        /// <summary>These include those read from any files, or stdin</summary>
         public IEnumerable<string> Args { get; }
-        string ArgsFile { get; }
-        bool IsStdInArgs { get; }
 
         bool IsQuiet { get; }
         bool IsVerbose { get; }

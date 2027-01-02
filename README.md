@@ -73,7 +73,7 @@ Give a recipe values with `--args`, and use them as `{{args.name}}`. This is the
 PlainSequencer --yaml recipe.yml --args city=Rome api_key=abc123
 ```
 
-If there are a lot of them, put them in a file and use [`--args-file`](#values-from-a-file) instead.
+If there are a lot of them, put them [in a file](#values-from-a-file) and use `--args settings.txt`.
 
 Use `--stdin-model` to give the first step its `{{model}}` from another program instead. JSON is loaded as data, and anything else is text:
 
@@ -81,7 +81,7 @@ Use `--stdin-model` to give the first step its `{{model}}` from another program 
 get-customers | PlainSequencer --yaml recipe.yml --stdin-model
 ```
 
-If that's a list, the first step can use `is_fan_out: true` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the recipe, or with `--stdin-args`.
+If that's a list, the first step can use `is_fan_out: true` to run once for each item. Without `--stdin-model`, stdin is ignored and the first step has no model. It can't be used with `--stdin`, because that reads the recipe, or with `--args stdin`.
 
 For example, if `people.json` has `[ { "name": "Ann" }, { "name": "Bob" } ]`, this greets both of them:
 
@@ -102,7 +102,7 @@ If the list is inside something else, such as `{ "people": [...] }`, add `fan_ou
 
 ### Values from a file
 
-`--args-file` reads `--args` from a file, with one on each line:
+Anything in `--args` without an `=` is a file to read more of them from, with one on each line:
 
 ```
 # settings.txt, for the test server
@@ -112,7 +112,7 @@ greeting=Hello, and welcome
 ```
 
 ```
-PlainSequencer --yaml recipe.yml --args-file settings.txt
+PlainSequencer --yaml recipe.yml --args settings.txt
 ```
 
 They're used in the same way, such as `{{args.city}}`. Everything after the first `=` is the value, so it can have any of `,`, `|`, `:` and `=` in it. Blank lines and those starting with `#` are ignored.
@@ -129,21 +129,23 @@ city=Rome, url=http://localhost:8080, units=celsius
 
 Spaces around names and values are ignored. So are `"` or `'` quotes around a whole value, which keep any spaces inside them.
 
-To change one of them for a single run, add `--args`, which wins over the file:
+To change one of them for a single run, add it as well. Those on the command line always win over those in a file:
 
 ```
-PlainSequencer --yaml recipe.yml --args-file settings.txt --args city=Paris
+PlainSequencer --yaml recipe.yml --args settings.txt city=Paris
 ```
 
-Use `--stdin-args` to get them from another program, written in the same way. These win over the file, but not over `--args`:
+There can be several files, such as `--args common.txt test-server.txt`. If a name is in more than one, the last file wins.
+
+Use `stdin` in place of a file, or `-`, to get them from another program, written in the same way:
 
 ```
-echo city=Rome,units=celsius | PlainSequencer --yaml recipe.yml --stdin-args
+echo city=Rome,units=celsius | PlainSequencer --yaml recipe.yml --args stdin
 ```
 
-On Linux, `env | PlainSequencer --yaml recipe.yml --stdin-args` gives a recipe all of the environment variables, as long as none of them have a new line in their value.
+On Linux, `env | PlainSequencer --yaml recipe.yml --args stdin` gives a recipe all of the environment variables, as long as none of them have a new line in their value.
 
-A line without an `=`, or a name that's there twice, is an error. Passwords and keys are [hidden](#the-run-as-a-web-page) in the same way as those from `--args`, but remember to keep a file of them out of source control.
+A line without an `=`, a name that's there twice, or a file that doesn't exist, is an error. Passwords and keys are [hidden](#the-run-as-a-web-page) wherever they came from, but remember to keep a file of them out of source control.
 
 ### Exit codes
 
@@ -343,7 +345,7 @@ PlainSequencer --yaml recipe.yml --html-file run.html
 
 It draws the run as a railway line. Each step is a stop, which opens to show what it was given, what it did and its result. A fan out splits into a line for each item, and the result is at the end. It also has things that the diagram doesn't, such as how long each step took, and why each try failed before a retry. It's a single file that needs nothing else, and the other output stays the same.
 
-**Check it before you share it.** The page has all of the run's data. It hides the values of any `--args`, including those from `--args-file` and `--stdin-args`, with names ending in `key`, `token`, `secret`, `password`, `pwd`, `auth` or `credentials`, and you can name others with `--hide`:
+**Check it before you share it.** The page has all of the run's data. It hides the values of any `--args`, including those from a file or stdin, with names ending in `key`, `token`, `secret`, `password`, `pwd`, `auth` or `credentials`, and you can name others with `--hide`:
 
 ```
 PlainSequencer --yaml recipe.yml --args api_key=abc123 user=paul --html-file run.html --hide user
@@ -516,8 +518,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 |---|---|
 | A name that doesn't exist, such as `{{modle}}` or `{{model.nmae}}` | It's blank. Something inside it, such as `{{modle.id}}`, fails the step |
 | An `--args` value that wasn't given, such as `{{args.city}}` | It's blank |
-| Several lines in an [`--args-file`](#values-from-a-file), with more than one value on a line, such as `city=Rome,units=celsius` | It's one value, so `city` is `Rome,units=celsius` |
-| One line in an `--args-file`, where a value has something like `,b=2` in it | That starts another value, unless it's in quotes |
+| Several lines in an [`--args` file](#values-from-a-file), with more than one value on a line, such as `city=Rome,units=celsius` | It's one value, so `city` is `Rome,units=celsius` |
+| One line in an `--args` file, where a value has something like `,b=2` in it | That starts another value, unless it's in quotes |
 | `{{this_model}}`, where there's [no result yet](#what-each-setting-can-use) | It's blank. Something inside it fails the step |
 | A variable with the same name as one of Scriban's own groups of functions, such as `date` or `string` | It replaces them in later steps, so `{{date.now}}` is blank |
 | An `http` step with a `body` but no `method`, or one that its template leaves blank | It's sent as a [`get`](#http-methods), not a `post` |
@@ -1210,7 +1212,7 @@ Items of a fan out each have their own sessions, even with the same name and at 
 
 ## Text in commands
 
-A `run` step gives the model to its program as UTF-8, and expects UTF-8 back. What `--stdin`, `--stdin-model`, `--stdin-args` and `--args-file` read should be UTF-8 too. On Windows, PlainSequencer sets up commands to work that way, so this keeps every letter of the file names:
+A `run` step gives the model to its program as UTF-8, and expects UTF-8 back. What `--stdin`, `--stdin-model` and the files in `--args` read should be UTF-8 too. On Windows, PlainSequencer sets up commands to work that way, so this keeps every letter of the file names:
 
 ```yaml
 sequence:
