@@ -81,10 +81,19 @@ namespace PlainSequencer
 
         public async Task<bool> RunAsync(object startModel)
         {
+            if (commandLineOptions.IsCheckRecipe && FindCheckRecipeProblem() is string optionProblem)
+            {
+                outputter.ErrorLine(optionProblem);
+                return false;
+            }
+
             this.recipe = LoadRecipe();
 
             if (recipe == null)
                 return false;
+
+            if (commandLineOptions.IsCheckRecipe)
+                return CheckRecipe();
 
             // Rather than getting halfway through the recipe first
             var graphFiles = commandLineOptions.GraphFiles?.ToArray() ?? Array.Empty<string>();
@@ -104,7 +113,7 @@ namespace PlainSequencer
             foreach (var filename in graphFiles.Append(htmlFile).Where(filename => filename is not null))
                 File.WriteAllText(filename, "");
 
-            if (commandLineOptions.IsShape)
+            if (commandLineOptions.IsDrawRecipe)
             {
                 var shape = ShapeMaker.Make(recipe, recipeName);
                 outputter.WriteLine(SequenceDiagramWriter.Write(shape, recipeName ?? "PlainSequencer recipe", SequenceProgressLogLevel.Diagnostic, isExpandable: false));
@@ -145,9 +154,42 @@ namespace PlainSequencer
             return isSuccess && isDrawn;
         }
 
+        /// <summary>What is wrong with the options beside --check-recipe, or null. Otherwise they would be ignored</summary>
+        private string FindCheckRecipeProblem()
+        {
+            if (commandLineOptions.IsDrawRecipe)
+                return "--check-recipe can't be used with --draw-recipe, which already finds the same mistakes. Use --check-recipe by itself for the hints";
+
+            if (!string.IsNullOrWhiteSpace(commandLineOptions.Live) || commandLineOptions.IsLiveNoOpen)
+                return "--check-recipe can't be used with --live, as there is no run to watch";
+
+            return !string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile) || (commandLineOptions.GraphFiles?.Any() ?? false)
+                ? "--check-recipe can't be used with --html-file or --graph-file, as there is no run to draw. To draw the recipe without running it, use --draw-recipe instead"
+                : null;
+        }
+
+        /// <summary>Finds the same mistakes as a run does before its first step, and gives hints too. What is installed on this computer isn't checked, such as for browser steps</summary>
+        /// <returns>Whether there are no mistakes. Hints make no difference to it</returns>
+        private bool CheckRecipe()
+        {
+            var problems = FindRecipeProblems();
+            if (problems is not null)
+                outputter.ErrorLine(problems);
+
+            var isGood = problems is null && TryFindRunIdAndName(out _);
+            if (isGood)
+                outputter.WriteLine("No mistakes found. Only running the recipe can show whether it works");
+
+            var hints = RecipeHints.Find(recipe);
+            if (hints.Any())
+                outputter.WriteLine($"Hints, for what might not be meant:\n{string.Join("\n", hints.Select(hint => $"  {hint}"))}");
+
+            return isGood;
+        }
+
         /// <summary>Only once <see cref="FindRecipeProblems"/> has loaded the side recipes. Drawing a recipe doesn't need the browser</summary>
         private string FindBrowserProblem()
-            => commandLineOptions.IsShape ? null : SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null);
+            => commandLineOptions.IsDrawRecipe ? null : SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null);
 
         private async Task<bool> TryWritePicturesAsync(RunRecord record, string htmlFile, string[] graphFiles)
         {
@@ -365,6 +407,12 @@ namespace PlainSequencer
             catch (UnknownSettingsException e)
             {
                 outputter.ErrorLine(e.Message);
+                return null;
+            }
+            catch (Exception e)
+            {
+                // Such as json with a bracket missing
+                outputter.ErrorLine($"Couldn't load the recipe. {e.GetBaseException().Message}");
                 return null;
             }
         }

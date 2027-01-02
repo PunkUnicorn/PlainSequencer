@@ -49,7 +49,8 @@ namespace PlainSequencer.SideRuns
             return found;
         }
 
-        private static IEnumerable<SequenceItem> StepsWithSides(SequenceRecipe recipe)
+        /// <summary>The recipe and fork steps in one recipe, including its fail hole</summary>
+        internal static IEnumerable<SequenceItem> StepsWithSides(SequenceRecipe recipe)
             => (recipe.sequence ?? new()).Concat(recipe.fail_hole?.sequence ?? new()).Where(step => step?.GetSideRecipe() is not null);
 
         /// <param name="chain">The files that led to this recipe, and its own last</param>
