@@ -458,6 +458,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | An `--args` value that wasn't given, such as `{{args.city}}` | It's blank |
 | `{{this_model}}`, where there's [no result yet](#what-each-setting-can-use) | It's blank. Something inside it fails the step |
 | A variable with the same name as one of Scriban's own groups of functions, such as `date` or `string` | It replaces them in later steps, so `{{date.now}}` is blank |
+| An `http` step with a `body` but no `method` | It's sent as a [`get`](#http-methods), not a `post` |
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
@@ -773,6 +774,24 @@ sequence:
       save:
         filename: scores.json
 ```
+
+## Http methods
+
+An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`, `options` or any other, in capitals or not. It's `get` if left out. Its `body` is a template, and is sent with whichever method you choose:
+
+```yaml
+  - name: add a person
+    http:
+      method: post
+      url: https://example.com/people
+      content_type: application/json
+      body: '{ "name": "Ann" }'
+```
+
+- Some APIs want a `body` with a `get`, such as for a search. Others ignore it or refuse it.
+- Without a `body`, only `post`, `put` and `patch` send a content type. Some APIs refuse a `delete` that says it has JSON, but has nothing in it.
+- A `head` has no reply to read, so its result is blank. Its saves can use `response`, such as `{{response.StatusCode}}`.
+- `connect` is a [mistake](#mistakes-in-recipes), as it's for asking a proxy for a connection instead of making a request.
 
 ## Python
 

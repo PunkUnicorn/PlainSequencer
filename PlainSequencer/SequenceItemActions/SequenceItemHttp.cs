@@ -53,7 +53,7 @@ namespace PlainSequencer.SequenceItemActions
                 : string.Empty;
             BytesResponse = await httpResponse.Content.ReadAsByteArrayAsync();
 
-            logProgress.DataInProgress(this, $" received {contentLength} bytes...", SequenceProgressLogLevel.Diagnostic);
+            logProgress.DataInProgress(this, $" received {BytesResponse.Length} bytes...", SequenceProgressLogLevel.Diagnostic);
             ActionResult = GetResponseItems(logProgress, this, TextResponse);
 
             await SaveResponseAsync(httpResponse, contentLength);
@@ -76,10 +76,12 @@ namespace PlainSequencer.SequenceItemActions
 
             var contentType = http.content_type ?? request.Headers.Accept.First().MediaType;
 
-            request.Method = new HttpMethod(WorkingMethod);
+            // Methods are case sensitive, and dotnet only puts the common ones into capitals
+            request.Method = new HttpMethod(WorkingMethod.ToUpperInvariant());
             request.RequestUri = new Uri(WorkingUri);
 
-            if (request.Method != HttpMethod.Get)
+            // Without a body, most methods shouldn't say what type it is. Some APIs refuse a DELETE that says it has JSON, but has nothing in it
+            if (!string.IsNullOrEmpty(WorkingBody) || UsuallyHasBody(request.Method))
             {
                 var contentHeader = MediaTypeHeaderValue.Parse(contentType);
                 contentHeader.CharSet ??= Encoding.UTF8.WebName;
@@ -97,6 +99,8 @@ namespace PlainSequencer.SequenceItemActions
 
             return request;
         }
+
+        private static bool UsuallyHasBody(HttpMethod method) => method == HttpMethod.Post || method == HttpMethod.Put || method == HttpMethod.Patch;
 
         private HttpRequestMessage MakeRequestWithHeaders()
         {
