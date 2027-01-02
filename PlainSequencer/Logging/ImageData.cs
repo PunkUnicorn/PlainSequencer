@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -9,7 +10,7 @@ namespace PlainSequencer.Logging
     /// <param name="Format">Such as png. Its media type is image/ then this</param>
     /// <param name="Bytes">Null if it's too big to show</param>
     /// <param name="Length">How many bytes it is, even if they weren't kept</param>
-    public record ImageData(string Format, byte[] Bytes, int Length)
+    public record ImageData(string Format, byte[] Bytes, long Length)
     {
         /// <summary>An image is in the page itself, and a third bigger there, so a few that are larger than this would make it too slow to open</summary>
         internal const int MostBytes = 5_000_000;
@@ -38,6 +39,21 @@ namespace PlainSequencer.Logging
 
         /// <returns>Null if it isn't an svg, which is the only kind of image that is text</returns>
         public static ImageData Find(string text) => text is not null && IsSvgText(text) ? Make(Svg, Encoding.UTF8.GetBytes(text)) : null;
+
+        /// <returns>Null if the file isn't an image that browsers can show</returns>
+        public static ImageData Load(string filename)
+        {
+            // It could still be open in the program that made it
+            using var file = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+            // The start of a big one is enough to say what it is
+            var length = file.Length;
+            var bytes = new byte[length > MostBytes ? MostCharactersBeforeSvg : length];
+            file.ReadExactly(bytes);
+
+            var found = Find(bytes);
+            return found is null || length <= MostBytes ? found : found with { Bytes = null, Length = length };
+        }
 
         private static ImageData Make(string format, byte[] bytes) => new ImageData(format, bytes.Length > MostBytes ? null : bytes, bytes.Length);
 

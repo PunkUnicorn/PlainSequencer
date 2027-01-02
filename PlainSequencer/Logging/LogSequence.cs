@@ -160,12 +160,18 @@ namespace PlainSequencer.Logging
         public void EndSideRun(ISequenceItemAction item)
             => Change(item, step => step.SideRun.IsFinished = true);
 
-        public void Picture(ISequenceItemAction item, string name, byte[] png)
+        public bool IsPictureKept => isPictureKept;
+
+        public void Picture(ISequenceItemAction item, string name, ImageData image) => AddPicture(item, name, image, null);
+
+        public void PictureProblem(ISequenceItemAction item, string name, string problem) => AddPicture(item, name, null, problem);
+
+        private void AddPicture(ISequenceItemAction item, string name, ImageData image, string problem)
         {
             if (!isPictureKept)
                 return;
 
-            Change(item, step => step.Pictures.Add(new PictureRecord(name, png, step.Go)));
+            Change(item, step => step.Pictures.Add(new PictureRecord(name, image, problem, step.Go)));
         }
 
         public void StartGo(ISequenceItemAction item, int go)

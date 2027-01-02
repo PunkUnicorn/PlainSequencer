@@ -151,6 +151,98 @@ namespace TestsOpen
             Text(HtmlFile).Should().Contain($"An image (png, 5,000,0{png.Length} bytes), which is too big to show here");
         }
 
+        private const string Finish = "    transform: { new_model_template: '{ \"chart\": \"a.png\", \"all\": [\"a.png\", \"b.svg\"], \"none\": \"\" }' }\n";
+
+        private void WriteImages()
+        {
+            File.WriteAllBytes(Path.Combine(folder, "a.png"), png);
+            File.WriteAllText(Path.Combine(folder, "b.svg"), "<svg></svg>");
+        }
+
+        [Theory]
+        [InlineData("a.png", 1)]
+        [InlineData("'{{this_model.chart}}'", 1)]
+        [InlineData("[ a.png, 'b.{{\"svg\"}}' ]", 2)]
+        [InlineData("'{{this_model.all}}'", 2)]
+        [InlineData("[ '{{this_model.all}}', a.png ]", 3)]
+        [InlineData("'{{this_model.none}}'", 0)]
+        [InlineData("", 0)]
+        [InlineData("[]", 0)]
+        public void DisplayImage_ShowsOneOrMore_InBothPages(string setting, int count)
+        {
+            WriteImages();
+
+            Run($"  - name: draw\n    display_image: {setting}\n{Finish}");
+
+            foreach (var page in new[] { HtmlFile, GraphPage })
+            {
+                Images(page).Select(image => image.Format).Should().Equal(new[] { "png", "svg+xml", "png" }.Take(count));
+                Text(page).Should().NotContain("no image to show").And.NotContain("Couldn't");
+            }
+        }
+
+        [Theory]
+        [InlineData("missing.png", "There's no image to show, because there's no file at ")]
+        [InlineData("recipe.yaml", "This file isn't a kind of image that can be shown here")]
+        [InlineData("'{{this_model.x.y}}'", "Couldn't work out which image to show")]
+        [InlineData("'{{if'", "Couldn't work out which image to show")]
+        public void DisplayImage_WithAProblem_IsANote_AndTheStepStillWorks(string setting, string note)
+        {
+            WriteImages();
+
+            var result = Run($"  - name: draw\n    display_image: [ {setting}, a.png ]\n{Finish}");
+
+            result.Error.Should().BeEmpty();
+            Text(HtmlFile).Should().Contain(note);
+            Images(HtmlFile).Should().ContainSingle();
+        }
+
+        [Fact]
+        public void DisplayImage_IsShown_WhenTheStepFails_ButNotWhenItsSkipped()
+        {
+            WriteImages();
+            var filename = Path.Combine(folder, "recipe.yaml");
+            File.WriteAllText(filename, $"working_directory: '{folder.Replace('\\', '/')}'\nsequence:\n"
+                + "  - name: skipped\n    skip_if: 'true'\n    display_image: b.svg\n    transform: { new_model_template: '1' }\n"
+                + "  - name: compare\n    display_image: a.png\n    check: { pass_template: 'false' }\n");
+
+            RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, HtmlFile = HtmlFile }).IsSuccess.Should().BeFalse();
+
+            Images(HtmlFile).Should().ContainSingle().Which.Format.Should().Be("png");
+        }
+
+        [Fact]
+        public void DisplayImage_ThatIsTooBig_IsANote()
+        {
+            File.WriteAllBytes(Path.Combine(folder, "a.png"), png.Concat(new byte[5_000_000]).ToArray());
+
+            Run($"  - name: draw\n    display_image: a.png\n{Finish}");
+
+            Images(HtmlFile).Should().BeEmpty();
+            Text(HtmlFile).Should().Contain($"An image (png, 5,000,0{png.Length} bytes), which is too big to show here");
+        }
+
+        [Fact]
+        public void DisplayImage_HidesSecrets_InItsNameAndNote()
+        {
+            Run($"  - name: draw\n    display_image: '{{{{args.api_key}}}}.png'\n{Finish}", null, "api_key=abc123");
+
+            File.ReadAllText(HtmlFile).Should().Contain("<h3>(hidden).png</h3>").And.NotContain("abc123");
+        }
+
+        [Theory]
+        [InlineData("a.png", "\"display_image\": \"a.png\"")]
+        [InlineData("[ a.png, b.png ]", "\"b.png\"")]
+        public void DisplayImage_IsInTheShape_AsItWasWritten(string setting, string shown)
+        {
+            var filename = Path.Combine(folder, "recipe.yaml");
+            File.WriteAllText(filename, $"sequence:\n  - name: draw\n    display_image: {setting}\n{Finish}");
+
+            RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, IsDrawRecipe = true, HtmlFile = HtmlFile }).IsSuccess.Should().BeTrue();
+
+            Text(HtmlFile).Should().Contain(shown);
+        }
+
         public static IEnumerable<object[]> Starts => new[]
         {
             new[] { "png", "\u0089PNG\r\n\u001a\n\0\0\0\rIHDR" },

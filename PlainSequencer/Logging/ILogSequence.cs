@@ -30,8 +30,12 @@ namespace PlainSequencer.Logging
         /// <returns>A go that isn't kept any more, or null</returns>
         SideRunRecord StartSideRun(ISequenceItemAction item, SideRunRecord sideRun);
         void EndSideRun(ISequenceItemAction item);
+        /// <summary>Whether anything is going to show pictures. If not, there's no need to find them</summary>
+        bool IsPictureKept { get; }
         /// <summary>A picture that a step made, such as a screenshot</summary>
-        void Picture(ISequenceItemAction item, string name, byte[] png);
+        void Picture(ISequenceItemAction item, string name, ImageData image);
+        /// <summary>A picture that a step should have, but that can't be shown</summary>
+        void PictureProblem(ISequenceItemAction item, string name, string problem);
         /// <summary>A step with repeat_until is about to have another go. Only the last few goes are kept</summary>
         /// <param name="go">Starts at 1</param>
         void StartGo(ISequenceItemAction item, int go);

@@ -91,7 +91,11 @@ namespace PlainSequencer.Logging
             foreach (var picture in step.Pictures)
             {
                 var name = Encode(Hide(picture.Name));
-                html.Append($"<h3>{name}</h3><img alt=\"{name}\" src=\"data:image/png;base64,{Convert.ToBase64String(picture.Png)}\">");
+                html.Append($"<h3>{name}</h3>");
+                if (picture.Image is null)
+                    html.Append($"<p class=\"cut\">{Encode(Hide(picture.Problem))}</p>");
+                else
+                    WriteImage(name, picture.Image);
             }
 
             if (step.Result is not null && !step.IsSkipped)
@@ -238,19 +242,20 @@ namespace PlainSequencer.Logging
 
             var encodedHeading = Encode(Hide(heading));
             html.Append($"<h3>{encodedHeading}</h3>");
-            WriteImage(encodedHeading, data.Image);
+            WriteImage(encodedHeading, data.Image, ". Use a save in the recipe to get it");
 
             // The text of an svg is worth having too, but for the others it only says that it's binary
             if (data.Image.IsSvg && !data.IsBinary)
                 WriteText(null, data.Text);
         }
 
-        private void WriteImage(string encodedName, ImageData image)
+        /// <param name="otherwise">What to add if it's too big, for one that isn't already in a file</param>
+        private void WriteImage(string encodedName, ImageData image, string otherwise = "")
         {
             var about = $"{(image.IsSvg ? "svg" : image.Format)}, {image.Length.ToString("N0", CultureInfo.InvariantCulture)} bytes";
             if (image.Bytes is null)
             {
-                html.Append($"<p class=\"cut\">An image ({about}), which is too big to show here. Use a save in the recipe to get it</p>");
+                html.Append($"<p class=\"cut\">An image ({about}), which is too big to show here{otherwise}</p>");
                 return;
             }
 

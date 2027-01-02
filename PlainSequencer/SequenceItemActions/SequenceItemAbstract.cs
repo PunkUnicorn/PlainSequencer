@@ -552,6 +552,8 @@ namespace PlainSequencer.SequenceItemActions
                     logProgress.Fail(this, FailMessage);
                 }
 
+                // Also when it failed, as a picture can show why
+                ShowImages();
                 logProgress.FinishedItem(this);
                 if (isFail)
                     ClearFailedResult();
@@ -559,6 +561,50 @@ namespace PlainSequencer.SequenceItemActions
                 if (Go > 0)
                     breadcrumb.RepeatNo = Go;
                 logProgress.Breadcrumb(isFail ? breadcrumb.Failed : breadcrumb.Success);
+            }
+        }
+
+        /// <summary>Adds what display_image names to the web pages. They're only for show, so nothing here can fail the step</summary>
+        private void ShowImages()
+        {
+            if (!logProgress.IsPictureKept || sequenceItem.display_image is null)
+                return;
+
+            var scribanModel = WithThisModel(MakeScribanModel());
+            foreach (var template in sequenceItem.display_image.Where(template => !string.IsNullOrWhiteSpace(template)))
+            {
+                try
+                {
+                    var answer = ScribanUtil.ScribanEvaluate(template, scribanModel);
+                    foreach (var filename in answer as IEnumerable<object> ?? new[] { answer })
+                        ShowImage(filename?.ToString().Trim());
+                }
+                catch (Exception e)
+                {
+                    logProgress.PictureProblem(this, nameof(sequenceItem.display_image), $"Couldn't work out which image to show: {e.Message}");
+                }
+            }
+        }
+
+        private void ShowImage(string filename)
+        {
+            // Such as when there's only sometimes one to show
+            if (string.IsNullOrEmpty(filename))
+                return;
+
+            try
+            {
+                var fullFilename = Path.GetFullPath(InWorkingDirectory(filename));
+                if (!File.Exists(fullFilename))
+                    logProgress.PictureProblem(this, filename, $"There's no image to show, because there's no file at {fullFilename}");
+                else if (ImageData.Load(fullFilename) is { } image)
+                    logProgress.Picture(this, filename, image);
+                else
+                    logProgress.PictureProblem(this, filename, "This file isn't a kind of image that can be shown here");
+            }
+            catch (Exception e)
+            {
+                logProgress.PictureProblem(this, filename, $"Couldn't read this image: {e.Message}");
             }
         }
 
