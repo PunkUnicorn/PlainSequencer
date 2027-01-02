@@ -40,16 +40,7 @@ namespace PlainSequencer.SequenceRecipeLoader
 
 		static private T LoadYamlFileUnguarded<T>(string filename)
 		{
-			using (var reader = new StringReader(File.ReadAllText(filename)))
-			{
-				var yaml = new YamlStream();
-
-				yaml.Load(reader);
-
-				var mapping = (YamlMappingNode)yaml.Documents[0].RootNode;
-
-				return mapping.ToPoco<T>();
-			}
+			return LoadYamlContentsUnguarded<T>(File.ReadAllText(filename));
 		}
 
 		static public T LoadYamlContentsUnguarded<T>(string contents)
@@ -60,7 +51,8 @@ namespace PlainSequencer.SequenceRecipeLoader
 
 				yaml.Load(reader);
 
-				var mapping = (YamlMappingNode)yaml.Documents[0].RootNode;
+				if (yaml.Documents.Count == 0 || yaml.Documents[0].RootNode is not YamlMappingNode mapping)
+					throw new InvalidDataException("This isn't a recipe. A recipe has settings at the top, such as sequence:, with the steps in it");
 
 				return mapping.ToPoco<T>();
 			}

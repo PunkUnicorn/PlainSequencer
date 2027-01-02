@@ -6,6 +6,7 @@ using Scriban.Syntax;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 
@@ -79,9 +80,19 @@ namespace PlainSequencer.Scriban
 			var globals = new ScriptObject();
 			globals.Import(model, renamer: renamer);
 
-			var context = new TemplateContext { MemberRenamer = renamer, LoopLimit = 0, LimitToString = 0, TryGetMember = FailForCSharpName };
+			var context = new DataContext { MemberRenamer = renamer, LoopLimit = 0, LimitToString = 0, TryGetMember = FailForCSharpName };
 			context.PushGlobal(globals);
 			return context;
+		}
+
+		/// <summary>Lets Scriban's date functions take a date that is text, as json has no dates of its own, such as {{model.created | date.to_string "%F"}}</summary>
+		private class DataContext : TemplateContext
+		{
+			public override object ToObject(SourceSpan span, object value, Type destinationType)
+				=> value is string text && (Nullable.GetUnderlyingType(destinationType) ?? destinationType) == typeof(DateTime)
+					&& DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date)
+					? date
+					: base.ToObject(span, value, destinationType);
 		}
 
 		/// <summary>

@@ -8,16 +8,20 @@ using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Recipe;
 using PlainSequencer.SequenceRecipeLoader;
+using PlainSequencer.SequenceItemActions;
 using PlainSequencer.Stuff;
+using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -794,6 +798,213 @@ sequence:
             toStdOut.ExitCode.Should().Be(expectedExitCode);
             toStdOut.StdErr.Should().BeEmpty();
             toStdOut.StdOut.Should().Contain(expectedError);
+        }
+
+        #endregion
+
+        #region second hunt: data that was changed without an error
+
+        /// <summary>Gives every request the same reply, and keeps the last request</summary>
+        private class OneReply : HttpMessageHandler, IHttpClientProvider
+        {
+            private readonly byte[] body;
+            private readonly string contentType;
+
+            public OneReply(byte[] body, string contentType)
+            {
+                this.body = body;
+                this.contentType = contentType;
+                Client = new HttpClient(this);
+            }
+
+            public HttpClient Client { get; }
+            public CookieContainer CookieContainer { get; } = new CookieContainer();
+            public HttpRequestMessage Request { get; private set; }
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                Request = request;
+                var reply = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+                reply.Content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+                return Task.FromResult(reply);
+            }
+        }
+
+        private RecipeRunner.Result RunYaml(string yaml, IHttpClientProvider api = null)
+            => RecipeRunner.Run(new CommandLineOptions { YamlFile = WriteFile("recipe.yml", yaml) }, api);
+
+        private const string Event = "{ \"start\": \"2024-01-02T03:04:05Z\", \"end\": \"2024-01-02T03:04:05.120+05:00\" }";
+
+        /// <param name="template">What to do with the event, which is the model</param>
+        private RecipeRunner.Result RunWithEvent(string template)
+            => RunYaml($"sequence:\n  - name: a\n    transform: {{ new_model_template: '{Event}' }}\n  - name: b\n    transform:\n      is_new_model_plain_text: true\n      new_model_template: '{template}'\n");
+
+        [Theory]
+        [InlineData("{{model.start}} {{model.end}}", "2024-01-02T03:04:05Z 2024-01-02T03:04:05.120+05:00")]
+        [InlineData("{{model.start | date.to_string \"%d/%m/%Y %H:%M\"}}", "02/01/2024 03:04")]
+        [InlineData("{{model.start | date.add_days 1 | date.to_string \"%F\"}}", "2024-01-03")]
+        [InlineData("{{model.start | date.parse | date.to_string \"%H:%M:%S\"}}", "03:04:05")]
+        [InlineData("{{(model.start | date.parse) < date.now}}", "true")]
+        public void DateInJson_StaysAsItCame_AndWorksWithDateFunctions(string template, string expected)
+        {
+            var result = RunWithEvent(template);
+
+            result.Error.Should().BeEmpty();
+            JsonConvert.DeserializeObject<string>(result.Output, new JsonSerializerSettings { DateParseHandling = DateParseHandling.None }).Should().Be(expected);
+        }
+
+        [Fact]
+        public void DateInJson_IsInTheResultAsItCame()
+            => RunYaml($"sequence:\n  - name: a\n    transform: {{ new_model_template: '{Event}' }}\n").Output
+                .Should().Contain("\"2024-01-02T03:04:05Z\"").And.Contain("\"2024-01-02T03:04:05.120+05:00\"");
+
+        [Theory]
+        [InlineData("007")]
+        [InlineData("010")]
+        [InlineData("-012")]
+        [InlineData("0x1F")]
+        [InlineData("NaN")]
+        [InlineData("undefined")]
+        [InlineData("// only a comment")]
+        public void TextThatIsNearlyJson_StaysAsText(string text)
+            => JToken.Parse(RunRecipe(Transform("a", text)).Output).Should().BeEquivalentTo(new JValue(text));
+
+        [Theory]
+        [InlineData("0", "0")]
+        [InlineData("0.5", "0.5")]
+        [InlineData("-3", "-3")]
+        [InlineData("true", "true")]
+        [InlineData("[1, 2,]", "[1,2]")]
+        [InlineData("// heading\n{ a: 1 }", "{\"a\":1}")]
+        public void LooseJson_IsStillData(string text, string expected)
+            => JToken.Parse(RunRecipe(Transform("a", text)).Output).ToString(Formatting.None).Should().Be(expected);
+
+        [Fact]
+        public void SaveStep_WithoutATemplate_SavesDataAsJson()
+        {
+            var saveTo = Path.Combine(folder, "out.json");
+            RunRecipe(Transform("a", "{ \"id\": 1, \"tags\": [\"x\"] }"), new SequenceItem { name = "b", save = new Save { filename = saveTo } }).IsSuccess.Should().BeTrue();
+
+            JToken.Parse(File.ReadAllText(saveTo)).ToString(Formatting.None).Should().Be("{\"id\":1,\"tags\":[\"x\"]}");
+        }
+
+        [Fact]
+        public void SaveStep_WithoutATemplate_SavesTextAsItIs()
+        {
+            var saveTo = Path.Combine(folder, "out.txt");
+            RunRecipe(Transform("a", "one\ntwo \"three\"", isText: true), new SequenceItem { name = "b", save = new Save { filename = saveTo } }).IsSuccess.Should().BeTrue();
+
+            File.ReadAllText(saveTo).Should().Be("one\ntwo \"three\"");
+        }
+
+        #endregion
+
+        #region second hunt: http
+
+        [Theory]
+        [InlineData("text/plain; charset=utf8", "caf\u00c3\u00a9", "café")]
+        [InlineData("text/plain; charset=nonsense", "caf\u00c3\u00a9", "café")]
+        [InlineData("text/plain; charset=\"utf-8\"", "caf\u00c3\u00a9", "café")]
+        [InlineData("text/plain; charset=windows-1252", "caf\u00e9 \u0093x\u0094", "café “x”")]
+        [InlineData("text/plain; charset=iso-8859-1", "caf\u00e9", "café")]
+        public void Http_ReplyIsRead_WhateverItsCharset(string contentType, string bytes, string expected)
+        {
+            var result = RunYaml("sequence:\n  - { name: a, http: { url: 'http://localhost/' } }\n", new OneReply(Encoding.Latin1.GetBytes(bytes), contentType));
+
+            result.Error.Should().BeEmpty();
+            JsonConvert.DeserializeObject<string>(result.Output).Should().Be(expected);
+        }
+
+        [Theory]
+        [InlineData("Authorization", "my:key=1")]
+        [InlineData("User-Agent", "tester (")]
+        [InlineData("If-None-Match", "abc")]
+        public void Http_HeaderIsSent_EvenIfDotnetThinksItsValueIsWrong(string name, string value)
+        {
+            var api = new OneReply(Encoding.UTF8.GetBytes("1"), "text/plain");
+            var result = RunYaml($"sequence:\n  - name: a\n    http:\n      url: http://localhost/\n      header:\n        - {{ key: {name}, value: '{value}' }}\n", api);
+
+            result.Error.Should().BeEmpty();
+            api.Request.Headers.NonValidated[name].ToString().Should().Be(value);
+        }
+
+        [Fact]
+        public void Http_HeaderWithANewLine_IsntSent_AsItWouldBeTwoHeaders()
+        {
+            var api = new OneReply(Encoding.UTF8.GetBytes("1"), "text/plain");
+            var result = RunYaml("sequence:\n  - name: a\n    http:\n      url: http://localhost/\n      header:\n        - { key: X-City, value: \"Rome\\r\\nX-Other: 1\" }\n", api);
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("The header 'X-City' has a new line in its value");
+            api.Request.Should().BeNull();
+        }
+
+        [Fact]
+        public void Http_ContentTypeAsAHeader_SaysWhatToUseInstead()
+            => RunYaml("sequence:\n  - name: a\n    http:\n      url: http://localhost/\n      header:\n        - { key: Content-Type, value: text/xml }\n").Error
+                .Should().Contain("Use the http's content_type instead");
+
+        #endregion
+
+        #region second hunt: mistakes that crashed, or had an error that didn't help
+
+        [Theory]
+        [InlineData("client_timeout_seconds: 0\nsequence:\n  - { name: a, transform: { new_model_template: '1' } }\n", "client_timeout_seconds of 0. It must be from 1 to")]
+        [InlineData("client_timeout_seconds: 2147484\nsequence:\n  - { name: a, transform: { new_model_template: '1' } }\n", "client_timeout_seconds of 2147484. It must be from 1 to")]
+        [InlineData("sequence:\n  - { name: a, max_retries: -1, transform: { new_model_template: '1' } }\n", "'a' has a max_retries of -1")]
+        [InlineData("sequence:\n  - { name: a, take_only_n: -1, transform: { new_model_template: '1' } }\n", "'a' has a take_only_n of -1")]
+        [InlineData("sequence:\n  - { name: a, http: { url: x, header: { accept: text/plain } } }\n", "sequence[0].http.header (in step 'a') has to be a list. In yaml each item starts with a dash, such as - { key: city, value: Rome }")]
+        [InlineData("sequence: { name: a, transform: { new_model_template: '1' } }\n", "sequence has to be a list")]
+        [InlineData("just text", "This isn't a recipe")]
+        [InlineData("", "This isn't a recipe")]
+        public void Mistake_IsFoundBeforeTheRecipeRuns(string yaml, string expected)
+        {
+            // Through stdin, as the error from loading a file goes straight to the console
+            var original = Console.In;
+            try
+            {
+                Console.SetIn(new StringReader(yaml));
+                var result = RecipeRunner.Run(new CommandLineOptions { IsStdIn = true });
+
+                result.IsSuccess.Should().BeFalse();
+                result.Error.Should().Contain(expected);
+                result.Progress.Should().BeEmpty();
+            }
+            finally { Console.SetIn(original); }
+        }
+
+        [Fact]
+        public void Check_ThatIsntTrueOrFalse_SaysWhatItGave()
+            => RunYaml("sequence:\n  - { name: a, check: { pass_template: '{{1 + 1}}' } }\n").Error.Should().Contain("has to give true or false, but gave '2'");
+
+        #endregion
+
+        #region second hunt: the diagram
+
+        [Fact]
+        public void Diagram_NamesCantBreakItsNotation()
+        {
+            var notation = RunRecipe(Transform("get: a -> b", "1"), Transform("x, y", "1"), Transform("two\nlines", "1")).Notation;
+
+            notation.Should().Contain("\nget a b->x y:").And.Contain("\nx y->two lines:").And.Contain("\nnote over x y:");
+        }
+
+        [Theory]
+        [InlineData("{ \"a\": [1, 2], \"b\": 1 }", "\"a\": 2 items")]
+        [InlineData("{ \"a\": { \"x\": 1 } }", "\"a\": 1 field")]
+        [InlineData("{ \"a\": null }", "\"a\": null")]
+        [InlineData("{ \"a\": \"one \\\"two\\\" \\\\\" }", "\"a\": \"one \\\"two\\\" \\\\\"")]
+        [InlineData("[{ \"a\": 1 }, { \"a\": 2 }]", "2 items")]
+        [InlineData("[[1, 2], 3]", "2 items")]
+        [InlineData("[]", "")]
+        [InlineData("{}", "")]
+        public void Snapshot_HasTheSameTitleAndLength_AsAllOfItsJson(string json, string title)
+        {
+            var data = SequenceItemStatic.GetResponseItems(null, null, json);
+            var snapshot = DataSnapshot.Of(data);
+
+            snapshot.Title.Should().Be(title);
+            snapshot.JsonLength.Should().Be(JsonConvert.SerializeObject(data).Length);
         }
 
         #endregion

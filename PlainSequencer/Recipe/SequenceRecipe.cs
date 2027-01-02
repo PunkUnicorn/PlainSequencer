@@ -410,7 +410,7 @@ end{{end}}";
 		/// </summary>
 		public string filename { get; set; }
 		/// <summary>
-		/// Leave it out to save the result of the step this save is part of. A step that is only a save has what it was given instead
+		/// Leave it out to save the result of the step this save is part of. A step that is only a save has what it was given instead. Data is saved as json
 		/// </summary>
 		public string content_template { get; set; }
 		/// <summary>
@@ -434,8 +434,10 @@ end{{end}}";
 		public string pass_template { get; set; }
 		public bool IsPass(object model)
         {
-			var result = bool.Parse(ScribanUtil.ScribanParse(pass_template, model));
-			return result;
+			var answer = ScribanUtil.ScribanParse(pass_template, model);
+			return bool.TryParse(answer, out var isPass)
+				? isPass
+				: throw new System.InvalidOperationException($"The pass_template has to give true or false, but gave '{answer.Trim()}'\npass_template: {pass_template}");
 		}
 
 		// combined with the step's start_breadcrumb, fail_breadcrumb and success_breadcrumb

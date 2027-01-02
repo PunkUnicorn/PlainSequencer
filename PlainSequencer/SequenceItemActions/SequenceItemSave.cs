@@ -1,4 +1,5 @@
-﻿using PlainSequencer.Logging;
+﻿using Newtonsoft.Json;
+using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Scriban;
 using PlainSequencer.SequenceItemSupport;
@@ -19,14 +20,14 @@ namespace PlainSequencer.SequenceItemActions
 
             logProgress.Progress(this, $"Saving model...", SequenceProgressLogLevel.Brief);
 
-            // Without a template, a save step is of what it was given
-            var contentTemplate = save.content_template ?? "{{model}}";
-
-            logProgress.Progress(this, $"Save content template:\n{contentTemplate}\nfilename template:{save.filename}", SequenceProgressLogLevel.Diagnostic);
+            logProgress.Progress(this, $"Save content template:\n{save.content_template ?? "{{model}}"}\nfilename template:{save.filename}", SequenceProgressLogLevel.Diagnostic);
 
             var scribanModel = MakeScribanModel();
 
-            TextResponse = ScribanUtil.ScribanParse(contentTemplate, scribanModel);
+            // Without a template, a save step is of what it was given. Data is json, the same as in a save inside another step
+            TextResponse = save.content_template is not null ? ScribanUtil.ScribanParse(save.content_template, scribanModel)
+                : model is null ? ""
+                : model as string ?? JsonConvert.SerializeObject(model, Formatting.Indented);
             BytesResponse = GetBytes(TextResponse);
 
             var filename = await SaveAsync(save, TextResponse, BytesResponse, scribanModel);
