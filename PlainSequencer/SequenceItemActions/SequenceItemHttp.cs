@@ -10,6 +10,7 @@ using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -96,7 +97,7 @@ namespace PlainSequencer.SequenceItemActions
             response = null;
 
             // Every attempt needs its own request, a HttpRequestMessage can only be sent once
-            var httpResponse = await SendAsync(MakeRequest(), cancelToken);
+            var httpResponse = await SendAsync(await MakeRequestAsync(cancelToken), cancelToken);
             if (FindStatusProblem(httpResponse) is string failMessage)
             {
                 if (IsRetryLeft)
@@ -168,7 +169,7 @@ namespace PlainSequencer.SequenceItemActions
         // For older charsets that some websites still use, such as windows-1252
         static SequenceItemHttp() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-        private HttpRequestMessage MakeRequest()
+        private async Task<HttpRequestMessage> MakeRequestAsync(CancellationToken cancelToken)
         {
             var http = sequenceItem.http;
 
@@ -180,7 +181,8 @@ namespace PlainSequencer.SequenceItemActions
             foreach (var query in http.query ?? new())
                 WorkingUri = QueryHelpers.AddQueryString(WorkingUri, ParseName(query.Key, nameof(http.query)), ScribanUtil.ScribanParse(query.Value, requestModel));
 
-            if (http.body != null)
+            var upload = await MakeUploadAsync(contentTypeSetting, cancelToken);
+            if (upload is null && http.body != null)
                 WorkingBody = ScribanUtil.ScribanParse(http.body, requestModel);
 
             var contentType = contentTypeSetting.Length > 0 ? contentTypeSetting : request.Headers.Accept.First().MediaType;
@@ -190,7 +192,9 @@ namespace PlainSequencer.SequenceItemActions
             request.RequestUri = new Uri(WorkingUri);
 
             // Without a body, most methods shouldn't say what type it is. Some APIs refuse a DELETE that says it has JSON, but has nothing in it
-            if (!string.IsNullOrEmpty(WorkingBody) || UsuallyHasBody(request.Method))
+            if (upload is not null)
+                request.Content = upload;
+            else if (!string.IsNullOrEmpty(WorkingBody) || UsuallyHasBody(request.Method))
             {
                 var contentHeader = MediaTypeHeaderValue.Parse(contentType);
                 contentHeader.CharSet ??= Encoding.UTF8.WebName;
@@ -203,11 +207,75 @@ namespace PlainSequencer.SequenceItemActions
                 : $" (retry {ActionExecuteCount - 1})";
 
             logProgress.DataOutProgress(this, $"HTTP {WorkingMethod} {WorkingUri}{attemptDescription}...", SequenceProgressLogLevel.Brief);
-            if (http.body != null)
+            foreach (var note in uploadNotes)
+                logProgress.DataOutProgress(this, note, SequenceProgressLogLevel.Brief);
+            if (WorkingBody != null)
                 logProgress.DataOutProgress(this, $" using content body \n'{WorkingBody}'\n...", SequenceProgressLogLevel.Diagnostic);
 
             return request;
         }
+
+        /// <summary>What an attempt sends from files, and how big they are</summary>
+        private readonly List<string> uploadNotes = new();
+
+        /// <returns>The body_file or form, or null if there isn't one</returns>
+        private async Task<HttpContent> MakeUploadAsync(string contentTypeSetting, CancellationToken cancelToken)
+        {
+            uploadNotes.Clear();
+            var http = sequenceItem.http;
+
+            if (HasBodyFile(http))
+            {
+                var (filename, bytes) = await ReadUploadAsync(http.body_file, nameof(http.body_file), cancelToken);
+                var type = contentTypeSetting.Length > 0 ? contentTypeSetting : FileTypes.Of(filename);
+                uploadNotes.Add($" sending {bytes.Length} bytes from '{filename}' as {type}...");
+
+                var content = new ByteArrayContent(bytes);
+                content.Headers.ContentType = MediaTypeHeaderValue.Parse(type);
+                return content;
+            }
+
+            if (!HasForm(http))
+                return null;
+
+            var form = new FormWriter();
+            foreach (var entry in http.form)
+            {
+                var key = ParseName(entry.key, nameof(http.form));
+                var type = ScribanUtil.ScribanParse(entry.content_type ?? "", requestModel).Trim();
+                // It would start another header, which could come from an API's data
+                if (type.AsSpan().ContainsAny('\r', '\n'))
+                    throw new NoRetryException($"The form's '{key}' has a new line in its content_type, which can't be sent");
+
+                if (string.IsNullOrWhiteSpace(entry.file))
+                {
+                    form.Add(key, filename: null, type.Length > 0 ? type : null, Encoding.UTF8.GetBytes(ScribanUtil.ScribanParse(entry.value, requestModel)));
+                    continue;
+                }
+
+                var (filename, bytes) = await ReadUploadAsync(entry.file, $"form's '{key}'", cancelToken);
+                var sentAs = ScribanUtil.ScribanParse(entry.filename ?? "", requestModel).Trim();
+                if (type.Length == 0)
+                    type = FileTypes.Of(filename);
+                uploadNotes.Add($" sending {bytes.Length} bytes from '{filename}' as {type}, in the form's '{key}'...");
+                form.Add(key, sentAs.Length > 0 ? sentAs : Path.GetFileName(filename), type, bytes);
+            }
+            return form.ToContent();
+        }
+
+        /// <summary>It's read for each attempt, as it could still be on its way. All at once, so that it isn't left open</summary>
+        private async Task<(string Filename, byte[] Bytes)> ReadUploadAsync(string template, string setting, CancellationToken cancelToken)
+        {
+            var filename = ScribanUtil.ScribanParse(template, requestModel).Trim();
+            if (filename.Length == 0)
+                throw new NoRetryException($"The {setting} gave a blank filename, so there is nothing to send");
+
+            return (filename, await File.ReadAllBytesAsync(InWorkingDirectory(filename), cancelToken));
+        }
+
+        internal static bool HasBodyFile(Http http) => !string.IsNullOrWhiteSpace(http.body_file);
+
+        internal static bool HasForm(Http http) => http.form is { Count: > 0 };
 
         private static bool UsuallyHasBody(HttpMethod method) => method == HttpMethod.Post || method == HttpMethod.Put || method == HttpMethod.Patch;
 
@@ -237,7 +305,10 @@ namespace PlainSequencer.SequenceItemActions
                     throw new NoRetryException($"'{name}' can't be one of the request's headers. {(name.Equals("content-type", StringComparison.OrdinalIgnoreCase) ? "Use the http's content_type instead" : "It isn't a valid name, or is for the content instead of the request")}");
             }
 
-            if (request.Headers.Accept.Count == 0)
+            if (request.Headers.Accept.Count == 0 && (HasBodyFile(sequenceItem.http) || HasForm(sequenceItem.http)))
+                // The reply to a picture is hardly ever a picture
+                request.Headers.Add("accept", "*/*");
+            else if (request.Headers.Accept.Count == 0)
                 request.Headers.Add("accept", MediaTypeHeaderValue.Parse(contentType.Length > 0 ? contentType : "text/plain").MediaType);
 
             return request;

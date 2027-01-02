@@ -480,7 +480,7 @@ There are hints for:
 - A mistake in a breadcrumb, [title](#choosing-what-the-pictures-show) or `display_image`.
 - `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`.
 - A [`repeat_until`](#repeating-a-step) that only uses `model`, so its answer never changes, or a `transform` that gives the same result every go.
-- An `http` step with a `body` but no `method`.
+- An `http` step with a `body`, `body_file` or `form`, but no `method`.
 - A variable with the same name as something of Scriban's own, such as `date`.
 - Another recipe that uses `{{args.city}}`, when its step [doesn't give it](#what-the-other-recipe-gets) a `city`. There's no hint if it copes without one, as in `{{args.city ?? 'Rome'}}` or `{{if args.city}}`.
 
@@ -646,6 +646,8 @@ Mistakes in the recipe:
   'get people' has http and load. A step can only be one kind, so make each a step of its own
 ```
 
+An `http` can only send one thing, so more than one of `body`, `body_file` and [`form`](#uploading-files) is a mistake too.
+
 To save a step's result, put the `save` inside its `http`, `run` or other section, not next to it.
 
 ```yaml
@@ -720,7 +722,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | One line in an `--args-file`, where a value has something like `,b=2` in it | That starts another value, unless it's in quotes |
 | `{{this_model}}`, where there's [no result yet](#what-each-setting-can-use) | It's blank. Something inside it fails the step |
 | A variable with the same name as one of Scriban's own groups of functions, such as `date` or `string` | It replaces them in later steps, so `{{date.now}}` is blank |
-| An `http` step with a `body` but no `method`, or one that its template leaves blank | It's sent as a [`get`](#http-methods), not a `post` |
+| An `http` step with a `body`, `body_file` or `form`, but no `method`, or one that its template leaves blank | It's sent as a [`get`](#http-methods), not a `post` |
+| A file put in a `body` with a template, such as `body: '{{binary}}'` | It isn't the file's bytes that are sent, as a template is always text. Use [`body_file`](#uploading-files) |
 | A template without its `{{`, such as `{model.name}}` | It's only text, so it's used just as it's written |
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
 | A [`display_image`](#showing-an-image-from-a-file) that can't be shown | The web page has a note to say why |
@@ -1843,7 +1846,7 @@ Templates can use all three, and they are always full paths, except that `{{work
 
 | Setting | Used by | If left out |
 |---|---|---|
-| `working_directory` | Saves, loads, screenshots and pictures of failed pages | Where you started PlainSequencer |
+| `working_directory` | Saves, loads, [uploads](#uploading-files), screenshots and pictures of failed pages | Where you started PlainSequencer |
 | `command_directory` | The programs of `run` steps, and the code and files of `python` steps | Where you started PlainSequencer |
 
 This uses all three. It loads a file from where you started, saves in a new folder each run, and has its Python files in a folder called `tools`:
@@ -1882,9 +1885,9 @@ An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`
 - A `head` has no reply to read, so its result is blank. Its saves and `new_variables` can use `response`, such as `{{response.headers["content-length"]}}`.
 - `connect` is a [mistake](#mistakes-in-recipes), as it's for asking a proxy for a connection instead of making a request.
 - A reply that's compressed with `gzip`, `deflate` or `br` is expanded, including in its saves. Requests don't ask for one, unless you add an `accept-encoding` to the `header`.
-- A file is sent as a web page's form would send it, with a `content_type` of `multipart/form-data; boundary=` and a word of your own. `PlainSequencer/challenge3.yaml` does that.
+- To send a file, such as a photo, see [Uploading files](#uploading-files).
 
-All of a request can come from templates: the `url`, `method`, `content_type` and `body`, and both the `key` and `value` of each `header` and `query`. So one step can send a whole table of test cases, such as `requests.csv`:
+All of a request can come from templates: the `url`, `method`, `content_type`, `body`, `body_file` and everything in a `form`, and both the `key` and `value` of each `header` and `query`. So one step can send a whole table of test cases, such as `requests.csv`:
 
 ```
 method,path,type,filter,filter_value,body
@@ -1914,6 +1917,43 @@ sequence:
 ```
 
 A blank `method` or `content_type` is the same as leaving it out, but a blank `key` fails the step.
+
+### Uploading files
+
+Some APIs want a file by itself, as the whole `body`. Give its filename as the `body_file`:
+
+```yaml
+  - name: change the picture
+    http:
+      method: put
+      url: https://example.com/people/1/picture
+      body_file: ann.jpg
+```
+
+Others want a form, as a web page sends one that has files in it. Each entry of the `form` has a `key`, and either a `value` or a `file`:
+
+```yaml
+  - name: add a photo
+    http:
+      method: post
+      url: https://example.com/photos
+      form:
+        - key: title
+          value: 'Photo of {{model.name}}'
+        - key: photo
+          file: 'photos/{{model.id}}.jpg'
+```
+
+If you don't know which one an API wants, look for `multipart/form-data` in its documentation, which means a `form`. So does `-F` in an example that uses `curl`.
+
+- **The folder:** filenames are relative to the recipe's [`working_directory`](#settings-for-longer-sequences), the same as for a `load`. So a step can upload what an earlier one saved, such as a screenshot, or a picture from an `http` reply that was saved with `is_content_binary`.
+- **The type:** it goes by the file's name, such as `image/jpeg` for a `.jpg`. Kinds that PlainSequencer doesn't know are sent as `application/octet-stream`, which only means a file. To say something else, set the `content_type`, beside `body_file` or inside the form's entry. A `form` itself is always `multipart/form-data`, so it's a [mistake](#mistakes-in-recipes) to set one beside it.
+- **The name:** an entry's `filename` is what to say that the file is called, if it isn't its own name. That's also a way to test what an API does with an odd one.
+- **Several files:** give each an entry of its own. They can have the same `key`, if that's what the API wants.
+- **The reply:** anything is accepted, unless the `header` has an `accept`. Otherwise sending a picture would ask for one back.
+- **Size:** a file is read all at once, and can't be over 2 GB. Sending it has to fit in the recipe's `client_timeout_seconds`, which is 90 if left out.
+
+An `http` can only have one of `body`, `body_file` and `form`. The step fails if a file isn't there. The pictures of the run say which files were sent, and how big they were. To show one in the web pages too, add a [`display_image`](#showing-an-image-from-a-file) with the same filename.
 
 ### Expecting an API to refuse
 

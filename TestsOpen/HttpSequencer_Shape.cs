@@ -181,6 +181,18 @@ fail_hole:
         }
 
         [Fact]
+        public void AForm_IsShown_WithoutTheSettingsItsEntriesLeaveOut()
+        {
+            Shape(@"
+sequence:
+  - name: send
+    http: { url: x, method: post, form: [ { key: photo, file: cat.jpg } ] }
+").Error.Should().BeEmpty();
+
+            WebUtility.HtmlDecode(Read("run.html")).Should().Contain("\"cat.jpg\"").And.NotContain("\"filename\"");
+        }
+
+        [Fact]
         public void HiddenText_AndWhatABrowserTypes_ArentShown()
         {
             Shape(@"

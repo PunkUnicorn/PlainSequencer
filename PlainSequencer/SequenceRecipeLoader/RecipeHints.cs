@@ -66,8 +66,8 @@ namespace PlainSequencer.SequenceRecipeLoader
             if (fanOutSettings.Any() && !item.is_fan_out && !item.IsFanOutLeftOut())
                 yield return $"has is_fan_out: false, so its {RecipeChecker.JoinWithAnd(fanOutSettings)} {(fanOutSettings.Length > 1 ? "are" : "is")} ignored";
 
-            if (!string.IsNullOrWhiteSpace(item.http?.body) && item.http.IsMethodLeftOut())
-                yield return "has an http body but no method, so it's sent as a get. To send it as a post, add method: post";
+            if (RecipeChecker.FindBodies(item.http).FirstOrDefault() is string body && item.http.IsMethodLeftOut())
+                yield return $"has an http {body} but no method, so it's sent as a get. To send it as a post, add method: post";
 
             // If it has anything else in it, that could be what changes, such as the time
             var until = item.repeat_until ?? "";

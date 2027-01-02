@@ -700,6 +700,31 @@ end{{end}}";
 	//	//public bool response_content_is_binary { get; set; }
 	//}
 
+	/// <summary>Has a value or a file. More than one can have the same key, such as for several files</summary>
+	public class FormEntry
+	{
+		/// <summary>
+		/// The name of the field. One that is blank fails the step
+		/// </summary>
+		public string key { get; set; }
+		/// <summary>
+		/// Text. For a field with nothing in it, use ''
+		/// </summary>
+		public string value { get; set; }
+		/// <summary>
+		/// A file to upload, relative to the recipe's working_directory
+		/// </summary>
+		public string file { get; set; }
+		/// <summary>
+		/// What to say the file is called. If left out or blank it's the file's own name, without its folder
+		/// </summary>
+		public string filename { get; set; }
+		/// <summary>
+		/// What type to say it is. If left out or blank it goes by the file's own name, such as image/jpeg for a .jpg, and a value doesn't have one
+		/// </summary>
+		public string content_type { get; set; }
+	}
+
 	public class Http : IStepSettingsWithSaves
 	{
 		[TextIs(TextKind.OnlyForShow)]
@@ -714,7 +739,9 @@ end{{end}}";
 		//public string base_url { get; set; }
 		public string url { get; set; }
 		/// <summary>
-		/// The type of the body, such as application/json. Also what to accept, unless there is an accept header. text/plain if left out or blank
+		/// The type of the body, such as application/json. Also what to accept, unless there is an accept header. text/plain if left out or blank.
+		/// With a body_file it's the type of the file, and if left out or blank it goes by the file's name, such as image/jpeg for a .jpg. A form has a type of its own, so can't have this.
+		/// With either of those, anything is accepted, unless there is an accept header
 		/// </summary>
 		public string content_type { get; set; }
 		/// <summary>
@@ -729,6 +756,14 @@ end{{end}}";
 		/// Sent with any method, even get
 		/// </summary>
 		public string body { get; set; }
+		/// <summary>
+		/// A file to send as the body, just as it is, such as a picture. Relative to the recipe's working_directory. A step can only have one of body, body_file and form
+		/// </summary>
+		public string body_file { get; set; }
+		/// <summary>
+		/// A form to send as the body, as a web page sends one that has files in it, which is multipart/form-data
+		/// </summary>
+		public List<FormEntry> form { get; set; }
 		/// <summary>
 		/// The statuses that the reply can have, such as 404 to check that something isn't there. Any other fails the step, even a 200.
 		/// A status, all of a kind such as 4xx, a list of those, or any. If left out or blank, it's any success, which is 200 to 299.

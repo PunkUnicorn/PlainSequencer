@@ -106,6 +106,12 @@ namespace PlainSequencer.Logging
                 else if (setting.Value is JObject section && type.GetProperty(setting.Name)?.PropertyType is { } sectionType && typeof(IStepSettings).IsAssignableFrom(sectionType))
                     WithoutDefaults(section, sectionType);
             }
+
+            // Such as the entries of a form, which hardly ever have all of their settings
+            foreach (var leftOut in settings.Properties().Select(setting => setting.Value).OfType<JArray>()
+                .SelectMany(list => list.OfType<JObject>()).SelectMany(entry => entry.Properties()).Where(setting => setting.Value.Type == JTokenType.Null).ToArray())
+                leftOut.Remove();
+
             return settings;
         }
     }

@@ -76,6 +76,9 @@ namespace PlainSequencer.SequenceRecipeLoader
             if (ExpectedStatus.FindProblem((item?.http?.expect_status ?? new()).Where(text => !(text ?? "").Contains("{{"))) is string statusProblem)
                 yield return statusProblem;
 
+            foreach (var problem in FindBodyProblems(item?.http))
+                yield return problem;
+
             if (IsOnlyText(item?.skip_if))
                 yield return $"has a skip_if of {item.skip_if.Trim()}, which is only text. Put it in braces, as in '{{{{model.total == 0}}}}'";
 
@@ -198,6 +201,47 @@ namespace PlainSequencer.SequenceRecipeLoader
         /// <summary>A method can be a template. What those give is checked when the step runs</summary>
         private static string FindMethodProblem(Http http)
             => http is null || http.method.Contains("{{") ? null : SequenceItemHttp.FindMethodProblem(http.method);
+
+        private static IEnumerable<string> FindBodyProblems(Http http)
+        {
+            if (http is null)
+                yield break;
+
+            var bodies = FindBodies(http).ToArray();
+            if (bodies.Length > 1)
+                yield return $"has an http with {JoinWithAnd(bodies)}. Only one of them can be sent";
+
+            if (!SequenceItemHttp.HasForm(http))
+                yield break;
+
+            if (!string.IsNullOrWhiteSpace(http.content_type))
+                yield return "has an http with content_type and form. A form is always multipart/form-data, so leave out the content_type. Each entry of the form can have one of its own";
+
+            foreach (var (entry, index) in http.form.Select((entry, index) => (entry, index)))
+            {
+                var place = $"has {(string.IsNullOrWhiteSpace(entry?.key) ? $"entry {index + 1}" : $"'{entry.key.Trim()}'")} in its form";
+                var hasFile = !string.IsNullOrWhiteSpace(entry?.file);
+                if (hasFile && !string.IsNullOrEmpty(entry.value))
+                    yield return $"{place} with value and file. It can only have one of them";
+                else if (!hasFile && entry?.value is null)
+                    yield return $"{place} with no value or file. If it's meant to be blank, use value: ''";
+                else if (!hasFile && !string.IsNullOrWhiteSpace(entry.filename))
+                    yield return $"{place} with a filename but no file. The file is what to upload, and the filename is only what to call it";
+            }
+        }
+
+        /// <summary>The settings that say what an http step sends. In these, blank is the same as leaving it out</summary>
+        internal static IEnumerable<string> FindBodies(Http http)
+        {
+            if (!string.IsNullOrWhiteSpace(http?.body))
+                yield return nameof(Http.body);
+
+            if (http is not null && SequenceItemHttp.HasBodyFile(http))
+                yield return nameof(Http.body_file);
+
+            if (http is not null && SequenceItemHttp.HasForm(http))
+                yield return nameof(Http.form);
+        }
 
         /// <summary>A name in new_variables can be a template. What those give is checked when the step runs</summary>
         private static IEnumerable<string> FindVariableNames(SequenceItem item)
