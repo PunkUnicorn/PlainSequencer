@@ -27,6 +27,9 @@ namespace PlainSequencer.SequenceItemSupport
             Make<Ask, SequenceItemAsk>(nameof(SequenceItem.ask), item => item.ask, canRepeat: true)
         };
 
+        /// <summary>A step with no kind, which only passes on its model. It isn't in <see cref="All"/>, as it has no section. RecipeChecker makes sure that it has a fan out or new_variables to do</summary>
+        public static StepType PassOn { get; } = new StepType("pass on", null, typeof(SequenceItemPassOn), "{{settings.name}}", _ => null, canRepeat: false);
+
         private readonly Func<SequenceItem, IStepSettings> getSettings;
 
         private StepType(string name, Type settingsClass, Type stepClass, string defaultBreadcrumb, Func<SequenceItem, IStepSettings> getSettings, bool canRepeat)
@@ -44,7 +47,7 @@ namespace PlainSequencer.SequenceItemSupport
             where TStep : SequenceItemAbstract
             => new StepType(name, typeof(TSettings), typeof(TStep), new TSettings().breadcrumb, getSettings, canRepeat);
 
-        /// <summary>What its section is called in the recipe</summary>
+        /// <summary>What its section is called in the recipe, and what the pictures say it is</summary>
         public string Name { get; }
         public Type SettingsClass { get; }
         public Type StepClass { get; }
@@ -57,7 +60,6 @@ namespace PlainSequencer.SequenceItemSupport
         public IStepSettings GetSettings(SequenceItem item) => getSettings(item);
 
         public static StepType Of(SequenceItem item)
-            => All.FirstOrDefault(type => type.GetSettings(item) is not null)
-                ?? throw new ArgumentException($"Unknown sequence item type sequence item named: '{item.name}'");
+            => All.FirstOrDefault(type => type.GetSettings(item) is not null) ?? PassOn;
     }
 }

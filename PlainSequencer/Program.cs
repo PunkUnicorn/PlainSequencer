@@ -14,6 +14,7 @@ using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace PlainSequencer
@@ -160,7 +161,7 @@ namespace PlainSequencer
                 builder.RegisterType<ConsoleKeyboard>().As<IKeyboard>().SingleInstance();
                 builder.RegisterInstance(new TypingLine());
 
-                foreach (var stepType in StepType.All)
+                foreach (var stepType in StepType.All.Append(StepType.PassOn))
                     builder.RegisterType(stepType.StepClass)
                         .PropertiesAutowired(AutofacInjectedAttribute.AutofacInjectedAttributeOnly)
                         .InstancePerDependency();

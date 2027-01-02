@@ -171,7 +171,7 @@ Anything without an `=` in a file or in `--args`, a name that's there twice, or 
 
 ## Kinds of step
 
-[Every step and setting](docs/steps.md) has the details of these, and every setting that a recipe can have. Each step has a `name`, and one of these:
+[Every step and setting](docs/steps.md) has the details of these, and every setting that a recipe can have. Each step has a `name`, and usually one of these:
 
 | Kind | What it does | Its result |
 |---|---|---|
@@ -186,6 +186,8 @@ Anything without an `=` in a file or in `--args`, a name that's there twice, or 
 | [`recipe`](docs/steps.md#recipe) | Runs [another recipe](#using-other-recipes), then comes back | The other recipe's result |
 | [`fork`](docs/steps.md#fork) | Runs [another recipe](#going-off-on-another-trail) to its end, then carries on | What it was given |
 | [`ask`](docs/steps.md#ask) | Waits for a person to [answer a question](docs/steps.md#ask) | The answer, as text |
+
+A step with none of these only passes on what it was given. That's for when all you want is to [fan out](#only-fanning-out), or to make some `new_variables`.
 
 If a result is JSON, it becomes data, so later templates can use parts of it, such as `{{model.price}}`.
 
@@ -758,7 +760,7 @@ Names starting with an underscore, such as `_note`, are left alone, so you can u
 
 A true or false setting with nothing after it, such as `is_continue_on_failure:`, also stops the recipe. Give it a value, or leave the line out for false.
 
-A step can only be one kind, so one with both `http` and `load` stops the recipe too, before any of it runs. So does a recipe with no steps, a step with nothing to do, or a `load` of more than one file:
+A step can only be one kind, so one with both `http` and `load` stops the recipe too, before any of it runs. So does a recipe with no steps, a step with [nothing to do](docs/steps.md#a-step-with-no-kind), or a `load` of more than one file:
 
 ```
 Mistakes in the recipe:
@@ -856,6 +858,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | `is_fail_to_sequence: false` beside the `sequence` of a [`fail_hole`](docs/steps.md#the-fail-hole) | Its steps never run |
 | A `save` with no `filename` | Nothing is saved |
 | A fan out with an empty list | The step and everything after it are skipped |
+| A step with `is_fan_out` or `new_variables`, but its `http`, `run` or other section is missing or has nothing in it | It [only does those](docs/steps.md#a-step-with-no-kind), and passes on its model |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
 | A `repeat_until` that is blank, such as from `{{this_model.redy}}` | It counts as not true yet, so the step [runs again](#repeating-a-step) until the limit |
 | A `repeat_until` with no `repeat_model` | Every go has the same model, so nothing builds up from one to the next |
@@ -927,6 +930,26 @@ sequence:
       filename: 'letter to {{model.name}}.txt'
       content_template: 'Dear {{model.name}}, you are number {{peer_index}}.'
 ```
+
+### Only fanning out
+
+The step that fans out doesn't have to do anything else. Without an `http`, `run` or other section, it only passes on each item to the steps after it:
+
+```yaml
+sequence:
+  - name: get two people
+    transform:
+      new_model_template: '{ "people": [ "Ann", "Bob" ] }'
+  - name: fan out per person
+    is_fan_out: true
+    fan_out_model: '{{model.people}}'
+  - name: greet
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'Hello {{model}}, you are number {{fan_out_no}}'
+```
+
+If it's the last step, the recipe's result is the list.
 
 ### Telling items apart
 
