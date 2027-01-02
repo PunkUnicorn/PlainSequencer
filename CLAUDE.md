@@ -27,7 +27,7 @@ dotnet run --project DocsToHtml
 - `HttpSequencer_HttpMethods.cs` covers the `method`, `content_type`, `body`, and `header` and `query` names of `http` steps, by reading the raw request that was sent.
 - `HttpSequencer_Uploads.cs` covers `body_file` and `form`, with the same `RawServer` as those.
 - `HttpSequencer_ExpectStatus.cs` covers `expect_status`, and `response` outside of the saves.
-- `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
+- `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, having nothing to fan out, and steps with no kind.
 - `HttpSequencer_BrokenTemplates.cs` covers templates that are found to be broken before the recipe runs, and checks that no setting is missed.
 - `HttpSequencer_CheckRecipe.cs` covers `--check-recipe` and its hints. Add to its `FineRecipe` anything that a hint is wrongly given for.
 - `HttpSequencer_SkipIf.cs` covers `skip_if` and `skip_breadcrumb`, and how a skipped step is drawn.
@@ -102,6 +102,8 @@ Steps can run at the same time, with `fan_out_max_at_once`, so anything they sha
 
 `SequenceRecipeLoader/RecipeHints.cs` finds the hints for `--check-recipe`, and `Scriban/TemplateNames.cs` works out which names a template needs. Anything that only some templates can use goes in `BuiltInNames.OnlyInSome`, and where it can be used goes in `RecipeHints.InAStep`.
 
+`StepType.PassOn` is for a step with no kind, and isn't in `StepType.All`, as it has no section. So `GetSettings` is null for it.
+
 To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, such as its breadcrumb and the check for steps with more than one kind, comes from that list. A test checks that nothing is missing from it.
 
 `DocsToHtml` is a program of its own, which turns `README.md` and `docs/steps.md` into one web page, `docs/PlainSequencer.html`. `DocsPage.cs` does it with Markdig, and the styles are in `DocsPage.html`. GitHub makes the page too, and keeps it with the results of its tests.
@@ -127,6 +129,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - A variable with a built-in name is an error. It used to replace the built-in one in every later step, and one called `step` would break the default `stderr_template`, just when something has failed.
 - `skip_if` is a setting for any step, rather than a kind of step, so that the condition is beside what it's for. A blank one runs the step, so that it can come from an `--args` that wasn't given.
 - A skipped step passes on its model, because the steps after it have to be given something. It doesn't skip those too, as an empty fan-out does.
+- A step with no kind has to have `is_fan_out` or `new_variables`, as those are the only settings that do something for later steps by themselves. Any other is more likely to be a kind that was forgotten. With `is_fan_out: false` it's allowed too, so that a fan out can be turned off.
 - `is_fan_out` is the only switch for a fan-out, so that a recipe reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `RecipeChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - A `fail_hole` with a `sequence` but no `is_fail_to_sequence` is a mistake for the same reason, as its steps would never run. With `false` they're ignored, and `--check-recipe` has a hint.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.

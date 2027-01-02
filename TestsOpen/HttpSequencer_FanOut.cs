@@ -63,6 +63,43 @@ sequence:
         public void FanOutModel_ChoosesTheList(string setting)
             => ShouldBe(RunYaml(Make("{ \"list\": [ \"a\", \"b\" ] }") + Each(setting)), "1=a", "2=b");
 
+        [Fact]
+        public void WithNoKind_TheStepOnlyFansOut()
+        {
+            var fanOut = Make("{ \"list\": [ \"a\", \"b\" ] }") + "\n  - name: only fan out\n    is_fan_out: true\n    fan_out_model: '{{model.list}}'\n";
+
+            var result = RunYaml(fanOut);
+            ShouldBe(result, "a", "b");
+            result.Progress.Should().Contain("[2 of 2] only fan out - Success");
+
+            ShouldBe(RunYaml(fanOut + "  - name: next\n    transform: { is_new_model_plain_text: true, new_model_template: '{{fan_out_no}}={{model}}' }\n"), "1=a", "2=b");
+        }
+
+        [Fact]
+        public void WithNoKind_AndIsFanOutFalse_TheWholeListIsPassedOn()
+            => ShouldBe(RunYaml(Make("[ \"a\", \"b\" ]") + "\n  - name: turned off\n    is_fan_out: false\n"), "a", "b");
+
+        [Fact]
+        public void WithNoKind_NewVariablesAreSet_AndTheModelIsPassedOn()
+            => ShouldBe(RunYaml(Make("[ 1, 2 ]") + @"
+  - name: remember
+    new_variables: [ { key: size, value: '{{this_model.size}}' } ]
+  - name: use both
+    transform: { new_model_template: '[ ""{{size}}"", ""{{model[1]}}"" ]' }
+"), "2", "2");
+
+        [Fact]
+        public void WithNoKind_ThePicturesSayThatItPassesOn()
+        {
+            var graph = Path.Combine(folder, "run.dot");
+            var filename = Path.Combine(folder, "recipe.yaml");
+            File.WriteAllText(filename, "sequence:\n  - name: split\n    is_fan_out: true\n    fan_out_model: '{{[ 1, 2 ]}}'\n");
+
+            RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, GraphFiles = new[] { graph } }).Error.Should().BeEmpty();
+
+            File.ReadAllText(graph).Should().Contain("split\\n2 of 2, pass on");
+        }
+
         [Theory]
         [InlineData("fan_out_model:")]
         [InlineData("fan_out_model: ''")]

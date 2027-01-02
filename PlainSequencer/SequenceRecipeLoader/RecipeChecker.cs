@@ -63,8 +63,8 @@ namespace PlainSequencer.SequenceRecipeLoader
         {
             var kinds = StepType.All.Where(type => item is not null && type.GetSettings(item) is not null).ToArray();
 
-            if (kinds.Length == 0)
-                yield return $"has nothing to do. It needs one of {string.Join(", ", StepType.All.Select(type => type.Name))}";
+            if (kinds.Length == 0 && !HasPointWithoutKind(item))
+                yield return $"has nothing to do. It needs one of {string.Join(", ", StepType.All.Select(type => type.Name))}. Without one, it needs is_fan_out or new_variables";
 
             if (kinds.Length > 1)
                 yield return $"has {JoinWithAnd(kinds.Select(type => type.Name))}. A step can only be one kind, so make each a step of its own{SaveHint(item, kinds)}";
@@ -131,14 +131,21 @@ namespace PlainSequencer.SequenceRecipeLoader
         private static bool IsOnlyText(string condition)
             => !string.IsNullOrWhiteSpace(condition) && !condition.Contains("{{") && !bool.TryParse(condition.Trim(), out _);
 
+        /// <summary>
+        /// Whether a step with no kind still does something, rather than being one whose kind was forgotten.
+        /// With is_fan_out: false it's a fan out that is turned off. Leaving is_fan_out out has a mistake of its own
+        /// </summary>
+        private static bool HasPointWithoutKind(SequenceItem item)
+            => item is not null && (!item.IsFanOutLeftOut() || FindFanOutSettings(item).Any() || item.new_variables is { Count: > 0 });
+
         private static IEnumerable<string> FindRepeatProblems(SequenceItem item, StepType[] kinds)
         {
             if (item is null)
                 yield break;
 
             var isRepeated = !string.IsNullOrWhiteSpace(item.repeat_until);
-            if (isRepeated && kinds.Length == 1 && !kinds[0].CanRepeat)
-                yield return $"is a {kinds[0].Name} with a repeat_until. Only {JoinWithAnd(StepType.All.Where(type => type.CanRepeat).Select(type => type.Name))} steps can repeat";
+            if (isRepeated && kinds.Length <= 1 && !StepType.Of(item).CanRepeat)
+                yield return $"{(kinds.Length == 0 ? "has no kind," : $"is a {kinds[0].Name}")} with a repeat_until. Only {JoinWithAnd(StepType.All.Where(type => type.CanRepeat).Select(type => type.Name))} steps can repeat";
 
             if (IsOnlyText(item.repeat_until))
                 yield return $"has a repeat_until of {item.repeat_until.Trim()}, which is only text. Put it in braces, as in '{{{{this_model.status == \"ready\"}}}}'";

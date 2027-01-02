@@ -4,6 +4,7 @@ This is the full list of what can go in a PlainSequencer recipe. [The README](..
 
 - [The top of a recipe](#the-top-of-a-recipe)
 - [Any step](#any-step): skipping, retries, repeats, fan outs, variables and pictures
+- [A step with no kind](#a-step-with-no-kind): only fanning out, or making variables
 - [Saving a result](#saving-a-result)
 - The kinds of step:
   - [`http`](#http) makes an http request
@@ -93,7 +94,7 @@ sequence:
 |---|---|---|
 | `name` | What to call the step, such as in the pictures and errors. It isn't a template | `unnamed` |
 | `new_variables` | Makes variables for later steps, as a list of `key` and `value`. See [Settings for longer sequences](../README.md#settings-for-longer-sequences) | None are made |
-| `take_only_n` | If the result is a list, keeps only this many from its start. For a `load`, it's the loaded list that is cut short. It makes no difference to a plain text `transform`, a `browser`, `check`, `save`, `fork` or `ask` | All of it is kept |
+| `take_only_n` | If the result is a list, keeps only this many from its start. For a `load`, it's the loaded list that is cut short. It makes no difference to a plain text `transform`, a `browser`, `check`, `save`, `fork` or `ask`, or a step with no kind | All of it is kept |
 | `is_continue_on_failure` | `true` carries on with the next step even if this one fails. That step's model is then blank, and the run still counts as failed | A fail stops the steps after it |
 
 **Running it only sometimes, or more than once**
@@ -137,6 +138,36 @@ In these, `{{breadcrumb}}` is which item of a fan out it is, then the `breadcrum
 | `skip_breadcrumb` | When it's skipped | `{{run_id}} - {{breadcrumb}} - Skipped` |
 
 The section of every kind of step can have a `breadcrumb` of its own too. If it's left out, it's the step's name, and usually the url, program or file that it uses.
+
+## A step with no kind
+
+A step can leave out its `http`, `run` or other section if it has `is_fan_out` or `new_variables`. It only does those, and its result is what it was given. This one does both:
+
+```yaml
+sequence:
+  - name: make an order
+    transform:
+      new_model_template: '{ "table": 4, "drinks": [ "tea", "coffee" ] }'
+  - name: fan out per drink
+    is_fan_out: true
+    fan_out_model: '{{model.drinks}}'
+    new_variables:
+      - key: drink
+        value: '{{model | string.capitalize}}'
+  - name: call it out
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{drink}} is number {{fan_out_no}}'
+```
+
+<!-- example: gives -->
+```json
+[ "Tea is number 1", "Coffee is number 2" ]
+```
+
+- **With neither of them**, it's a mistake that stops the recipe, as the step would do nothing.
+- **Any other setting for any step** works too, such as `skip_if`, apart from `repeat_until`.
+- **In the pictures**, its kind is `pass on`.
 
 ## Saving a result
 

@@ -278,7 +278,10 @@ end{{end}}";
 		public bool is_continue_on_failure { get; set; }
 
 
-		/* A step has exactly one of these. RecipeChecker.cs makes sure of it, and StepType.cs has the list of them */
+		/*
+			A step has one of these, or none if it has is_fan_out or new_variables. It then only does those, and its result is the model it was given.
+			RecipeChecker.cs makes sure of it, and StepType.cs has the list of them
+		*/
 		public Http http { get; set; }
 		public Run run { get; set; }
 		public Check check { get; set; }

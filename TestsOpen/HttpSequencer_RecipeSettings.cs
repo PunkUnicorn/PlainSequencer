@@ -108,7 +108,7 @@ sequence:
         }
 
         private const string NameIsTaken = "which is the name of something that templates already have. Call it something else";
-        private const string Kinds = "http, run, check, load, transform, save, python, browser, recipe, fork, ask";
+        private const string Kinds = "http, run, check, load, transform, save, python, browser, recipe, fork, ask. Without one, it needs is_fan_out or new_variables";
 
         [Theory]
         [InlineData("  - name: a\n    http: { url: x }\n    load: { csv: x }", "'a' has http and load. A step can only be one kind, so make each a step of its own")]
@@ -119,6 +119,9 @@ sequence:
         [InlineData("  - name: a", "'a' has nothing to do. It needs one of " + Kinds)]
         [InlineData("  - max_retries: 1", "Step 1 has nothing to do. It needs one of " + Kinds)]
         [InlineData("  - name: a\n    http:", "'a' has nothing to do. It needs one of " + Kinds)]
+        [InlineData("  - name: a\n    new_variables: []", "'a' has nothing to do. It needs one of " + Kinds)]
+        [InlineData("  - name: a\n    fan_out_model: '{{[1]}}'", "'a' has a fan_out_model, but not is_fan_out: true")]
+        [InlineData("  - name: a\n    is_fan_out: true\n    repeat_until: '{{true}}'", "'a' has no kind, with a repeat_until. Only http, run, transform, python, browser, recipe and ask steps can repeat")]
         [InlineData("  - name: a\n    transform: { new_model_template: x }\n    new_variables: [ { key: ' step ', value: x } ]", "'a' has a variable called step, " + NameIsTaken)]
         [InlineData("  - name: a\n    load: { csv: x, variable_name: model }", "'a' has a variable called model, " + NameIsTaken)]
         public void Clashes_AreAnError(string steps, string expected)

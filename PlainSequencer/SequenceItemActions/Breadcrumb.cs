@@ -31,7 +31,7 @@ namespace PlainSequencer.SequenceItemActions
 
             // Worked out once, so that the lines for a step match
             var stepType = StepType.Of(item);
-            breadcrumbModel["breadcrumb"] = FanOutPosition(step) + (Parse(stepType.GetSettings(item).breadcrumb, stepType.DefaultBreadcrumb) ?? item.name);
+            breadcrumbModel["breadcrumb"] = FanOutPosition(step) + (Parse(stepType.GetSettings(item)?.breadcrumb, stepType.DefaultBreadcrumb) ?? item.name);
         }
 
         /// <summary>For the lines once a step with repeat_until has finished, as it hadn't had any goes when this was made</summary>

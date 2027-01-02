@@ -14,7 +14,7 @@ Others: `--html-file run.html`, `--graph-file run.svg`, `--live 8080` (a page to
 
 ## Every setting
 
-Text is a Scriban template, unless marked `plain`. An unknown setting is an error. A step has exactly one kind. Values below are examples, and comments have the defaults.
+Text is a Scriban template, unless marked `plain`. An unknown setting is an error. A step has one kind, or none if it has `is_fan_out` or `new_variables`, and then its result is the model it was given. Values below are examples, and comments have the defaults.
 
 ```yaml
 name: Title of the pictures
