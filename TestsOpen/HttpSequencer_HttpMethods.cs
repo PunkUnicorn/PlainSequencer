@@ -136,7 +136,7 @@ namespace TestsOpen
             var filename = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}.txt");
             try
             {
-                var result = Run("method: head", $"save: {{ filename: '{filename}', content_template: '{{{{response.StatusCode}}}} {{{{response.ContentLength}}}} [{{{{this_model}}}}]' }}");
+                var result = Run("method: head", $"save: {{ filename: '{filename}', content_template: '{{{{response.status_code}}}} {{{{response.content_length}}}} [{{{{this_model}}}}]' }}");
 
                 result.Error.Should().BeEmpty();
                 File.ReadAllText(filename).Should().Be("OK 2 []");
@@ -165,7 +165,7 @@ namespace TestsOpen
             var result = Run("method: '{{args.method}}'", "content_type: ' {{args.type}} '", "body: '{}'",
                 "header: [ { key: 'x-{{args.suffix}}', value: '{{args.method}}' } ]",
                 "query: [ { key: '{{args.type}}', value: 'a b' }, { key: 'plain', value: '1' } ]",
-                "success_breadcrumb: 'used {{settings.http.method}} {{step.WorkingMethod}}'");
+                "success_breadcrumb: 'used {{settings.http.method}} {{step.working_method}}'");
 
             result.Error.Should().BeEmpty();
             result.Progress.Should().Contain("used patch patch");
@@ -213,7 +213,7 @@ namespace TestsOpen
         [InlineData("header: [ { key: '{{args.not_given}}', value: a } ]", "header has an entry with a blank key")]
         public void TemplateThatGivesSomethingThatCantWork_FailsTheStep_WithoutARetry(string setting, string expected)
         {
-            var result = Run(setting, "max_retries: 1", "fail_breadcrumb: 'tries {{step.ActionExecuteCount}}'");
+            var result = Run(setting, "max_retries: 1", "fail_breadcrumb: 'tries {{step.action_execute_count}}'");
 
             result.IsSuccess.Should().BeFalse();
             result.Error.Should().Contain(expected);

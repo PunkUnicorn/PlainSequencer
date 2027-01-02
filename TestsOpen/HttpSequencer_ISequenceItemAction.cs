@@ -276,7 +276,7 @@ namespace TestsOpen
             var testSequenceItem = new SequenceItem
             {
                 name = "test-check-item-sriban-expect-pass",
-                check = new Check { pass_template = "{{if model.someData == 'the correct data'}}true{{else}}false{{end}}", fail_info_template = "Check failed with value: {{model.someData}}" }
+                check = new Check { pass_template = "{{if model.some_data == 'the correct data'}}true{{else}}false{{end}}", fail_info_template = "Check failed with value: {{model.some_data}}" }
             };
 
             var testModel = new { someData = "the correct data" };
@@ -322,7 +322,7 @@ namespace TestsOpen
             {
                 name = commandName,
                 is_continue_on_failure = continueOnError,
-                check = new Check { pass_template = "{{if model.someData == 'the correct data'}}true{{else}}false{{end}}", fail_info_template = "Check failed with value: {{model.someData}}" }
+                check = new Check { pass_template = "{{if model.some_data == 'the correct data'}}true{{else}}false{{end}}", fail_info_template = "Check failed with value: {{model.some_data}}" }
             };
 
             var testModel = new { someData = "this is NOT the correct data" };

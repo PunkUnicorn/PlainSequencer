@@ -102,7 +102,7 @@ sequence:
     retry_type: fast-backoff
     check:
       pass_template: 'false'
-      fail_info_template: 'try {{step.ActionExecuteCount}}'
+      fail_info_template: 'try {{step.action_execute_count}}'
   - name: never
     transform:
       new_model_template: '1'

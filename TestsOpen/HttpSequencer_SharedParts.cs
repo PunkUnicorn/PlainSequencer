@@ -92,7 +92,7 @@ sequence:
     retry_type: fast-backoff
     success_breadcrumb: 'used {{unique_no}}'
     check:
-      pass_template: '{{step.ActionExecuteCount == 2 && unique_no == 1}}'
+      pass_template: '{{step.action_execute_count == 2 && unique_no == 1}}'
 ");
 
             result.IsSuccess.Should().BeTrue(result.Error);
@@ -329,7 +329,7 @@ sequence:
                             retry_type = "fast-backoff",
                             start_breadcrumb = "start {{model.fail}}",
                             success_breadcrumb = "end {{model.fail}}",
-                            check = new Check { pass_template = "{{step.ActionExecuteCount == 2}}" }
+                            check = new Check { pass_template = "{{step.action_execute_count == 2}}" }
                         }
                     }
                 }

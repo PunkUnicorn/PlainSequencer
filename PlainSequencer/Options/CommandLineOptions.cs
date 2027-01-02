@@ -9,6 +9,7 @@ using System.Text;
 
 namespace PlainSequencer.Options
 {
+    [Newtonsoft.Json.JsonObject(NamingStrategyType = typeof(Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy))]
     public class CommandLineOptions : ICommandLineOptions
     {
         public static CommandLineOptions CreateCommandLineOptions(string[] args)

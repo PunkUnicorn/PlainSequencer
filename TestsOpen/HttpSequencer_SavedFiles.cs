@@ -76,7 +76,7 @@ sequence:
     fan_out_max_at_once: {atOnce}
     transform:
       is_new_model_plain_text: true
-      new_model_template: '{{{{prev_step.Model}}}}'
+      new_model_template: '{{{{prev_step.model}}}}'
   - name: last
     transform:
       is_new_model_plain_text: true
@@ -178,7 +178,7 @@ fail_hole:
     - name: failed
       save:
         filename: 'item {{fan_out_no}}.txt'
-        content_template: '{{model.step.TextResponse}} failed'
+        content_template: '{{model.step.text_response}} failed'
 sequence:
   - name: before
     save:
@@ -195,10 +195,10 @@ sequence:
     max_retries: 1
     retry_type: fast-backoff
     check:
-      pass_template: '{{model == 1 && step.ActionExecuteCount == 2}}'
+      pass_template: '{{model == 1 && step.action_execute_count == 2}}'
       saves:
         - filename: 'item {{fan_out_no}}.txt'
-          content_template: 'later {{step.ActionExecuteCount}}'
+          content_template: 'later {{step.action_execute_count}}'
 ");
             result.IsSuccess.Should().BeFalse("item 2 fails on purpose");
             Saved("item 1.txt").Should().Be("later 2");
@@ -324,10 +324,10 @@ sequence:
       saves:
         - filename: same.txt
           is_append: true
-          content_template: '{{{{fan_out_no}}}}{{{{if step.ActionExecuteCount == 1}}}} is much longer at first{{{{end}}}},'
+          content_template: '{{{{fan_out_no}}}}{{{{if step.action_execute_count == 1}}}} is much longer at first{{{{end}}}},'
         - filename: same.txt
           is_append: true
-          content_template: '{{{{if step.ActionExecuteCount == 1; this_model.nothing.here; end}}}}second;'
+          content_template: '{{{{if step.action_execute_count == 1; this_model.nothing.here; end}}}}second;'
 ");
             Saved().Should().Be("1,second;2,second;3,second;");
         }

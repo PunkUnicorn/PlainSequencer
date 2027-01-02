@@ -16,7 +16,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
 - `HttpSequencer_BugHunt.cs` runs whole recipes. Put new regression tests there, one per bug.
-- `HttpSequencer_RecipeSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `name`, `run_id`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML recipes, and is a good pattern to copy.
+- `HttpSequencer_RecipeSettings.cs` covers `new_variables`, `this_model`, names in templates, `retry_type`, `name`, `run_id`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML recipes, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_Pictures.cs` covers `display_icon`, `display_title`, `display_model_title` and `is_display_off`, in all of the pictures of a run.
 - `HttpSequencer_RunText.cs` covers the encoding of text to and from `run` steps.
@@ -82,7 +82,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `display_model_title` belongs to the step that receives the data, because after a fan-out the step before only has the whole list. `display_title` isn't used for a diagram's participants, as 100 items would then be 100 lifelines.
 - Pictures can't be customised with colours, as red and amber already mean failed and running, or with Font Awesome, as only SequenceDiagram.org has it built in. Nor are there templates for a whole output, which would tie recipes to how the writers work inside. Leaving out a whole kind of step at once could be added, if setting `is_display_off` on each one gets tedious.
 - There are no default icons, and an emoji never changes which program draws a graph. Some older ones, such as 🌦 and 🏛, are boxes in a `.png` from an installed Graphviz on Windows, even with U+FE0F after them. The README suggests ones that work.
-- In templates, `settings` is what was written and `step` is what happened. `settings` can't just be `step.SequenceItem`, because in breadcrumbs and titles it has its templates filled in.
+- In templates, `settings` is what was written and `step` is what happened. `settings` can't just be `step.sequence_item`, because in breadcrumbs and titles it has its templates filled in.
 - A variable with a built-in name is an error. It used to replace the built-in one in every later step, and one called `step` would break the default `stderr_template`, just when something has failed.
 - `is_fan_out` is the only switch for a fan-out, so that a recipe reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `RecipeChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
@@ -109,7 +109,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
 - `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
-- An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_step.Model`.
+- An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_step.model`.
 - `this_model` is only in `new_variables` and the saves inside other steps. Anywhere else there is no result yet, so `{{this_model}}` is blank without an error, but `{{this_model.x}}` fails the step.
 - A `new_variables` value only keeps its type if it is one `{{expression}}`, ignoring any spaces around it. Anything else is text, even `value: 5`. There's no setting for a type, because an expression can already give any of them, as the README shows.
 - The recipe's `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run, and is the folder PlainSequencer was started in if left out. Neither changes the other.
@@ -117,13 +117,14 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - Reading `LogSequence.Record` while steps are running needs `Read`, which holds them up, so keep it quick.
 - With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`. If the recipe sets its own `run_id`, every run with the same one uses the same folder, so it can have files from the last one. That includes one from `{{args.run}}`, unless it's blank, which gives a random one.
 - In a `browser` step's actions, `read` has what its earlier actions read. The `save` and `saves` inside the step have it too, but nothing after that does. The same things are in `this_model`, or the next step's `model`.
-- .NET properties keep their C# names in templates, so it is `.Model`, not `.model`. Renaming a step's public properties breaks recipes.
+- .NET properties are snake_case in templates, so `FailMessage` is `{{step.fail_message}}`. `ScribanUtil` renames them, and makes the C# name an error. Names in data, such as an API's `{{model.Id}}`, are never changed. Renaming a step's public properties breaks recipes.
+- A `python` step gets the same names, when `model` has a `step` in the fail hole. Those come from the `SnakeCaseNamingStrategy` on `SequenceItemAbstract` and `CommandLineOptions`, not from `ScribanUtil`.
 - A step takes its `unique_no` the first time `MakeScribanModel` is called, and keeps it. Every fan out takes one too, for its `fan_out_model`, so the numbers have gaps. Nothing should rely on them being a sequence of consecutive integers.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping. A null gives nothing at all, and rare control characters give escapes that JSON doesn't have, such as `\v` and `\x01`. Either makes the JSON invalid, so the result is text, without an error.
 - Scriban's `string.split` drops empty parts.
 - Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those two limits off, so a template that loops forever will hang. Scriban's limit on nesting is still on, so writing out data that is nested about 20 levels deep, such as with `{{model}}`, fails the step.
 - JSON nested more than 64 levels deep is treated as text, without an error. That is Newtonsoft.Json's protection against a crash, so leave it on.
-- In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.step.FailMessage}}`, as in `test1.yml`.
+- In the fail hole's first step, `model` is everything the failed step's templates could see. So it is `{{model.step.fail_message}}`, as in `test1.yml`.
 
 ## Proposals
 
@@ -167,9 +168,9 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
 6. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
    - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
    - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
-   - Observation: some kinds of step add members of their own, such as `WorkingUri`, `WorkingMethod` and `WorkingBody` for `http`.
-   - Observation: `.Parent` and `.Children` are steps too, with the same list, so say that once rather than go deeper. `response.Headers` and `response.RequestMessage` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
-   - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `HttpClientProvider`.
+   - Observation: some kinds of step add members of their own, such as `working_uri`, `working_method` and `working_body` for `http`.
+   - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.headers` and `response.request_message` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
+   - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `http_client_provider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
 
 

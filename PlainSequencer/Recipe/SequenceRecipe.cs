@@ -60,8 +60,8 @@ namespace PlainSequencer.Recipe
 			/// <summary>
 			/// What is written to stderr for each step that fails. By default it is a diagram of the steps that led to it
 			/// </summary>
-			public string stderr_template { get; set; } = @"{{if !command_args.IsNoExpandable}}expandable+ {{step.Name}} {{if step.PeerIndex > 0;}}FanOut#{{step.PeerIndex; end}}
-{{end}}{{step.SequenceDiagramNotation}}{{if !command_args.IsNoExpandable}}
+			public string stderr_template { get; set; } = @"{{if !command_args.is_no_expandable}}expandable+ {{step.name}} {{if step.peer_index > 0;}}FanOut#{{step.peer_index; end}}
+{{end}}{{step.sequence_diagram_notation}}{{if !command_args.is_no_expandable}}
 end{{end}}";
 			/// <summary>
 			/// True to run the sequence below for each step that fails
@@ -88,30 +88,30 @@ end{{end}}";
             start_directory = the folder PlainSequencer was started in, such as to load {{start_directory}}/people.csv
             is_windows = whether this computer runs Windows, such as for {{if is_windows}}cmd{{else}}sh{{end}}
             command_args 
-				.IsStdIn
-				.IsStdInModel
-				.JsonFile
-				.YamlFile
-				.Direct
-				.Args (args below is easier to use)
-				.IsQuiet
-				.IsVerbose
-				.ProgressFile
-				.IsErrorsToStdOut
-				.IsNoExpandable
-				.HtmlFile
-				.GraphFiles
-				.Hide
+				.is_std_in
+				.is_std_in_model
+				.json_file
+				.yaml_file
+				.direct
+				.args (args below is easier to use)
+				.is_quiet
+				.is_verbose
+				.progress_file
+				.is_errors_to_std_out
+				.is_no_expandable
+				.html_file
+				.graph_files
+				.hide
             args = the command line's --args, by name, such as args.output
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
-                such as model.step.FailMessage
+                such as model.step.fail_message
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
                 of an http, run, load, check, transform, python or browser, as the other templates are used before there is a result
             response = the http response. Only in the save and saves of an http, see there
             settings = this step's settings, as they are in the recipe, such as .name or .http.url
             step = what happened in this step, such as
-                .Model (what it was given), .ActionResult, .IsFail, .FailMessage, .Started, .ActionExecuteCount
-                .Name, .PeerIndex, .PeerCount, .Parent, .Children (its place in the run)
+                .model (what it was given), .action_result, .is_fail, .fail_message, .started, .action_execute_count
+                .name, .peer_index, .peer_count, .parent, .children (its place in the run)
             peer_index = fan out index to separate many instances of the same sequence item. Starts at 1, or is 0 without a fan out
             fan_out_no = which item this is, in every step after a fan out too, such as 3, or 2-1 for the first item inside the second. Blank without a fan out.
                 It's text, and goes by the lists' order, so it's the same every run if they are. In the fail hole, it is the failed step's
@@ -586,13 +586,13 @@ end{{end}}";
 		public string body { get; set; }
 		// save is processed then also so are saves if any or all are populated.
 		// Their templates also have this_model, and response:
-		//   response.StatusCode, such as OK or NotFound
-		//   response.ReasonPhrase
-		//   response.IsSuccessStatusCode
-		//   response.Headers
-		//   response.ContentLength
-		//   response.Content, the same as this_model
-		//   response.RequestMessage, a dotnet HttpRequestMessage, such as response.RequestMessage.RequestUri
+		//   response.status_code, such as OK or NotFound
+		//   response.reason_phrase
+		//   response.is_success_status_code
+		//   response.headers
+		//   response.content_length
+		//   response.content, the same as this_model
+		//   response.request_message, a dotnet HttpRequestMessage, such as response.request_message.request_uri
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 	}

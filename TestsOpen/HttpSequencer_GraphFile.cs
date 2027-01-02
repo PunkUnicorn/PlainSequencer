@@ -306,7 +306,7 @@ fail_hole:
   sequence:
     - name: tidy up
       transform:
-        new_model_template: '{ ""why"": {{model.step.FailMessage | string.literal}} }'
+        new_model_template: '{ ""why"": {{model.step.fail_message | string.literal}} }'
 sequence:
   - name: 'make </script>'
     transform:

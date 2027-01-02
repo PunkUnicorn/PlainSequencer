@@ -136,7 +136,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `args` | The command line's `--args`, such as `{{args.city}}` |
 | Any variable | From the `new_variables` and loads of earlier steps, such as `{{csv}}` or `{{place.latitude}}` |
 | `read` | What earlier actions in the same `browser` step read. Only in its actions and saves |
-| `response` | The http response, such as `{{response.StatusCode}}`. Only in the saves of an `http` step |
+| `response` | The http response, such as `{{response.status_code}}`. Only in the saves of an `http` step |
 | `run_id` | The recipe's `run_id`, or 8 random letters and numbers |
 | `fan_out_no` | Which item this is, in the step that fans out and every step after it, such as `3`, or `2-1` for the first item inside the second. It's blank without a fan out. See [Telling items apart](#telling-items-apart) |
 | `peer_index` | Which item this is as a number, starting at 1. Only in the step that fans out, and 0 in any other |
@@ -180,10 +180,10 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `peer_index` | Which item this is as a number, only in the step that fans out. 0 in any other |
 | `unique_no` | This step's own number |
 | `settings` | This step's settings, as they are in the recipe, such as `{{settings.name}}` |
-| `step` | What happened in this step, such as `.Model`, `.Started`, `.FailMessage`, and `.ActionResult` once it has one. Also its place in the run, such as `.Name`, `.PeerIndex`, `.PeerCount` and `.Parent` |
+| `step` | What happened in this step, such as `.model`, `.started`, `.fail_message`, and `.action_result` once it has one. Also its place in the run, such as `.name`, `.peer_index`, `.peer_count` and `.parent` |
 | `prev_settings`, `prev_step` | The same two for the step before |
 | `next_settings` | The settings of the steps after this one, as a list |
-| `command_args` | The command line's options: `.YamlFile`, `.JsonFile`, `.IsStdIn`, `.IsStdInModel`, `.Direct`, `.Args`, `.Hide`, `.IsQuiet`, `.IsVerbose`, `.ProgressFile`, `.IsErrorsToStdOut`, `.IsNoExpandable`, `.HtmlFile` and `.GraphFiles` |
+| `command_args` | The command line's options: `.yaml_file`, `.json_file`, `.is_std_in`, `.is_std_in_model`, `.direct`, `.args`, `.hide`, `.is_quiet`, `.is_verbose`, `.progress_file`, `.is_errors_to_std_out`, `.is_no_expandable`, `.html_file` and `.graph_files` |
 
 In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is from any earlier fan out, and `unique_no` is the fan out's own, which none of its items has.
 
@@ -195,13 +195,13 @@ In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is 
 | Name | What it is |
 |---|---|
 | `this_model` | The step's own result, which the next step gets as its `model`. A `save` that is a step of its own doesn't have it, and saves its `model` |
-| `response.StatusCode` | Such as `OK` or `NotFound` |
-| `response.ReasonPhrase` | The words the server sent with the status |
-| `response.IsSuccessStatusCode` | True or false |
-| `response.Headers` | The reply's headers |
-| `response.ContentLength` | The size of the reply |
-| `response.Content` | The same as `this_model` |
-| `response.RequestMessage` | What was sent, such as `{{response.RequestMessage.RequestUri}}` |
+| `response.status_code` | Such as `OK` or `NotFound` |
+| `response.reason_phrase` | The words the server sent with the status |
+| `response.is_success_status_code` | True or false |
+| `response.headers` | The reply's headers |
+| `response.content_length` | The size of the reply |
+| `response.content` | The same as `this_model` |
+| `response.request_message` | What was sent, such as `{{response.request_message.request_uri}}` |
 | `read` | What earlier actions in the same `browser` step read, by name, such as `{{read.price}}` |
 
 </details>
@@ -213,7 +213,7 @@ They have the usual, with these differences:
 
 - `settings` has the step's settings filled in, so `{{settings.http.url}}` is the real address instead of its template.
 - `breadcrumb` is which item of a fan out this is, then the step's own `breadcrumb`. That one can't use itself.
-- There's no `this_model`, but `success_breadcrumb` can show the result with `{{step.ActionResult}}`. Titles can't, as they're filled in when the step starts.
+- There's no `this_model`, but `success_breadcrumb` can show the result with `{{step.action_result}}`. Titles can't, as they're filled in when the step starts.
 - A mistake never fails the step. The default is used instead, without an error.
 
 </details>
@@ -262,7 +262,7 @@ The progress has a line when each step starts, and another when it succeeds or f
 
 ```yaml
   - name: get pokemon
-    fail_breadcrumb: '{{run_id}} - {{breadcrumb}} - Failed: {{step.FailMessage}}'
+    fail_breadcrumb: '{{run_id}} - {{breadcrumb}} - Failed: {{step.fail_message}}'
     http:
       breadcrumb: 'look up pokemon number {{model.pokemon_id}}'
       method: get
@@ -456,6 +456,8 @@ To save a step's result, put the `save` inside its `http`, `run` or other sectio
 ```
 
 A variable can't have the name of something that templates already have, such as `model`, `step` or `run_id`. [What each setting can use](#what-each-setting-can-use) lists them all. Otherwise it would replace that in every later step. If a name in `new_variables` is a template itself, it's only checked when its step runs, and fails the step. An `http` step's `method` is the same.
+
+The names inside `step`, `prev_step`, `command_args` and `response` are all lower case with underscores, such as `{{step.fail_message}}`. They used to be like `{{step.FailMessage}}`, which now fails the step, with an error that says the right name. Names in your own data, such as `{{model.Id}}`, stay as they are.
 
 All the mistakes are listed at once, including those in the `fail_hole`. Things that are meant to work together, such as `save` with `saves`, or a `python` step's `file` with `code`, aren't mistakes. Nor is a section with nothing in it.
 
@@ -726,7 +728,7 @@ A value that is a single expression, like this one, keeps its type, so lists and
         content_template: '{{this_model.fact}}'
 ```
 
-The saves in an `http` step also have `response`, such as `{{response.StatusCode}}`.
+The saves in an `http` step also have `response`, such as `{{response.status_code}}`.
 
 Without a `content_template`, the whole result is saved. Templates that are used before there is a result, such as a `url`, don't have `this_model`. On its own it's blank there, and something inside it, such as `{{this_model.fact}}`, is an error.
 
@@ -801,7 +803,7 @@ An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`
 
 - Some APIs want a `body` with a `get`, such as for a search. Others ignore it or refuse it.
 - Without a `body`, only `post`, `put` and `patch` send a content type. Some APIs refuse a `delete` that says it has JSON, but has nothing in it.
-- A `head` has no reply to read, so its result is blank. Its saves can use `response`, such as `{{response.StatusCode}}`.
+- A `head` has no reply to read, so its result is blank. Its saves can use `response`, such as `{{response.status_code}}`.
 - `connect` is a [mistake](#mistakes-in-recipes), as it's for asking a proxy for a connection instead of making a request.
 
 All of a request can come from templates: the `url`, `method`, `content_type` and `body`, and both the `key` and `value` of each `header` and `query`. So one step can send a whole table of test cases, such as `requests.csv`:
@@ -1231,8 +1233,8 @@ fail_hole:
   sequence:
     - name: save fail
       save:
-        filename: 'failed {{model.step.Name}}.txt'
-        content_template: '{{model.step.FailMessage}}'
+        filename: 'failed {{model.step.name}}.txt'
+        content_template: '{{model.step.fail_message}}'
 ```
 
 A `browser` step can fail because a page was slow, so it can be worth a retry, with less of a wait for each try:

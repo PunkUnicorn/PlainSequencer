@@ -127,7 +127,7 @@ sequence:
   - name: join
     transform:
       is_new_model_plain_text: true
-      new_model_template: '{{model}} of {{prev_step.Parent.Name}}'
+      new_model_template: '{{model}} of {{prev_step.parent.name}}'
 ").Flatten(), "1=3 of outer", "2=4 of outer");
 
         #endregion
@@ -229,7 +229,7 @@ sequence:
   - name: after
     transform:
       is_new_model_plain_text: true
-      new_model_template: '{{model}} from {{prev_step.Parent.ActionResult}}'
+      new_model_template: '{{model}} from {{prev_step.parent.action_result}}'
 ");
             var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = filename }, new MeetingApi(4));
 
@@ -281,7 +281,7 @@ fail_hole:
     - name: note
       save:
         filename: '{{{{args.folder}}}}/failed {{{{model.peer_index}}}}.txt'
-        content_template: '{{{{model.step.FailMessage}}}}'
+        content_template: '{{{{model.step.fail_message}}}}'
 sequence:
   - name: get
     is_fan_out: true
@@ -410,7 +410,7 @@ fail_hole:
     - name: note
       save:
         filename: '{{args.folder}}/fail.txt'
-        content_template: '{{model.step.Name}} {{model.step.ActionExecuteCount}} {{model.step.FailMessage}}'
+        content_template: '{{model.step.name}} {{model.step.action_execute_count}} {{model.step.fail_message}}'
 sequence:" + Each("is_fan_out: true\n    max_retries: 3"));
 
             result.IsSuccess.Should().BeFalse();
