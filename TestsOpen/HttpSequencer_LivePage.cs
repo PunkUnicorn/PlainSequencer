@@ -430,5 +430,21 @@ sequence:
             latest.Should().HaveCount(601, "it has the result too");
             latest.Values.Should().NotContain(html => html.Contains("running"));
         }
+
+        /// <summary>Windows gives an error for a request whose browser has gone away. It used to end the listening, so every page after that waited forever</summary>
+        [Fact]
+        public async Task RequestThatFails_DoesntStopTheNextOnes()
+        {
+            var requests = new Queue<Func<int>>(new Func<int>[] { () => 1, () => throw new HttpListenerException(64), () => throw new InvalidDataException("odd"), () => 2 });
+            var replied = new List<int>();
+
+            await LivePage.ListenAsync(() => requests.Any(), async () =>
+            {
+                await Task.Yield();
+                return requests.Dequeue()();
+            }, replied.Add);
+
+            replied.Should().Equal(1, 2);
+        }
     }
 }
