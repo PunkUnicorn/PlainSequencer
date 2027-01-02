@@ -94,6 +94,7 @@ end{{end}}";
 				.yaml_file
 				.direct
 				.args (args below is easier to use)
+				.args_files
 				.is_quiet
 				.is_verbose
 				.progress_file
@@ -102,7 +103,7 @@ end{{end}}";
 				.html_file
 				.graph_files
 				.hide
-            args = the command line's --args, by name, such as args.output
+            args = the command line's --args, with any from --args-file, by name, such as args.output
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.step.fail_message
             this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
@@ -347,7 +348,7 @@ end{{end}}";
 	/// Python to run, in a process of its own. If there is both a file and code, the file runs first, and the code can use everything in it.
 	/// They have:
 	///   model, the same as in templates
-	///   args, the command line's --args, by name, such as args["output"]. These are always text
+	///   args, the command line's --args, with any from --args-file, by name, such as args["output"]. These are always text
 	///   variables, from the new_variables and loads of earlier steps, by name, such as variables["csv"]
 	/// They must set result, which is this step's result. It has to be something that json can hold, such as a list, a dictionary, text or a number.
 	/// Anything printed goes in the step's notes, and an error fails the step

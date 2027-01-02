@@ -13,7 +13,9 @@ namespace PlainSequencer.Options
         //string Variables { get; set; }
         string YamlFile { get; set; }
 
+        /// <summary>These include any from --args-file</summary>
         public IEnumerable<string> Args { get; }
+        IEnumerable<string> ArgsFiles { get; }
 
         bool IsQuiet { get; }
         bool IsVerbose { get; }

@@ -59,7 +59,7 @@ namespace PlainSequencer.SequenceItemActions
             return responseModel;
         }
 
-        /// <summary>The command line's --args, by name</summary>
+        /// <summary>The command line's --args, by name, including any from --args-file</summary>
         public static Dictionary<string, string> GetArgs(ICommandLineOptions options)
             => options?.Args?.ToDictionary(k => k.Split('=')[0], v => v.Split('=', 2).Skip(1).FirstOrDefault() ?? "");
 
