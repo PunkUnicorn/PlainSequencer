@@ -29,24 +29,19 @@ namespace PlainSequencer.SequenceItemActions
         }
 
         /// <summary>Runs the other recipe once. If it fails and there are retries left then this throws, otherwise this step fails but carries on</summary>
-        /// <param name="go">Which go this is, starting at 1, if it's being repeated. Otherwise 0</param>
-        protected async Task<object> RunSideRecipeAsync(object startModel, int go = 0)
+        protected async Task<object> RunSideRecipeAsync()
         {
             var side = sequenceItem.GetSideRecipe();
 
-            // Only once for a repeat, as there can be hundreds of goes
-            if (go <= 1)
-            {
-                // Not their values, which can be secrets
-                var with = sideArgs.Any() ? $" with {string.Join(", ", sideArgs.Keys)}" : "";
-                logProgress.Progress(this, $"Running {side.file.Trim()}{with}", SequenceProgressLogLevel.Brief);
-            }
+            // Not their values, which can be secrets
+            var with = sideArgs.Any() ? $" with {string.Join(", ", sideArgs.Keys)}" : "";
+            logProgress.Progress(this, $"Running {side.file.Trim()}{with}", SequenceProgressLogLevel.Brief);
 
-            var (result, failMessage) = await sideRunner.RunAsync(this, side, sideArgs, startModel, go);
+            var (result, failMessage) = await sideRunner.RunAsync(this, side, sideArgs, model);
             if (failMessage is null)
                 return result;
 
-            var message = $"{side.file.Trim()} failed{(go == 0 ? "" : $" on go {go}")}. {failMessage}";
+            var message = $"{side.file.Trim()} failed. {failMessage}";
             if (IsRetryLeft)
                 throw new InvalidOperationException(message);
 
@@ -55,19 +50,15 @@ namespace PlainSequencer.SequenceItemActions
         }
     }
 
-    /// <summary>Runs another recipe and comes back with its result. With repeat_until it runs it again until that is true</summary>
+    /// <summary>Runs another recipe and comes back with its result</summary>
     public class SequenceItemRecipe : SequenceItemSideRun
     {
-        private const int DefaultMostGoes = 100;
-
         public SequenceItemRecipe(ILogSequence logProgress, ISequenceSession session, ICommandLineOptions commandLineOptions, ISequenceItemActionBuilderFactory itemActionBuilderFactory, SequenceItemCreateParams @params, SideRunner sideRunner)
             : base(logProgress, session, commandLineOptions, itemActionBuilderFactory, @params, sideRunner) { }
 
         protected override async Task AttemptAsync(CancellationToken cancelToken)
         {
-            var result = string.IsNullOrWhiteSpace(sequenceItem.recipe.repeat_until)
-                ? await RunSideRecipeAsync(model)
-                : await RepeatSideRecipeAsync(cancelToken);
+            var result = await RunSideRecipeAsync();
 
             ActionResult = result is IEnumerable<object> list && sequenceItem.take_only_n is int most
                 ? list.Take(most).ToList()
@@ -76,36 +67,6 @@ namespace PlainSequencer.SequenceItemActions
             BytesResponse = SequenceItemStatic.GetBytes(TextResponse);
 
             await DoInlineSavesAsync(sequenceItem.recipe, ActionResult, BytesResponse, MakeScribanModel());
-        }
-
-        /// <summary>Each go has the last one's result as its model. Running out of goes fails this step without throwing, because that is when to give up, not something to retry</summary>
-        /// <returns>The last go's result</returns>
-        private async Task<object> RepeatSideRecipeAsync(CancellationToken cancelToken)
-        {
-            var settings = sequenceItem.recipe;
-            var mostGoes = settings.max_repeats ?? DefaultMostGoes;
-            var wait = TimeSpan.FromSeconds(settings.repeat_wait_seconds ?? 0);
-
-            var goModel = model;
-            for (var go = 1; ; go++)
-            {
-                goModel = ActionResult = await RunSideRecipeAsync(goModel, go);
-                if (!IsItemSuccess)
-                    return goModel;
-
-                var untilModel = WithThisModel(MakeScribanModel());
-                untilModel["repeat_no"] = go;
-                if (IsTrue(nameof(settings.repeat_until), settings.repeat_until, untilModel))
-                    return goModel;
-
-                if (go >= mostGoes)
-                {
-                    Fail($"Still not true after {HtmlDetailsWriter.CountGoes(go)} of {settings.file.Trim()}\nrepeat_until: {settings.repeat_until.Trim()}\nThe last model: {Newtonsoft.Json.JsonConvert.SerializeObject(goModel)}");
-                    return goModel;
-                }
-
-                await Task.Delay(wait, cancelToken);
-            }
         }
     }
 
@@ -119,7 +80,7 @@ namespace PlainSequencer.SequenceItemActions
 
         protected override async Task AttemptAsync(CancellationToken cancelToken)
         {
-            await RunSideRecipeAsync(model);
+            await RunSideRecipeAsync();
             ActionResult = model;
         }
     }

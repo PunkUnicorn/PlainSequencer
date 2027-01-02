@@ -105,7 +105,7 @@ namespace PlainSequencer.Logging
             }
 
             var item = step.PeerIndex > 0 ? $"{step.PeerIndex} of {step.PeerCount}, " : "";
-            var tries = step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
+            var tries = HtmlDetailsWriter.GoesAndTries(step);
             var doing = HtmlDetailsWriter.Doing(run, step);
             var took = step.IsSkipped ? "skipped" : HtmlWriter.Duration((step.Finished ?? run.Finished ?? DateTime.Now) - step.Started);
 

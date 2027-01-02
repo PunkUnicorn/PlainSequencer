@@ -78,6 +78,9 @@ namespace PlainSequencer.Logging
             if (step.IsSkipped)
                 html.Append("<p>Skipped, because its skip_if was true. The next step gets what this one was given</p>");
 
+            if (step.Finished is not null && step.Go > StepRecord.MostEarlierGoes + 1)
+                html.Append($"<p>It had {CountGoes(step.Go)}. Only the last {StepRecord.MostEarlierGoes + 1} are here</p>");
+
             WriteSideRun(step);
             WriteTries(step);
             WriteData("Given", step.Model);
@@ -123,10 +126,7 @@ namespace PlainSequencer.Logging
                 return;
 
             // The last one is why it stopped
-            var goes = step.EarlierGoes.Append(side).Reverse().ToArray();
-            if (goes.Length < side.Go)
-                html.Append($"<p>It had {CountGoes(side.Go)}. These are the last {goes.Length}, with the latest first</p>");
-            foreach (var go in goes)
+            foreach (var go in step.EarlierGoes.Append(side).Reverse())
                 WriteFrame(go, $"Go {go.Go} of {go.File}");
         }
 
@@ -143,11 +143,10 @@ namespace PlainSequencer.Logging
         internal static string SideRunSummary(SideRunRecord side)
         {
             if (!side.IsFinished)
-                return side.Go == 0 ? side.File : $"{side.File}, go {side.Go}";
+                return side.File;
 
             var steps = side.Run.Steps.Where(step => !step.IsInFailHole).ToArray();
-            var goes = side.Go switch { 0 => "", 1 => "1 go with ", _ => $"{CountGoes(side.Go)}, the last with " };
-            return $"{side.File}, {goes}{Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}";
+            return $"{side.File}, {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}";
         }
 
         internal static string CountGoes(int count) => count == 1 ? "1 go" : $"{count} goes";
@@ -166,9 +165,11 @@ namespace PlainSequencer.Logging
                 return null;
 
             var tries = step.Attempts.Count;
-            return step.RetryAt is not null
+            var go = step.Go > 0 ? $"go {step.Go}, " : "";
+            return go + (step.RetryAt is not null
                 ? $"waiting to retry, {(tries == 1 ? "1 try" : $"{tries} tries")} so far"
-                : tries > 0 ? $"running, try {tries + 1}" : "running";
+                // Between goes, the last try has finished and isn't being tried again
+                : tries > 0 && step.Attempts[^1].FailMessage is not null ? $"running, try {tries + 1}" : "running");
         }
 
         /// <summary>The class for what a step is doing now, for the page's styles, or null if it or the whole run has finished</summary>
@@ -193,7 +194,9 @@ namespace PlainSequencer.Logging
 
         private string Condition(string what, string template) => template is null ? "" : $", {what} {Encode(DataSnapshot.Shorten(Hide(template)))}";
 
-        protected static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
+        /// <summary>Such as ", 5 goes", or ", 2 tries", or both, or blank. The tries are only for the last go</summary>
+        internal static string GoesAndTries(StepRecord step)
+            => (step.Go > 0 ? $", {CountGoes(step.Go)}" : "") + (step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries{(step.Go > 1 ? " of the last" : "")}" : "");
 
         private void WriteTries(StepRecord step)
         {

@@ -129,12 +129,16 @@ namespace PlainSequencer.Logging
         public List<NoteRecord> Notes { get; } = new List<NoteRecord>();
         /// <summary>None unless something is going to use them, the same as the result</summary>
         public List<PictureRecord> Pictures { get; } = new List<PictureRecord>();
+        /// <summary>With repeat_until, only those of the latest go</summary>
         public List<AttemptRecord> Attempts { get; } = new List<AttemptRecord>();
 
         /// <summary>The other recipe's run, if it's a recipe or fork step that has got that far. Otherwise null</summary>
         public SideRunRecord SideRun { get; set; }
 
-        /// <summary>More would make the web pages very big, as each is a whole page in a frame</summary>
+        /// <summary>How many goes it has had so far, if it has repeat_until. Otherwise 0</summary>
+        public int Go { get; set; }
+
+        /// <summary>How many goes to keep everything about, before the latest. More would make the web pages very big, as each is a whole page in a frame</summary>
         internal const int MostEarlierGoes = 2;
 
         /// <summary>If the other recipe is repeated, the last few goes before <see cref="SideRun"/>, in order. All of them have finished</summary>
@@ -169,9 +173,11 @@ namespace PlainSequencer.Logging
         public bool IsFinished { get; set; }
     }
 
-    public record NoteRecord(SequenceProgressLogLevel Level, string Text);
+    /// <param name="Go">Which go it's from, if the step has repeat_until. Otherwise 0</param>
+    public record NoteRecord(SequenceProgressLogLevel Level, string Text, int Go = 0);
 
-    public record PictureRecord(string Name, byte[] Png);
+    /// <param name="Go">Which go it's from, if the step has repeat_until. Otherwise 0</param>
+    public record PictureRecord(string Name, byte[] Png, int Go = 0);
 
     /// <param name="FailMessage">Null if it succeeded</param>
     public record AttemptRecord(DateTime Started, DateTime Finished, string FailMessage);

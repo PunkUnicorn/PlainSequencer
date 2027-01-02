@@ -32,6 +32,9 @@ namespace PlainSequencer.Logging
         void EndSideRun(ISequenceItemAction item);
         /// <summary>A picture that a step made, such as a screenshot</summary>
         void Picture(ISequenceItemAction item, string name, byte[] png);
+        /// <summary>A step with repeat_until is about to have another go. Only the last few goes are kept</summary>
+        /// <param name="go">Starts at 1</param>
+        void StartGo(ISequenceItemAction item, int go);
         void StartAttempt(ISequenceItemAction item);
         /// <param name="failMessage">Null if it succeeded</param>
         void FinishedAttempt(ISequenceItemAction item, DateTime started, string failMessage);

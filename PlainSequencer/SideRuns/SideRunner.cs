@@ -46,8 +46,7 @@ namespace PlainSequencer.SideRuns
         }
 
         /// <param name="args">What the side recipe has as its args</param>
-        /// <param name="go">Which go this is, starting at 1, if the step is repeating it. Otherwise 0</param>
-        public async Task<SideRunResult> RunAsync(SequenceItemAbstract step, SideRecipe side, IReadOnlyDictionary<string, string> args, object model, int go = 0)
+        public async Task<SideRunResult> RunAsync(SequenceItemAbstract step, SideRecipe side, IReadOnlyDictionary<string, string> args, object model)
         {
             var sideOptions = new CommandLineOptions
             {
@@ -80,11 +79,11 @@ namespace PlainSequencer.SideRuns
             });
 
             var livePath = livePage.AddSideRun(sideLog);
-            var dropped = log.StartSideRun(step, new SideRunRecord(side.file.Trim(), sideLog.Record, livePath, go));
+            var dropped = log.StartSideRun(step, new SideRunRecord(side.file.Trim(), sideLog.Record, livePath, step.Go));
             livePage.DropSideRun(dropped?.LivePath);
             try
             {
-                return await sideScope.Resolve<Application>().RunSideAsync(side, model, new MainRun(session, step, go));
+                return await sideScope.Resolve<Application>().RunSideAsync(side, model, new MainRun(session, step));
             }
             finally
             {
@@ -112,10 +111,10 @@ namespace PlainSequencer.SideRuns
     {
         private readonly ISequenceSession session;
 
-        public MainRun(ISequenceSession session, SequenceItemAbstract step, int go)
+        public MainRun(ISequenceSession session, SequenceItemAbstract step)
         {
             this.session = session;
-            Place = go == 0 ? step.Place : step.Place.InGo(go);
+            Place = step.Place;
             // Says which run it is part of. The number is the step's, which nothing else has. The dash shows that it's a child. A dot would look like the start of a file's type, if it was at the end of a filename
             RunId = $"{session.RunId}-{step.UniqueNo}";
         }

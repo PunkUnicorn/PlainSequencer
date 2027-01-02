@@ -13,7 +13,7 @@ namespace PlainSequencer.SequenceItemSupport
     {
         /// <summary>
         /// Two numbers for each step from the first to this one. Whether it starts a side run (-1), a fail hole (0) or neither (1), then its peer index.
-        /// Before a side run that is one go of several there are also -1 and 0, then which go it is and 0
+        /// A go of a step that repeats also has -1 and 0, then which go it is and 0, which come before the steps of any side run in that go
         /// </summary>
         private readonly int[] steps;
 
@@ -41,11 +41,11 @@ namespace PlainSequencer.SequenceItemSupport
             RepeatNo = go;
         }
 
-        /// <summary>For a step that repeats a side run, where one of its goes is</summary>
+        /// <summary>For a step that repeats, where one of its goes is</summary>
         /// <param name="go">Starts at 1</param>
         public PlaceInRun InGo(int go) => new PlaceInRun(this, go);
 
-        /// <summary>Which go of the nearest side run that is repeated, starting at 1, or 0 if it isn't in one</summary>
+        /// <summary>Which go this is of the step that repeats, or of the nearest one that this is in a side run of. It starts at 1, or is 0 if there isn't one</summary>
         public int RepeatNo { get; }
 
         /// <summary>Which item this is for, such as 2-1 for the first item inside the second, or blank without a fan out</summary>

@@ -68,7 +68,7 @@ namespace PlainSequencer.SequenceRecipeLoader
             if (IsOnlyText(item?.skip_if))
                 yield return $"has a skip_if of {item.skip_if.Trim()}, which is only text. Put it in braces, as in '{{{{model.total == 0}}}}'";
 
-            foreach (var problem in FindRepeatProblems(item?.recipe))
+            foreach (var problem in FindRepeatProblems(item, kinds))
                 yield return problem;
 
             if (item?.fan_out_max_at_once < 1)
@@ -104,23 +104,32 @@ namespace PlainSequencer.SequenceRecipeLoader
         private static bool IsOnlyText(string condition)
             => !string.IsNullOrWhiteSpace(condition) && !condition.Contains("{{") && !bool.TryParse(condition.Trim(), out _);
 
-        private static IEnumerable<string> FindRepeatProblems(RecipeStep step)
+        private static IEnumerable<string> FindRepeatProblems(SequenceItem item, StepType[] kinds)
         {
-            if (step is null)
+            if (item is null)
                 yield break;
 
-            if (IsOnlyText(step.repeat_until))
-                yield return $"has a repeat_until of {step.repeat_until.Trim()}, which is only text. Put it in braces, as in '{{{{this_model.status == \"ready\"}}}}'";
+            var isRepeated = !string.IsNullOrWhiteSpace(item.repeat_until);
+            if (isRepeated && kinds.Length == 1 && !kinds[0].CanRepeat)
+                yield return $"is a {kinds[0].Name} with a repeat_until. Only {JoinWithAnd(StepType.All.Where(type => type.CanRepeat).Select(type => type.Name))} steps can repeat";
 
-            if (step.max_repeats < 1)
-                yield return $"has a max_repeats of {step.max_repeats}. It must be at least 1, which is only the first go";
+            if (IsOnlyText(item.repeat_until))
+                yield return $"has a repeat_until of {item.repeat_until.Trim()}, which is only text. Put it in braces, as in '{{{{this_model.status == \"ready\"}}}}'";
 
-            if (step.repeat_wait_seconds < 0)
-                yield return $"has a repeat_wait_seconds of {step.repeat_wait_seconds}. It can't be less than 0, which is no wait";
+            if (item.max_repeats < 1)
+                yield return $"has a max_repeats of {item.max_repeats}. It must be at least 1, which is only the first go";
 
-            var details = new[] { (Name: nameof(step.max_repeats), Value: step.max_repeats), (Name: nameof(step.repeat_wait_seconds), Value: step.repeat_wait_seconds) }
-                .Where(setting => setting.Value is not null).Select(setting => setting.Name).ToArray();
-            if (details.Any() && string.IsNullOrWhiteSpace(step.repeat_until))
+            if (item.repeat_wait_seconds < 0)
+                yield return $"has a repeat_wait_seconds of {item.repeat_wait_seconds}. It can't be less than 0, which is no wait";
+
+            var details = new[]
+                {
+                    (Name: nameof(item.repeat_model), IsSet: !string.IsNullOrWhiteSpace(item.repeat_model)),
+                    (Name: nameof(item.max_repeats), IsSet: item.max_repeats is not null),
+                    (Name: nameof(item.repeat_wait_seconds), IsSet: item.repeat_wait_seconds is not null)
+                }
+                .Where(setting => setting.IsSet).Select(setting => setting.Name).ToArray();
+            if (details.Any() && !isRepeated)
                 yield return $"has a {JoinWithAnd(details)}, but no repeat_until";
         }
 

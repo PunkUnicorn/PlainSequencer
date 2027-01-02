@@ -121,6 +121,8 @@ namespace PlainSequencer.Logging
         private static Arrow MakeArrow(StepRecord step)
         {
             var notes = new List<NoteRecord>(step.Notes);
+            if (step.Go > 0)
+                notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Brief, HtmlDetailsWriter.CountGoes(step.Go)));
             if (step.Title is not null)
                 notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Diagnostic, DataSnapshot.Shorten(step.Title)));
             if (step.IsSkipped)

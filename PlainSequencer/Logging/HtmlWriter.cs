@@ -135,7 +135,7 @@ namespace PlainSequencer.Logging
             var side = step.SideRun is null ? "" : $", {Encode(DataSnapshot.Shorten(Hide(SideRunSummary(step.SideRun))))}";
 
             html.Append($"<li class=\"stop{(DrawnSteps.IsBesideLine(step) ? " fork" : "")}{(step.IsFail ? " failed" : step.IsSkipped ? " skipped" : "")}\"><details><summary>");
-            html.Append($"<span class=\"name\"><b>{EncodedName(step)}</b><span>{NameIfTitled(step)}{Encode(step.Kind)}{side}{Conditions(step)}{Tries(step)}</span>{fail}</span>");
+            html.Append($"<span class=\"name\"><b>{EncodedName(step)}</b><span>{NameIfTitled(step)}{Encode(step.Kind)}{side}{Conditions(step)}{GoesAndTries(step)}</span>{fail}</span>");
             html.Append(run.IsShape ? "<span></span><span></span></summary><div class=\"inside\">"
                 : $"<span class=\"time\">{(step.IsSkipped ? "Skipped" : Duration(stepFinished - step.Started))}</span>{TimeSpanBar(step.Started, stepFinished)}</summary><div class=\"inside\">");
 

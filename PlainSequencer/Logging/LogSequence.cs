@@ -128,7 +128,7 @@ namespace PlainSequencer.Logging
 
         public void Progress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
         {
-            Change(item, step => step.Notes.Add(new NoteRecord(level, message)));
+            Change(item, step => step.Notes.Add(new NoteRecord(level, message, step.Go)));
 
             outputter?.VerboseLine(message);
         }
@@ -142,10 +142,9 @@ namespace PlainSequencer.Logging
             SideRunRecord dropped = null;
             Change(item, step =>
             {
-                if (sideRun.Go > 1)
+                // Not when it's a retry of the same go
+                if (sideRun.Go > step.SideRun?.Go)
                     step.EarlierGoes.Add(step.SideRun);
-                else
-                    step.EarlierGoes.Clear();
 
                 if (step.EarlierGoes.Count > StepRecord.MostEarlierGoes)
                 {
@@ -166,7 +165,22 @@ namespace PlainSequencer.Logging
             if (!isPictureKept)
                 return;
 
-            Change(item, step => step.Pictures.Add(new PictureRecord(name, png)));
+            Change(item, step => step.Pictures.Add(new PictureRecord(name, png, step.Go)));
+        }
+
+        public void StartGo(ISequenceItemAction item, int go)
+        {
+            Change(item, step =>
+            {
+                var firstKept = go - StepRecord.MostEarlierGoes;
+                step.Go = go;
+                step.Notes.RemoveAll(note => note.Go < firstKept);
+                step.Pictures.RemoveAll(picture => picture.Go < firstKept);
+                step.Notes.Add(new NoteRecord(SequenceProgressLogLevel.Diagnostic, $"Go {go}", go));
+                step.Attempts.Clear();
+            });
+
+            outputter?.VerboseLine($"Go {go}");
         }
 
         public void StartAttempt(ISequenceItemAction item)

@@ -17,7 +17,7 @@ namespace PlainSequencer.Logging
         /// <summary>The template for when to skip it, or null</summary>
         public string SkipIf { get; init; }
 
-        /// <summary>The template for when to stop repeating its side recipe, or null if it doesn't</summary>
+        /// <summary>The template for when to stop repeating it, or null if it doesn't</summary>
         public string RepeatUntil { get; init; }
 
         /// <summary>Its settings as they are in the recipe, without those that are only the defaults</summary>
@@ -74,7 +74,7 @@ namespace PlainSequencer.Logging
                     {
                         ForEach = !item.is_fan_out ? null : string.IsNullOrWhiteSpace(item.fan_out_model) ? "{{model}}" : item.fan_out_model.Trim(),
                         SkipIf = string.IsNullOrWhiteSpace(item.skip_if) ? null : item.skip_if.Trim(),
-                        RepeatUntil = string.IsNullOrWhiteSpace(item.recipe?.repeat_until) ? null : item.recipe.repeat_until.Trim(),
+                        RepeatUntil = string.IsNullOrWhiteSpace(item.repeat_until) ? null : item.repeat_until.Trim(),
                         Settings = DataSnapshot.Of(WithoutTyping(WithoutDefaults(JObject.FromObject(item), typeof(SequenceItem))))
                     },
                     // Its own name can be a template, which needs args that aren't known yet
