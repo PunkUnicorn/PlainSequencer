@@ -36,6 +36,9 @@ namespace PlainSequencer.Logging
                 retval.AppendLine($"title {title}\n");
 
             var steps = DrawnSteps.Of(run);
+            if (run.IsShape)
+                return retval.AppendJoin('\n', WriteShape(steps)).ToString();
+
             var arrows = steps.Select(MakeArrow).ToList();
             if (run.Result is not null)
                 arrows.Add(new Arrow { From = CleanName(DrawnSteps.Nearest(run.Result.From)?.Name), To = "Result", IsFail = !run.Result.IsSuccess, Data = run.Result.Data });
@@ -64,6 +67,52 @@ namespace PlainSequencer.Logging
         /// <summary>The arrows still use the name without its icon</summary>
         private static string WriteParticipant(string name, Dictionary<string, string> icons)
             => name is not null && icons.TryGetValue(name, out var icon) ? $"participant \"{DataSnapshot.Shorten(icon)} {name}\" as {name}" : $"participant {name}";
+
+        /// <summary>A recipe that hasn't been run, so its arrows have no data. A fan out is a loop around the rest of the steps, as they all run for each item</summary>
+        private static IEnumerable<string> WriteShape(StepRecord[] steps)
+        {
+            var icons = FindIcons(steps);
+            foreach (var name in steps.Select(step => CleanName(step.Name)).Append("Result").Distinct())
+                yield return WriteParticipant(name, icons);
+
+            var line = steps.Where(step => !step.IsInFailHole).ToArray();
+            foreach (var text in WriteShapeLine(line))
+                yield return text;
+
+            if (line.Any())
+                yield return $"{CleanName(DrawnSteps.Nearest(line[^1]).Name)}->Result:";
+
+            var failHole = steps.Where(step => step.IsInFailHole).ToArray();
+            if (!failHole.Any())
+                yield break;
+
+            yield return "group Fail hole";
+            foreach (var text in WriteShapeLine(failHole))
+                yield return text;
+            yield return "end";
+        }
+
+        private static IEnumerable<string> WriteShapeLine(StepRecord[] steps)
+        {
+            foreach (var step in steps)
+            {
+                var name = CleanName(step.Name);
+                if (step.Shape.ForEach is string forEach)
+                    yield return $"loop for each of {DataSnapshot.Shorten(forEach)}";
+                if (step.Shape.SkipIf is string skipIf)
+                    yield return $"opt skipped if {DataSnapshot.Shorten(skipIf)}";
+
+                if (DrawnSteps.Parent(step) is StepRecord from)
+                    yield return $"{CleanName(from.Name)}{(DrawnSteps.IsBesideLine(step) ? "->>" : "->")}{name}:";
+                yield return $"note over {name}:{step.Kind}{(step.SideRun is null ? "" : $" {HtmlDetailsWriter.SideRunSummary(step.SideRun)}")}";
+
+                if (step.Shape.SkipIf is not null)
+                    yield return "end";
+            }
+
+            foreach (var _ in steps.Where(step => step.Shape.ForEach is not null))
+                yield return "end";
+        }
 
         private static Arrow MakeArrow(StepRecord step)
         {

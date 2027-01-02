@@ -24,6 +24,7 @@ namespace PlainSequencer.Options
         bool IsNoExpandable { get; }
         string HtmlFile { get; }
         IEnumerable<string> GraphFiles { get; }
+        bool IsShape { get; }
         string Live { get; }
         bool IsLiveNoOpen { get; }
         IEnumerable<string> Hide { get; }

@@ -24,6 +24,9 @@ namespace PlainSequencer.Logging
         public bool IsRunning => Finished is null;
         public bool IsSuccess { get; set; }
 
+        /// <summary>It hasn't been run, and this is only the recipe's steps, for --shape. Every step then has a <see cref="StepRecord.Shape"/>, but no data</summary>
+        public bool IsShape { get; init; }
+
         /// <summary>What stopped the whole run, rather than failing a step, or null</summary>
         public string Error { get; set; }
 
@@ -116,6 +119,7 @@ namespace PlainSequencer.Logging
         /// <summary>When its next try starts, or null if it isn't waiting for one</summary>
         public DateTime? RetryAt { get; set; }
 
+        /// <summary>What it was given. Null if it hasn't been run</summary>
         public DataSnapshot Model { get; init; }
 
         /// <summary>Its result, even if it then failed. Null unless something is going to use it, to save the memory</summary>
@@ -129,6 +133,9 @@ namespace PlainSequencer.Logging
 
         /// <summary>The other recipe's run, if it's a recipe or fork step that has got that far. Otherwise null</summary>
         public SideRunRecord SideRun { get; set; }
+
+        /// <summary>What the recipe says about it, if this is only the recipe's shape. Otherwise null</summary>
+        public ShapeRecord Shape { get; init; }
 
         /// <summary>It went off on its own trail, and the steps after it carried on from the one before. Whether it's drawn that way is up to <see cref="DrawnSteps"/></summary>
         public bool IsFork { get; init; }

@@ -59,7 +59,8 @@ namespace PlainSequencer.Logging
                     WriteStep(run.Steps[index], DotWriter.StepId(index + 1));
             }
 
-            if (run.Result is not null)
+            // The notation has one too
+            if (run.Result is not null || run.IsShape)
                 WriteResult();
 
             return FillPage("", "", heading, html.ToString(), Encode(dot));
@@ -93,7 +94,8 @@ namespace PlainSequencer.Logging
         {
             var item = step.PeerIndex > 0 ? $"{step.PeerIndex} of {step.PeerCount}, " : "";
             var took = step.IsSkipped ? "skipped" : Duration((step.Finished ?? finished) - step.Started);
-            var about = Doing(run, step) is string doing ? $", {doing}" : $"{Tries(step)}, {took}";
+            var about = run.IsShape ? (step.Shape.ForEach is string forEach ? $", for each of {Encode(DataSnapshot.Shorten(Hide(forEach)))}" : "") + SkipIf(step)
+                : Doing(run, step) is string doing ? $", {doing}" : $"{Tries(step)}, {took}";
             var cssClass = step.IsFail ? "failed" : DoingClass(run, step);
             var side = step.SideRun is null ? "" : $", {Encode(DataSnapshot.Shorten(Hide(SideRunSummary(step.SideRun))))}";
             var failHole = step.IsInFailHole ? ", in the fail hole" : "";

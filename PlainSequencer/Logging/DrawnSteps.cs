@@ -17,7 +17,7 @@ namespace PlainSequencer.Logging
         /// <summary>
         /// A fork that is beside the line of steps, with nothing after it. It's on the line if there is nothing before it to leave from, or if it fans out, as the line splits there
         /// </summary>
-        public static bool IsBesideLine(StepRecord step) => step.IsFork && step.PeerIndex == 0 && Parent(step) is not null;
+        public static bool IsBesideLine(StepRecord step) => step.IsFork && step.PeerIndex == 0 && step.Shape?.ForEach is null && Parent(step) is not null;
 
         /// <summary>This step, or else the nearest one before it that is drawn and on the line, or null</summary>
         public static StepRecord Nearest(StepRecord step)

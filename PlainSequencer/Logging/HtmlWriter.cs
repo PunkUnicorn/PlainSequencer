@@ -80,6 +80,12 @@ namespace PlainSequencer.Logging
                 if (!steps.Any())
                     return;
 
+                if (steps[0].Shape?.ForEach is string forEach)
+                {
+                    WriteForEach(steps[0], forEach);
+                    return;
+                }
+
                 if (steps[0].PeerIndex > 0)
                 {
                     WriteFanOut(steps);
@@ -110,6 +116,17 @@ namespace PlainSequencer.Logging
             html.Append("</li>");
         }
 
+        /// <summary>A fan out that hasn't happened, so there is no telling how many items it has</summary>
+        private void WriteForEach(StepRecord step, string forEach)
+        {
+            var colour = lastColour = lastColour % (LineColours - 1) + 1;
+            html.Append($"<li class=\"split\"><p>Once for each of {Encode(DataSnapshot.Shorten(Hide(forEach)))}</p><details class=\"item\" style=\"--colour: var(--line-{colour})\" open>");
+            html.Append("<summary><span class=\"name\"><b>Each item</b></span></summary><ol class=\"line\">");
+            WriteStep(step);
+            WriteSteps(nextSteps[step].ToArray());
+            html.Append("</ol></details></li>");
+        }
+
         private void WriteStep(StepRecord step)
         {
             var stepFinished = step.Finished ?? finished;
@@ -118,8 +135,9 @@ namespace PlainSequencer.Logging
             var side = step.SideRun is null ? "" : $", {Encode(DataSnapshot.Shorten(Hide(SideRunSummary(step.SideRun))))}";
 
             html.Append($"<li class=\"stop{(DrawnSteps.IsBesideLine(step) ? " fork" : "")}{(step.IsFail ? " failed" : step.IsSkipped ? " skipped" : "")}\"><details><summary>");
-            html.Append($"<span class=\"name\"><b>{EncodedName(step)}</b><span>{NameIfTitled(step)}{Encode(step.Kind)}{side}{Tries(step)}</span>{fail}</span>");
-            html.Append($"<span class=\"time\">{(step.IsSkipped ? "Skipped" : Duration(stepFinished - step.Started))}</span>{TimeSpanBar(step.Started, stepFinished)}</summary><div class=\"inside\">");
+            html.Append($"<span class=\"name\"><b>{EncodedName(step)}</b><span>{NameIfTitled(step)}{Encode(step.Kind)}{side}{SkipIf(step)}{Tries(step)}</span>{fail}</span>");
+            html.Append(run.IsShape ? "<span></span><span></span></summary><div class=\"inside\">"
+                : $"<span class=\"time\">{(step.IsSkipped ? "Skipped" : Duration(stepFinished - step.Started))}</span>{TimeSpanBar(step.Started, stepFinished)}</summary><div class=\"inside\">");
 
             WriteStepDetails(step);
 

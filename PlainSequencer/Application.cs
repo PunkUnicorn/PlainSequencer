@@ -88,7 +88,8 @@ namespace PlainSequencer
 
             // Rather than getting halfway through the recipe first
             var graphFiles = commandLineOptions.GraphFiles?.ToArray() ?? Array.Empty<string>();
-            if ((FindRecipeProblems() ?? SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null) ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
+            var browserProblem = commandLineOptions.IsShape ? null : SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null);
+            if ((FindRecipeProblems() ?? browserProblem ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
             {
                 outputter.ErrorLine(problem);
                 return false;
@@ -103,6 +104,13 @@ namespace PlainSequencer
             // Do this first, so that a filename it can't write to is found before the recipe does anything
             foreach (var filename in graphFiles.Append(htmlFile).Where(filename => filename is not null))
                 File.WriteAllText(filename, "");
+
+            if (commandLineOptions.IsShape)
+            {
+                var shape = ShapeMaker.Make(recipe, recipeName);
+                outputter.WriteLine(SequenceDiagramWriter.Write(shape, recipeName ?? "PlainSequencer recipe", SequenceProgressLogLevel.Diagnostic, isExpandable: false));
+                return await TryWritePicturesAsync(shape, htmlFile, graphFiles);
+            }
 
             var record = logSequence.Record;
             record.Name = recipeName;
@@ -132,15 +140,18 @@ namespace PlainSequencer
             {
                 logSequence.EndRun(isSuccess, error);
 
-                if (htmlFile is not null)
-                    File.WriteAllText(htmlFile, HtmlWriter.Write(record, secrets));
-
-                if (graphFiles.Any())
-                    isDrawn = await TryDrawGraphAsync(DotWriter.Write(record, secrets), dot => GraphPageWriter.Write(record, secrets, dot), graphFiles);
-
+                isDrawn = await TryWritePicturesAsync(record, htmlFile, graphFiles);
                 await livePage.FinishAsync();
             }
             return isSuccess && isDrawn;
+        }
+
+        private async Task<bool> TryWritePicturesAsync(RunRecord record, string htmlFile, string[] graphFiles)
+        {
+            if (htmlFile is not null)
+                File.WriteAllText(htmlFile, HtmlWriter.Write(record, secrets));
+
+            return !graphFiles.Any() || await TryDrawGraphAsync(DotWriter.Write(record, secrets), dot => GraphPageWriter.Write(record, secrets, dot), graphFiles);
         }
 
         /// <summary>The recipe has already run by now, so this shouldn't hide how that went</summary>

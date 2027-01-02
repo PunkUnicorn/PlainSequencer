@@ -42,6 +42,12 @@ namespace PlainSequencer.Logging
         protected void WriteHeading()
         {
             var steps = run.Steps.Where(step => !step.IsInFailHole).ToArray();
+            if (run.IsShape)
+            {
+                html.Append($"<h1>{Encode(Hide(Title))}</h1><p class=\"outcome\">The recipe's shape, before it runs. {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}</p>");
+                return;
+            }
+
             var fails = steps.Count(step => step.IsFail);
             var took = Duration(finished - run.Started);
 
@@ -59,6 +65,13 @@ namespace PlainSequencer.Logging
 
         protected void WriteStepDetails(StepRecord step)
         {
+            if (step.Shape is not null)
+            {
+                WriteSideRun(step);
+                WriteData("Its settings", step.Shape.Settings);
+                return;
+            }
+
             if (step.IsFail)
                 WriteText("Why it failed", step.FailMessage, "error");
 
@@ -101,7 +114,8 @@ namespace PlainSequencer.Logging
 
             // Everything in it has been hidden and encoded already. This is only so that it can be in an attribute
             var page = HtmlWriter.Write(side.Run, secrets).Replace("&", "&amp;").Replace("\"", "&quot;");
-            html.Append($"<h3>The run of {Encode(Hide(side.File))}</h3><iframe class=\"side-run\" title=\"The run of {Encode(Hide(side.File))}\" sandbox=\"allow-scripts\" loading=\"lazy\" srcdoc=\"{page}\"></iframe>");
+            var title = $"The {(side.Run.IsShape ? "shape" : "run")} of {Encode(Hide(side.File))}";
+            html.Append($"<h3>{title}</h3><iframe class=\"side-run\" title=\"{title}\" sandbox=\"allow-scripts\" loading=\"lazy\" srcdoc=\"{page}\"></iframe>");
         }
 
         /// <summary>One line about a run of another recipe. It still needs its secrets hidden</summary>
@@ -150,6 +164,9 @@ namespace PlainSequencer.Logging
         /// <summary>The name to find it by in the recipe, if its title is shown instead</summary>
         protected string NameIfTitled(StepRecord step) => step.Title is null || step.Title == step.Name ? "" : $"{Encode(Hide(step.Name))}, ";
 
+        /// <summary>Such as ", skipped if {{model.total == 0}}", or blank</summary>
+        protected string SkipIf(StepRecord step) => step.Shape?.SkipIf is string skipIf ? $", skipped if {Encode(DataSnapshot.Shorten(Hide(skipIf)))}" : "";
+
         protected static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
 
         private void WriteTries(StepRecord step)
@@ -174,6 +191,8 @@ namespace PlainSequencer.Logging
         {
             if (run.Result is not null)
                 WriteText(null, run.Result.Data.Text);
+            else if (run.IsShape)
+                html.Append("<p>The recipe hasn't been run, so there is no result</p>");
             else if (run.IsRunning)
                 html.Append("<p>There is no result yet</p>");
             else
