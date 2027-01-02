@@ -113,6 +113,17 @@ namespace PlainSequencer.Scriban
 			return mistake is null ? null : $"{Describe(mistake.Span.Start)}: {mistake.Message}";
 		}
 
+		/// <summary>The names that a template uses, for a hint about those that will be blank. Nothing if it's broken, which <see cref="FindMistake"/> explains</summary>
+		public static TemplateNames FindNames(string template) => FindMistake(template) is null ? TemplateNames.In(Template.Parse(template).Page) : TemplateNames.None;
+
+		/// <summary>The parts of a template that are only text, such as "Hello " in Hello {{model}}</summary>
+		public static IEnumerable<string> FindPlainText(string template)
+			=> new Lexer(template).Where(token => token.Type == TokenType.Raw).Select(token => template[token.Start.Offset..(token.End.Offset + 1)]).ToArray();
+
+		/// <summary>Whether Scriban has something of its own with this name, such as its date functions</summary>
+		public static bool IsScribansOwn(string name) => scribansOwn.Contains(name);
+
+		private static readonly HashSet<string> scribansOwn = new(TemplateContext.GetDefaultBuiltinObject().Keys);
 
 		private static string Describe(TextPosition position) => $"line {position.Line + 1}, column {position.Column + 1}";
 	}

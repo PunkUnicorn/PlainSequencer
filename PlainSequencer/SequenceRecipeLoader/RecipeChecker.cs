@@ -13,12 +13,14 @@ namespace PlainSequencer.SequenceRecipeLoader
     /// </summary>
     public static class RecipeChecker
     {
+        internal const string InTheFailHole = " in the fail hole";
+
         /// <returns>All of the mistakes, or null if there are none</returns>
         public static string FindProblems(SequenceRecipe recipe)
         {
             var problems = FindSettingProblems(recipe)
                 .Concat(FindProblems(recipe.sequence, ""))
-                .Concat(FindProblems(recipe.fail_hole?.sequence, " in the fail hole"))
+                .Concat(FindProblems(recipe.fail_hole?.sequence, InTheFailHole))
                 .ToArray();
 
             return problems.Any()
@@ -28,6 +30,9 @@ namespace PlainSequencer.SequenceRecipeLoader
 
         private static IEnumerable<string> FindSettingProblems(SequenceRecipe recipe)
         {
+            if (recipe.sequence is not { Count: > 0 })
+                yield return "The recipe has no steps. They go in its sequence";
+
             if (!string.IsNullOrWhiteSpace(recipe.browser_channel) && !string.IsNullOrWhiteSpace(recipe.browser_executable_path))
                 yield return "The recipe has browser_channel and browser_executable_path. They both choose the browser, so only use one";
 
@@ -36,7 +41,11 @@ namespace PlainSequencer.SequenceRecipeLoader
         }
 
         private static IEnumerable<string> FindProblems(List<SequenceItem> sequence, string place)
-            => (sequence ?? new()).SelectMany((item, index) => FindProblems(item)
+            => FindInSteps(sequence, place, FindProblems);
+
+        /// <param name="find">What to say about a step, which goes after the step's name</param>
+        internal static IEnumerable<string> FindInSteps(List<SequenceItem> sequence, string place, Func<SequenceItem, IEnumerable<string>> find)
+            => (sequence ?? new()).SelectMany((item, index) => find(item)
                 .Select(problem => $"{(string.IsNullOrWhiteSpace(item?.name) ? $"Step {index + 1}" : $"'{item.name}'")}{place} {problem}"));
 
         private static IEnumerable<string> FindProblems(SequenceItem item)
@@ -72,7 +81,7 @@ namespace PlainSequencer.SequenceRecipeLoader
             // With is_fan_out: false it's a choice, such as to try the step without its fan out
             var fanOutSettings = FindFanOutSettings(item).ToArray();
             if (fanOutSettings.Any() && item.IsFanOutLeftOut())
-                yield return $"has a {(fanOutSettings.Length > 1 ? JoinWithAnd(fanOutSettings) : fanOutSettings[0])}, but not is_fan_out: true";
+                yield return $"has a {JoinWithAnd(fanOutSettings)}, but not is_fan_out: true";
 
             foreach (var problem in FindVariableNames(item).Select(BuiltInNames.FindProblem).Where(problem => problem is not null).Distinct())
                 yield return $"has {problem}";
@@ -119,7 +128,7 @@ namespace PlainSequencer.SequenceRecipeLoader
                 .Append(item?.load?.variable_name)
                 .Where(name => name is not null);
 
-        private static IEnumerable<string> FindFanOutSettings(SequenceItem item)
+        internal static IEnumerable<string> FindFanOutSettings(SequenceItem item)
         {
             if (!string.IsNullOrWhiteSpace(item?.fan_out_model))
                 yield return nameof(SequenceItem.fan_out_model);
@@ -139,7 +148,7 @@ namespace PlainSequencer.SequenceRecipeLoader
         }
 
         /// <summary>In these, blank is the same as leaving it out</summary>
-        private static IEnumerable<string> FindLoads(Load load) => new[]
+        internal static IEnumerable<string> FindLoads(Load load) => new[]
             {
                 (Name: nameof(Load.csv), Filename: load?.csv),
                 (Name: nameof(Load.json), Filename: load?.json),
@@ -149,10 +158,10 @@ namespace PlainSequencer.SequenceRecipeLoader
             .Where(file => !string.IsNullOrWhiteSpace(file.Filename))
             .Select(file => file.Name);
 
-        private static string JoinWithAnd(IEnumerable<string> names)
+        internal static string JoinWithAnd(IEnumerable<string> names)
         {
             var all = names.ToArray();
-            return $"{string.Join(", ", all[..^1])} and {all[^1]}";
+            return all.Length == 1 ? all[0] : $"{string.Join(", ", all[..^1])} and {all[^1]}";
         }
     }
 }

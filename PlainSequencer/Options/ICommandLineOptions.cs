@@ -25,6 +25,7 @@ namespace PlainSequencer.Options
         string HtmlFile { get; }
         IEnumerable<string> GraphFiles { get; }
         bool IsShape { get; }
+        bool IsCheckRecipe { get; }
         string Live { get; }
         bool IsLiveNoOpen { get; }
         IEnumerable<string> Hide { get; }

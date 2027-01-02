@@ -636,6 +636,8 @@ end{{end}}";
 		/// Such as get, post, put, patch, delete, head or options, in capitals or not. Any other works too, apart from connect. get if left out or blank. A scriban template, as is everything else here that is text
 		/// </summary>
 		public string method { get => string.IsNullOrWhiteSpace(methodAsWritten) ? "get" : methodAsWritten.Trim(); set => methodAsWritten = value; }
+		/// <summary>Only to tell a mistake from a choice. A method, because a property would be a setting</summary>
+		public bool IsMethodLeftOut() => string.IsNullOrWhiteSpace(methodAsWritten);
 		//public string base_url { get; set; }
 		public string url { get; set; }
 		/// <summary>

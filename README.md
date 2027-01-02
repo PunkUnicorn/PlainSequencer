@@ -152,7 +152,7 @@ Anything without an `=` in a file or in `--args`, a name that's there twice, or 
 | Code | Means |
 |---|---|
 | 0 | Every step succeeded |
-| 1 | A step failed, or the recipe couldn't be loaded or has a [mistake](#mistakes-in-recipes), so none of it ran |
+| 1 | A step failed, or the recipe couldn't be loaded or has a [mistake](#mistakes-in-recipes), so none of it ran. With [`--check-recipe`](#checking-a-recipe-without-running-it), only these mistakes do |
 | 2 | An option is wrong, or something went wrong outside of the steps, such as in the recipe's own `stderr_template` |
 
 ## Kinds of step
@@ -423,6 +423,42 @@ There's no data yet, so the pictures say what the recipe does instead:
 
 The recipe's mistakes are found, and make the exit code 1. Mistakes inside templates aren't, as those need a run. It can't be used with `--live`, as there's nothing to watch.
 
+To only find its mistakes, or to get hints too, use [`--check-recipe`](#checking-a-recipe-without-running-it) instead.
+
+## Checking a recipe without running it
+
+Use `--check-recipe` to look for anything wrong with a recipe before running it:
+
+```
+PlainSequencer --yaml recipe.yml --check-recipe
+```
+
+It finds the same [mistakes](#mistakes-in-recipes) as a run does before its first step, including those in any [other recipes](#using-other-recipes) that it uses. None of its steps run. Then it gives hints, for what works but might not be meant:
+
+```
+No mistakes found. Only running the recipe can show whether it works
+Hints, for what might not be meant:
+  'get people' uses this_model in http.url, which doesn't have it, so it's always blank there
+  'tell the team' has an http body but no method, so it's sent as a get. To send it as a post, add method: post
+```
+
+There are hints for:
+
+- A name that nothing in the recipe has, such as `{{modle}}`.
+- A name that its setting [never has](#what-each-setting-can-use), such as `{{this_model}}` in a `url`.
+- A template with a brace missing at the start, such as `{model.name}}`.
+- A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show).
+- `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`.
+- An `http` step with a `body` but no `method`.
+- A variable with the same name as something of Scriban's own, such as `date`.
+- Another recipe that uses `{{args.city}}`, when its step [doesn't give it](#what-the-other-recipe-gets) a `city`. There's no hint if it copes without one, as in `{{args.city ?? 'Rome'}}` or `{{if args.city}}`.
+
+Mistakes go to stderr and make the exit code 1. Hints go to stdout and never change the exit code, so they can't fail a build.
+
+Finding nothing doesn't mean that the recipe works. It can't find a typo inside data, such as `{{model.nmae}}`, as that depends on real replies. It also doesn't look at whether files to load are there, whether an `--args` is missing, or whether Python or a browser is installed. If the recipe's `name` or `run_id` can't be filled in without some `--args`, give those too.
+
+It can't be used with `--shape`, `--live`, `--html-file` or `--graph-file`. A `--progress-file` is left as it was.
+
 ## Watching a run as it happens
 
 Use `--live` with a port to watch the graph grow while the recipe runs:
@@ -511,7 +547,7 @@ Names starting with an underscore, such as `_note`, are left alone, so you can u
 
 A true or false setting with nothing after it, such as `is_continue_on_failure:`, also stops the recipe. Give it a value, or leave the line out for false.
 
-A step can only be one kind, so one with both `http` and `load` stops the recipe too, before any of it runs. So does a step with nothing to do, or a `load` of more than one file:
+A step can only be one kind, so one with both `http` and `load` stops the recipe too, before any of it runs. So does a recipe with no steps, a step with nothing to do, or a `load` of more than one file:
 
 ```
 Mistakes in the recipe:
@@ -565,7 +601,7 @@ All the mistakes are listed at once, including those in the `fail_hole`. Things 
 
 ## What goes wrong quietly
 
-These don't give an error, so they're worth knowing about if a recipe does something odd:
+These don't give an error, so they're worth knowing about if a recipe does something odd. [`--check-recipe`](#checking-a-recipe-without-running-it) gives hints for some of them:
 
 | What's in the recipe | What quietly happens |
 |---|---|

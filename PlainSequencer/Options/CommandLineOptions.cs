@@ -114,6 +114,9 @@ namespace PlainSequencer.Options
         [Option("shape", Required = false, HelpText = "Draw the recipe without running it. The sequence diagram goes to stdout, and --html-file and --graph-file work too. Its mistakes are found, the same as in a run")]
         public bool IsShape { get; set; }
 
+        [Option("check-recipe", Required = false, HelpText = "Check the recipe without running it. Its mistakes are found, the same as in a run, and there are hints for things that work but might not be meant. Only mistakes make the exit code 1")]
+        public bool IsCheckRecipe { get; set; }
+
         [Option("live", Required = false, HelpText = "Watch the run as it happens, in a web page that opens in your browser. Either a port, such as 8080, which makes up an address, or the whole address, such as http://localhost:8080/my-run. Only this computer can see it, and it stops when the run does")]
         public string Live { get; set; }
 

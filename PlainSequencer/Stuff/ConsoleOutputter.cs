@@ -16,7 +16,8 @@ namespace PlainSequencer.Stuff
             isQuiet = options?.IsQuiet ?? false;
             isVerbose = options?.IsVerbose ?? false;
 
-            if (!string.IsNullOrWhiteSpace(options?.ProgressFile))
+            // Checking a recipe has no progress, so it shouldn't replace the file from the last run
+            if (!string.IsNullOrWhiteSpace(options?.ProgressFile) && !options.IsCheckRecipe)
                 // Synchronized so that steps can write at the same time, which Console already allows
                 progressFile = TextWriter.Synchronized(new StreamWriter(options.ProgressFile) { AutoFlush = true });
         }
