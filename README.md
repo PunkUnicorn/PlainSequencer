@@ -533,8 +533,6 @@ To end one of those, and whatever it started, use its number:
 | Windows | `taskkill /pid 20903 /t /f` |
 | Linux | `pkill -P 20903; kill 20903` |
 
-On Windows, a `run` step's process is another PlainSequencer, which starts the program [with the right encoding](#text-in-commands). `/t` ends the program too.
-
 `--quiet` hides the process ids, so use `--progress-file progress.txt` if you might need them.
 
 A program that finishes by itself can leave something running on purpose, such as a server for the rest of the recipe. That's left alone.

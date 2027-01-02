@@ -23,7 +23,22 @@ namespace TestsOpen
 
         public HttpSequencer_Stopping() => Directory.CreateDirectory(folder);
 
-        public void Dispose() => Directory.Delete(folder, true);
+        /// <summary>A program runs in this folder, and Windows won't delete it until that has gone, which can be a moment after it's told to. It's less than the minute that the program takes by itself, so this also checks that it was ended</summary>
+        public void Dispose()
+        {
+            for (var left = Stopwatch.StartNew(); ; Thread.Sleep(50))
+            {
+                try
+                {
+                    Directory.Delete(folder, true);
+                    return;
+                }
+                catch (IOException) when (left.Elapsed < TimeSpan.FromSeconds(30))
+                {
+                    // Try again
+                }
+            }
+        }
 
         private string InFolder(string name) => Path.Combine(folder, name);
         private string Read(string name) => File.ReadAllText(InFolder(name));

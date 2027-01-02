@@ -2,8 +2,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace PlainSequencer.SequenceItemActions
 {
@@ -21,6 +24,7 @@ namespace PlainSequencer.SequenceItemActions
         private const string ArgumentsName = "PLAINSEQUENCER_HELPER_ARGUMENTS";
         private const string DirectoryName = "PLAINSEQUENCER_HELPER_DIRECTORY";
         private const string FailMarkName = "PLAINSEQUENCER_HELPER_FAIL_MARK";
+        private const string PipeName = "PLAINSEQUENCER_HELPER_PIPE";
 
         private const uint Utf8CodePage = 65001;
 
@@ -47,6 +51,49 @@ namespace PlainSequencer.SequenceItemActions
             return failMark;
         }
 
+        /// <summary>
+        /// For the program's own process id, as the one that starts here is the helper. Make it before the helper starts, and only after <see cref="Wrap"/>.
+        /// It can't come through stderr, as the program could be writing there at the same time
+        /// </summary>
+        public static NamedPipeServerStream MakePipe(ProcessStartInfo startInfo)
+        {
+            var name = $"PlainSequencer-{Guid.NewGuid():N}";
+            startInfo.Environment[PipeName] = name;
+            return new NamedPipeServerStream(name, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        }
+
+        /// <returns>Null if the program couldn't be started. It waits for the helper to say, so it needs the token if the helper ends without doing that</returns>
+        public static async Task<int?> ReadProcessIdAsync(NamedPipeServerStream pipe, CancellationToken cancelToken)
+        {
+            try
+            {
+                await pipe.WaitForConnectionAsync(cancelToken);
+                using var reader = new StreamReader(pipe);
+                return int.TryParse(await reader.ReadLineAsync(cancelToken), out var id) ? id : null;
+            }
+            catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                // It's only for show
+                return null;
+            }
+        }
+
+        /// <param name="id">Null if it couldn't be started</param>
+        private static void SendProcessId(int? id)
+        {
+            try
+            {
+                using var pipe = new NamedPipeClientStream(".", Environment.GetEnvironmentVariable(PipeName) ?? "none", PipeDirection.Out);
+                pipe.Connect(1000);
+                using var writer = new StreamWriter(pipe);
+                writer.WriteLine(id);
+            }
+            catch (Exception)
+            {
+                // It's only for show, so the program runs anyway
+            }
+        }
+
         /// <summary>Gives the same exception as starting the program from here would have</summary>
         public static void ThrowIfNotStarted(string error, string failMark)
         {
@@ -70,17 +117,19 @@ namespace PlainSequencer.SequenceItemActions
             {
                 WorkingDirectory = Environment.GetEnvironmentVariable(DirectoryName) ?? ""
             };
-            foreach (var name in new[] { ProgramName, ArgumentsName, DirectoryName, FailMarkName })
+            foreach (var name in new[] { ProgramName, ArgumentsName, DirectoryName, FailMarkName, PipeName })
                 startInfo.Environment.Remove(name);
 
             try
             {
                 using var process = Process.Start(startInfo);
+                SendProcessId(process.Id);
                 process.WaitForExit();
                 return process.ExitCode;
             }
             catch (Exception e)
             {
+                SendProcessId(null);
                 var code = (e as Win32Exception)?.NativeErrorCode ?? 0;
                 using var error = Console.OpenStandardError();
                 error.Write(Encoding.UTF8.GetBytes($"{Environment.GetEnvironmentVariable(FailMarkName)}{code} {e.Message}"));

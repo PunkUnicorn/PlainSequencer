@@ -16,7 +16,7 @@ namespace PlainSequencer.SequenceItemActions
         /// <param name="startInfo">The program and its arguments</param>
         /// <param name="directory">Where to run it, which is made if it doesn't exist</param>
         /// <param name="isUtf8Console">True for programs that use their console's encoding, which on Windows isn't utf-8 otherwise. It takes a little longer</param>
-        /// <param name="started">Gets its process id</param>
+        /// <param name="started">Gets its process id, once it has started</param>
         /// <param name="cancelToken">Ends the program, and everything that it started</param>
         public static async Task<Result> ExecuteAsync(ProcessStartInfo startInfo, string input, string directory, bool isUtf8Console = false, Action<int> started = null, CancellationToken cancelToken = default)
         {
@@ -43,13 +43,16 @@ namespace PlainSequencer.SequenceItemActions
 
             var failMark = isUtf8Console && OperatingSystem.IsWindows() ? Utf8Console.Wrap(startInfo) : null;
 
+            using var pipe = failMark is null ? null : Utf8Console.MakePipe(startInfo);
+
             using var process = new Process { StartInfo = startInfo };
             process.OutputDataReceived += (sender, e) => { if (e.Data != null) outputLines.Add(e.Data); };
             process.ErrorDataReceived += (sender, e) => { if (e.Data != null) errorOutputLines.Add(e.Data); };
 
             process.Start();
             using var job = WindowsJob.TryMake(process);
-            started?.Invoke(process.Id);
+            using var showing = new CancellationTokenSource();
+            var shown = ShowIdAsync();
 
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
@@ -69,6 +72,10 @@ namespace PlainSequencer.SequenceItemActions
             }
 
             job?.LetGo();
+
+            // The helper sent it before this, so it's only to read it
+            showing.CancelAfter(TimeSpan.FromSeconds(1));
+            await shown;
             process.CancelOutputRead();
             process.CancelErrorRead();
 
@@ -77,6 +84,12 @@ namespace PlainSequencer.SequenceItemActions
                 Utf8Console.ThrowIfNotStarted(error, failMark);
 
             return new Result(process.ExitCode, string.Join(Environment.NewLine, outputLines), error);
+
+            async Task ShowIdAsync()
+            {
+                if ((pipe is null ? process.Id : await Utf8Console.ReadProcessIdAsync(pipe, showing.Token)) is int id)
+                    started?.Invoke(id);
+            }
         }
 
         private const int EndedByCtrlC = 130;
