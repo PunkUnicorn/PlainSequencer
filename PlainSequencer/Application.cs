@@ -88,8 +88,7 @@ namespace PlainSequencer
 
             // Rather than getting halfway through the recipe first
             var graphFiles = commandLineOptions.GraphFiles?.ToArray() ?? Array.Empty<string>();
-            var browserProblem = commandLineOptions.IsShape ? null : SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null);
-            if ((FindRecipeProblems() ?? browserProblem ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
+            if ((FindRecipeProblems() ?? FindBrowserProblem() ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
             {
                 outputter.ErrorLine(problem);
                 return false;
@@ -145,6 +144,10 @@ namespace PlainSequencer
             }
             return isSuccess && isDrawn;
         }
+
+        /// <summary>Only once <see cref="FindRecipeProblems"/> has loaded the side recipes. Drawing a recipe doesn't need the browser</summary>
+        private string FindBrowserProblem()
+            => commandLineOptions.IsShape ? null : SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null);
 
         private async Task<bool> TryWritePicturesAsync(RunRecord record, string htmlFile, string[] graphFiles)
         {

@@ -1,12 +1,16 @@
 using FluentAssertions;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using PlainSequencer.Browser;
 using PlainSequencer.Options;
+using PlainSequencer.Stuff;
 using System;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace TestsOpen
@@ -155,6 +159,33 @@ sequence:
             ((string)output["other"]).Should().BeEmpty();
             ((string)output["colour"]).Should().BeEmpty("variables stay in their own recipe");
             ((int)output["model"]).Should().Be(7);
+        }
+
+        [Fact]
+        public void Cookies_AreSharedWithTheMainRecipe_SoThatItCanSignInForIt()
+        {
+            using var server = new HttpListener();
+            var address = $"http://localhost:{FreePort.Find()}/";
+            server.Prefixes.Add(address);
+            server.Start();
+            var answering = Task.Run(async () =>
+            {
+                for (var request = 0; request < 2; request++)
+                {
+                    var context = await server.GetContextAsync();
+                    if (context.Request.Url.AbsolutePath == "/sign-in")
+                        context.Response.Headers["Set-Cookie"] = "who=Ann; path=/";
+                    context.Response.Close(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(context.Request.Headers["Cookie"] ?? "nobody")), false);
+                }
+            });
+
+            Write("side.yaml", $"sequence:\n  - name: sign in\n    http: {{ method: get, url: '{address}sign-in' }}\n");
+            Write("main.yaml", $"sequence:\n  - name: aside\n    recipe: {{ file: side.yaml }}\n  - name: after\n    http: {{ method: get, url: '{address}who' }}\n");
+            var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = InFolder("main.yaml") }, new HttpClientProvider());
+
+            result.Error.Should().BeEmpty();
+            result.Output.Should().Contain("who=Ann");
+            result.Notation.Should().Contain("nobody");
         }
 
         [Fact]

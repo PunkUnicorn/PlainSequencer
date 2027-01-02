@@ -184,14 +184,15 @@ fail_hole:
         public void HiddenText_AndWhatABrowserTypes_ArentShown()
         {
             Shape(@"
+name: '{{args.api_key}}'
 sequence:
   - name: sign in
     browser:
-      url: https://shop.test/my-token
+      url: https://shop.test/
       actions:
         - fill: { selector: '#user', text: 'typed-by-hand' }
         - fill: { selector: '#password', text: '{{args.city}}' }
-", options => options.Hide = new[] { "my-token" }).Error.Should().BeEmpty();
+", options => options.Args = new[] { "api_key=my-token" }).Error.Should().BeEmpty();
 
             foreach (var page in new[] { "railway.html", "run.html" })
             {

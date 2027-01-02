@@ -169,6 +169,8 @@ Each step has a `name`, and one of these:
 | `check` | Fails unless its `pass_template` is `true` | What it was given |
 | `transform` | Makes something new from a template | What it made |
 | `save` | Saves a file | What it was given |
+| `recipe` | Runs [another recipe](#using-other-recipes), then comes back | The other recipe's result |
+| `fork` | Runs [another recipe](#going-off-on-another-trail) to its end, then carries on | What it was given |
 
 If a result is JSON, it becomes data, so later templates can use parts of it, such as `{{model.price}}`.
 
@@ -232,7 +234,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `step` | What happened in this step, such as `.model`, `.started`, `.fail_message`, `.is_skipped`, and `.action_result` once it has one. Also its place in the run, such as `.name`, `.peer_index`, `.peer_count` and `.parent` |
 | `prev_settings`, `prev_step` | The same two for the step before |
 | `next_settings` | The settings of the steps after this one, as a list |
-| `command_args` | The command line's options: `.yaml_file`, `.json_file`, `.is_std_in`, `.is_std_in_model`, `.direct`, `.args`, `.hide`, `.is_quiet`, `.is_verbose`, `.progress_file`, `.is_errors_to_std_out`, `.is_no_expandable`, `.html_file` and `.graph_files` |
+| `command_args` | The command line's options: `.yaml_file`, `.json_file`, `.is_std_in`, `.is_std_in_model`, `.direct`, `.args`, `.hide`, `.is_quiet`, `.is_verbose`, `.progress_file`, `.is_errors_to_std_out`, `.is_no_expandable`, `.html_file`, `.graph_files` and `.is_shape` |
 
 In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is from any earlier fan out, and `unique_no` is the fan out's own, which none of its items has.
 
@@ -389,6 +391,27 @@ sudo apt install graphviz
 
 If there is nothing to draw an image with, that's an error before the recipe runs. If the drawing itself goes wrong, the recipe has already run, so its result is still there, but the exit code is 1.
 
+## Drawing a recipe without running it
+
+Use `--shape` to see what a recipe does before running it:
+
+```
+PlainSequencer --yaml recipe.yml --shape
+PlainSequencer --yaml recipe.yml --shape --html-file shape.html --graph-file shape.svg
+```
+
+It loads and checks the recipe, including any [others that it uses](#using-other-recipes), then draws it. None of its steps run, so nothing is requested, started or saved, apart from the pictures. The output is a sequence diagram, and `--html-file` and `--graph-file` work as usual.
+
+There's no data yet, so the pictures say what the recipe does instead:
+
+- A step that fans out is there once, with where its list comes from, such as `for each of {{model.places}}`.
+- A step with a [`skip_if`](#skipping-a-step) has its condition, such as `skipped if {{model.total == 0}}`.
+- A step has its `name`, as its `display_title` could need data.
+- Opening a step shows its settings, as they are in the recipe. What a `browser` step types is only shown if it's a template, such as `{{args.password}}`, but any other secrets that are written in the recipe are there to see.
+- The `fail_hole` is in a group of its own.
+
+The recipe's mistakes are found, and make the exit code 1. Mistakes inside templates aren't, as those need a run. It can't be used with `--live`, as there's nothing to watch.
+
 ## Watching a run as it happens
 
 Use `--live` with a port to watch the graph grow while the recipe runs:
@@ -398,6 +421,8 @@ PlainSequencer --yaml recipe.yml --live 8080
 ```
 
 It opens a page in your browser, and the run starts once the page is ready, or after 10 seconds without it. Steps are amber while they're running, with a dashed border while they wait to retry. Click one to see what it has done so far. It's the same page as `--graph-file run.html`, so moving around works in the same way.
+
+A step that runs [another recipe](#using-other-recipes) has a link, which opens a page to watch that recipe's own graph. When it ends, the link is replaced by the finished run.
 
 When the run ends, the page keeps the finished graph for as long as it's open. It came from the run, so refreshing it then won't work. To keep a copy, use `--graph-file run.html` as well.
 
@@ -508,6 +533,8 @@ A variable can't have the name of something that templates already have, such as
 
 The names inside `step`, `prev_step`, `command_args` and `response` are all lower case with underscores, such as `{{step.fail_message}}`. They used to be like `{{step.FailMessage}}`, which now fails the step, with an error that says the right name. Names in your own data, such as `{{model.Id}}`, stay as they are.
 
+A `recipe` or `fork` step has its other recipe checked too, before anything runs. It's a mistake if the `file` isn't there, or is a template, or if recipes use each other in a circle.
+
 All the mistakes are listed at once, including those in the `fail_hole`. Things that are meant to work together, such as `save` with `saves`, or a `python` step's `file` with `code`, aren't mistakes. Nor is a section with nothing in it.
 
 ## What goes wrong quietly
@@ -527,6 +554,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
+| `{{args.name}}` in another recipe, when its step doesn't [pass that one in](#what-the-other-recipe-gets) | It's blank, even if the main recipe has it |
+| A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
 | `new_variables` on a step that is skipped | They aren't set, so later steps have any older value, or blank |
 | A result that isn't quite JSON, such as `{ "a": 1, "b": }` | It's kept as text, so `{{model.a}}` won't find anything |
 | A space in a `run` step's argument, as in `args: report.py {{args.city}}` for `New York` | The program gets two arguments, unless it's [in quotes](#quotes-around-arguments) |
@@ -566,7 +595,7 @@ It can also be part of the model, such as `'{{model.results}}'`. On the first st
 
 An empty list means there is nothing to do, so the step and everything after it is skipped. If there is no list at all, the step fails, as it does for a mistake in the template. A `load` doesn't change the model, so to fan out what it loaded, use `fan_out_model` with its variable, as above.
 
-Nothing joins up again after a fan out. To work on a whole list and then on each of its items, do the whole list first. For example, this keeps only the adults, then does the rest for each of them:
+Nothing joins up again after a fan out, unless the fan out is in [another recipe](#joining-up-after-a-fan-out). To work on a whole list and then on each of its items, do the whole list first. For example, this keeps only the adults, then does the rest for each of them:
 
 ```yaml
 sequence:
@@ -784,6 +813,102 @@ After either of these, `{{json}}` has the data.
 With `is_fan_out`, `skip_if` is worked out for each item, where `model` is the item. An item that skips the step still goes on to the steps after it. To leave items out altogether, use a [`fan_out_model`](#doing-something-for-each-item-of-a-list) that doesn't have them in it.
 
 A skipped step has one line in the progress, which is its `skip_breadcrumb`, and is grey in the web page and graph. In the sequence diagram its arrow is dashed, with a note that says `Skipped`.
+
+## Using other recipes
+
+A `recipe` step runs another recipe file as one step, then comes back. Its result is the other recipe's result. So recipes can share steps, such as for signing in:
+
+```yaml
+  - name: sign in
+    recipe:
+      file: sign-in.yml
+      args:
+        - key: user
+          value: '{{args.user}}'
+        - key: password
+          value: '{{args.password}}'
+  - name: get orders
+    http:
+      method: get
+      url: https://example.com/orders
+      header:
+        - key: Authorization
+          value: 'Bearer {{model.token}}'
+```
+
+If the other recipe fails, so does the step. The step can have retries, a `save`, `new_variables` and `is_fan_out`, like any other, and a retry runs the whole of the other recipe again.
+
+### What the other recipe gets
+
+- **The model.** The first step of the other recipe has this step's `{{model}}`, as it would from `--stdin-model`.
+- **Its `args`.** These are only what the step gives it. They are always text, as they are from the command line, so the same file also works by itself with `--args`.
+
+It doesn't have the main recipe's `args` or variables, and its own variables don't come back. It shares cookies with the main recipe, but not a browser's saved sessions.
+
+The `file` is relative to the folder of the recipe that uses it. It can't be a template, so that all of the files are checked before anything runs. The other recipe is a complete one, with its own `fail_hole`, `working_directory` and other settings. Its `working_directory` is relative to the folder that PlainSequencer was started in, the same as the main recipe's. Its `run_id` is the main run's with a number on the end, such as `3f9a1c07.4`, unless it sets its own.
+
+### Joining up after a fan out
+
+A fan out inside another recipe ends when that recipe does. So the next step runs once, with a list of all the results:
+
+```yaml
+# main.yml
+sequence:
+  - name: list customers
+    http:
+      method: get
+      url: https://example.com/customers.json
+  - name: get them all
+    recipe:
+      file: get-customer.yml
+      args:
+        - key: site
+          value: https://example.com
+  - name: count them
+    transform:
+      new_model_template: '{{model | array.size}}'
+```
+
+The other recipe gets the list as its model, and has the fan out:
+
+```yaml
+# get-customer.yml
+sequence:
+  - name: get customer
+    is_fan_out: true
+    http:
+      method: get
+      url: '{{args.site}}/customers/{{model.id}}'
+```
+
+If one item fails, the step does too. To carry on with the others, put `is_output_after_failure: true` at the top of the other recipe, and `is_continue_on_failure: true` on the step that runs it. The list then leaves out the items that failed. The exit code is still 1.
+
+### Going off on another trail
+
+A `fork` step also runs another recipe, with the same settings, but doesn't come back with anything. The next step gets the model from before the fork:
+
+```yaml
+  - name: get order
+    http:
+      method: get
+      url: https://example.com/orders/1
+  - name: tell the warehouse
+    fork:
+      file: tell-warehouse.yml
+  - name: save order
+    save:
+      filename: order.json
+```
+
+The main recipe waits for the fork to end before it carries on. If the fork fails, the main recipe still finishes, but the exit code is 1. To have its result as well, put `is_output_after_failure: true` at the top of the main recipe. Its `fail_hole` runs for a failed fork too, if there is one.
+
+A fork can't have a `save` inside it, as it has no result. Put it in the other recipe instead.
+
+### How they're drawn
+
+Every picture has the other recipe as one step. In the web pages, opening that step shows its whole run in a frame, which is part of the same file. A fork is beside the line instead of on it, as nothing follows from it.
+
+`{{fan_out_no}}` carries on inside the other recipe, so that files named after it don't clash. If the second item of a fan out runs a recipe, `2-1` is the first item of a fan out inside that.
 
 ## Settings for longer sequences
 
