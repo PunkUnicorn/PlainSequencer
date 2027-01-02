@@ -903,9 +903,9 @@ sequence:
         }
 
         [Theory]
-        [InlineData("{{if args.run}}a")]
-        [InlineData("{{missing.run}}")]
-        public void RunId_ThatIsBroken_StopsTheRecipeBeforeItDoesAnything(string runId)
+        [InlineData("{{if args.run}}a", "Mistakes in the recipe:\n  The recipe has a broken template in run_id,")]
+        [InlineData("{{missing.run}}", "Couldn't fill in the recipe's run_id. Template:\n{{missing.run}}")]
+        public void RunId_ThatIsBroken_StopsTheRecipeBeforeItDoesAnything(string runId, string expected)
         {
             var page = Path.Combine(folder, "run.html");
             File.WriteAllText(page, "the last run");
@@ -916,7 +916,7 @@ sequence:
 
             result.IsSuccess.Should().BeFalse();
             result.Progress.Should().BeEmpty();
-            result.Error.Should().StartWith("Couldn't fill in the recipe's run_id.").And.Contain(runId);
+            result.Error.Should().StartWith(expected);
             File.ReadAllText(page).Should().Be("the last run");
         }
 

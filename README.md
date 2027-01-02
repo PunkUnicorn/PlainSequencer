@@ -551,6 +551,16 @@ A `recipe` or `fork` step has its other recipe checked too, before anything runs
 'c' in a.yml uses gone.yml, which isn't there: /home/ann/recipes/gone.yml
 ```
 
+A [template](#what-templates-can-use) that could never work, such as an `if` with no `end`, stops the recipe as well. Otherwise it would only be found when its step runs, after all the steps before it. The place is the line and column inside that setting, not the recipe's file:
+
+```
+Mistakes in the recipe:
+  'get people' has a broken template in http.url, at line 1, column 21: this {{ has no }} to end it, or has a quote inside it that isn't closed
+  'tell the team' in the fail hole has a broken template in save.content_template, at line 1, column 18: Error while parsing if statement: The <end> statement was not found in: if <expression> ... end|else|else if
+```
+
+For an `end` that's missing, the place is where the last of the template's braces are, not the `if` that needs it. Every template is checked, even in a step that would be skipped. The exceptions are [breadcrumbs and titles](#choosing-what-the-pictures-show), which use their default instead. This only finds templates that are written wrongly, so a wrong name, such as `{{modle}}`, is still one of the things that [go wrong quietly](#what-goes-wrong-quietly).
+
 All the mistakes are listed at once, including those in the `fail_hole`. Things that are meant to work together, such as `save` with `saves`, or a `python` step's `file` with `code`, aren't mistakes. Nor is a section with nothing in it.
 
 ## What goes wrong quietly
@@ -566,6 +576,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | `{{this_model}}`, where there's [no result yet](#what-each-setting-can-use) | It's blank. Something inside it fails the step |
 | A variable with the same name as one of Scriban's own groups of functions, such as `date` or `string` | It replaces them in later steps, so `{{date.now}}` is blank |
 | An `http` step with a `body` but no `method`, or one that its template leaves blank | It's sent as a [`get`](#http-methods), not a `post` |
+| A template without its `{{`, such as `{model.name}}` | It's only text, so it's used just as it's written |
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
