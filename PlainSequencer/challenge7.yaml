@@ -1,0 +1,143 @@
+name: a bunch of keys
+
+# The seventh challenge: 13 doors, each with a lock of its own. It gets or makes a key for each, then checks that the
+# key fits and that the door stays shut without it.
+#
+#   demo.totalshiftleft.ai (needs no key of your own. All of those here are its public ones, for practising with)
+#
+# It also shows:
+#   response  a digest's challenge and a form's csrf token are both in a reply's headers
+#   python    signs things, which templates can't
+#   query     one with a name that comes from a template, as does a header
+
+client_timeout_seconds: 30
+
+sequence:
+  - name: ask for a token
+    display_icon: 🎫
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/auth/token
+      content_type: application/json
+      body: '{ "username": "alice@demo.com", "password": "alice123" }'
+    new_variables: [ { key: token, value: '{{this_model.data.access_token}}' } ]
+
+  - name: ask as a program would
+    display_icon: 🤖
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/auth/oauth/token
+      content_type: application/x-www-form-urlencoded
+      body: grant_type=client_credentials&client_id=sandbox-client&client_secret=sandbox-secret
+    new_variables: [ { key: oauth, value: '{{this_model.access_token}}' } ]
+
+  - name: sign in with a cookie
+    display_icon: 🍪
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/auth/cookie-login/login
+      content_type: application/json
+      body: '{ "username": "alice@demo.com", "password": "alice123" }'
+    # The cookie is kept for later steps without doing anything
+    new_variables: [ { key: csrf, value: '{{response.headers["x-csrf-token"]}}' } ]
+
+  - name: sign in with a code
+    display_icon: 📱
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/auth/steps/login
+      content_type: application/json
+      body: '{ "username": "alice@demo.com", "password": "alice123" }'
+
+  - name: type in the code
+    display_icon: 🔢
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/auth/steps/verify
+      content_type: application/json
+      body: '{ "mfa_token": "{{model.data.mfa_token}}", "code": "123456" }'
+    new_variables: [ { key: two_steps, value: '{{this_model.data.access_token}}' } ]
+
+  - name: ask what the password is for
+    display_icon: 🤨
+    http:
+      url: https://demo.totalshiftleft.ai/auth/protected/digest
+      expect_status: 401
+    new_variables: [ { key: challenge, value: '{{response.headers["www-authenticate"]}}' } ]
+
+  - name: cut the keys
+    display_icon: 🗝️
+    python:
+      code: |
+        import base64, hashlib, hmac, json, re, time
+
+        def encode(data): return base64.urlsafe_b64encode(data).decode().rstrip("=")
+        def md5(text): return hashlib.md5(text.encode()).hexdigest()
+
+        # A digest, from the server's challenge
+        asked = dict(re.findall(r'(\w+)="?([^",]+)"?', variables["challenge"]))
+        path = "/auth/protected/digest"
+        secret = ":".join([md5(f"alice@demo.com:{asked['realm']}:alice123"), asked["nonce"], "00000001", "c0ffee", "auth", md5(f"GET:{path}")])
+        digest = f'Digest username="alice@demo.com", realm="{asked["realm"]}", nonce="{asked["nonce"]}", uri="{path}", qop=auth, nc=00000001, cnonce="c0ffee", response="{md5(secret)}"'
+        if "opaque" in asked: digest += f', opaque="{asked["opaque"]}"'
+
+        # A signed request
+        now = str(int(time.time()))
+        signed = "\n".join(["GET", "/auth/protected/hmac", now, hashlib.sha256(b"").hexdigest()])
+        signature = hmac.new(b"demo-hmac-secret-2026", signed.encode(), hashlib.sha256).hexdigest()
+
+        # A token of our own
+        parts = ".".join(encode(json.dumps(part).encode()) for part in [{"alg": "HS256", "typ": "JWT"}, {"sub": "Zoë", "iat": int(now), "exp": int(now) + 300}])
+        jwt = parts + "." + encode(hmac.new(b"jwt-demo-secret-sandbox-2026", parts.encode(), hashlib.sha256).digest())
+
+        result = [
+          {"lock": "apikey-header", "header": {"x-api-key": "demo-key-sandbox-2026"}},
+          {"lock": "apikey-query", "query": "api_key", "value": "demo-key-sandbox-2026"},
+          {"lock": "apikey-bearer", "header": {"x-api-key": "demo-key-sandbox-2026", "authorization": "Bearer " + variables["token"]}},
+          {"lock": "basic", "header": {"authorization": "Basic " + base64.b64encode(b"alice@demo.com:alice123").decode()}},
+          {"lock": "bearer", "header": {"authorization": "Bearer " + variables["token"]}},
+          {"lock": "oauth2", "header": {"authorization": "Bearer " + variables["oauth"]}},
+          {"lock": "digest", "header": {"authorization": digest}},
+          {"lock": "custom-header", "header": {"x-api-token": "custom-token-sandbox-2026"}},
+          {"lock": "query-param", "query": "access_token", "value": "querytoken-sandbox-2026"},
+          {"lock": "jwt", "header": {"authorization": "Bearer " + jwt}},
+          {"lock": "signin-steps", "header": {"authorization": "Bearer " + variables["two_steps"]}},
+          {"lock": "cookie-login", "method": "post", "header": {"x-csrf-token": variables["csrf"]}},
+          {"lock": "hmac", "header": {"x-api-key-id": "demo-hmac-key", "x-timestamp": now, "x-signature": signature}},
+        ]
+        # The step below has room for three headers, and each needs a name, so the rest are spare
+        for key in result:
+            key["header"] = [{"name": name, "value": value} for name, value in key.get("header", {}).items()]
+            key["header"] += [{"name": f"x-spare-{number}", "value": "-"} for number in range(len(key["header"]), 3)]
+
+  - name: turn the key
+    display_icon: 🔓
+    display_title: 'open {{model.lock}}'
+    display_model_title: '{{model.lock}}'
+    is_fan_out: true
+    fan_out_max_at_once: 4
+    http:
+      method: '{{model.method}}'
+      url: https://demo.totalshiftleft.ai/auth/protected/{{model.lock}}
+      header:
+        - { key: '{{model.header[0].name}}', value: '{{model.header[0].value}}' }
+        - { key: '{{model.header[1].name}}', value: '{{model.header[1].value}}' }
+        - { key: '{{model.header[2].name}}', value: '{{model.header[2].value}}' }
+      query:
+        - { key: '{{model.query ?? "spare"}}', value: '{{model.value ?? "-"}}' }
+    new_variables: [ { key: lock, value: '{{model.lock}}' }, { key: method, value: '{{model.method}}' } ]
+
+  # The post has the cookie, but not the csrf token that should be with it
+  - name: try it without
+    display_icon: 🔒
+    display_title: 'without a key for {{lock}}'
+    http:
+      method: '{{method}}'
+      url: https://demo.totalshiftleft.ai/auth/protected/{{lock}}
+      expect_status: [ 401, 403 ]
+
+  - name: admire it
+    display_icon: 🚪
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{lock}} only opens with its key'

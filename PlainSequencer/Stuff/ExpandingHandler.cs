@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,7 +15,11 @@ namespace PlainSequencer.Stuff
     /// </summary>
     public class ExpandingHandler : DelegatingHandler
     {
-        public ExpandingHandler() : base(new HttpClientHandler()) { }
+        // Otherwise one that is cut short gives what there is of it, without an error. It's read once, before anything is expanded
+        static ExpandingHandler() => AppContext.SetSwitch("System.IO.Compression.UseStrictValidation", true);
+
+        // Otherwise a header's value can only have plain English letters, and the step fails
+        public ExpandingHandler() : base(new SocketsHttpHandler { RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8 }) { }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {

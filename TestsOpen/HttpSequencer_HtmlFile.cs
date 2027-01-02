@@ -147,6 +147,18 @@ sequence:
         value: '{{args.api_key}}'
 ";
 
+        [Theory]
+        [InlineData("?key=a b<1>&2")] // As it's written
+        [InlineData("?key=a%20b%3C1%3E&2")] // Straight in a url, once it's sent
+        [InlineData("key=a+b%3C1%3E%262")] // A form
+        [InlineData("<key>a b&lt;1&gt;&amp;2</key>")] // Xml
+        public void Secrets_AreHidden_HoweverAnApiRepeatsThem(string reply)
+        {
+            Run($"sequence:\n  - name: reply\n    transform: {{ is_new_model_plain_text: true, new_model_template: '{reply}' }}\n", new[] { "api_key=a b<1>&2" });
+
+            File.ReadAllText(HtmlFile).Should().Contain("(hidden)");
+        }
+
         [Fact]
         public void SecretArgs_AreHidden_HoweverTheyAreWritten()
         {

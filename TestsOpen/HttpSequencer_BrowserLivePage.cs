@@ -1,5 +1,6 @@
 using FluentAssertions;
 using PlainSequencer.Browser;
+using PlainSequencer.Live;
 using PlainSequencer.Options;
 using System;
 using System.Collections.Concurrent;
@@ -119,7 +120,7 @@ sequence:
                 Address = from + to.AbsolutePath;
                 listener.Prefixes.Add($"{from}/");
                 listener.Start();
-                _ = Task.Run(ServeAsync);
+                _ = Task.Run(() => LivePage.ListenAsync(() => listener.IsListening, listener.GetContextAsync, context => _ = Task.Run(() => PassOnAsync(context))));
             }
 
             /// <summary>Ends once something has asked for this path</summary>
@@ -131,19 +132,6 @@ sequence:
             {
                 listener.Close();
                 client.Dispose();
-            }
-
-            private async Task ServeAsync()
-            {
-                try
-                {
-                    while (true)
-                    {
-                        var context = await listener.GetContextAsync();
-                        _ = Task.Run(() => PassOnAsync(context));
-                    }
-                }
-                catch (Exception) when (!listener.IsListening) { }
             }
 
             private async Task PassOnAsync(HttpListenerContext context)

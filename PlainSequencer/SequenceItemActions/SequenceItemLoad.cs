@@ -87,8 +87,24 @@ namespace PlainSequencer.SequenceItemActions
             {
                 csv.Read();
                 csv.ReadHeader();
-                while (csv.Read())
-                    csvRows.Add(((IDictionary<string, object>)csv.GetRecord<dynamic>()).ToDictionary(k => k.Key, v => v.Value));
+                if (csv.HeaderRecord.GroupBy(name => name).FirstOrDefault(names => names.Count() > 1) is { } same)
+                    throw new InvalidOperationException($"'{filename}' has more than one column called '{same.Key}'");
+
+                try
+                {
+                    while (csv.Read())
+                    {
+                        // Blank ones at the end are common, as some spreadsheets add them
+                        if (csv.Parser.Record.Skip(csv.HeaderRecord.Length).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) is not null)
+                            throw new InvalidOperationException($"Line {csv.Parser.RawRow} of '{filename}' has {csv.Parser.Count} values, but there are only {csv.HeaderRecord.Length} columns");
+
+                        csvRows.Add(((IDictionary<string, object>)csv.GetRecord<dynamic>()).ToDictionary(k => k.Key, v => v.Value));
+                    }
+                }
+                catch (BadDataException e)
+                {
+                    throw new InvalidOperationException($"Line {csv.Parser.RawRow} of '{filename}' has a quote in the wrong place. A value with a quote in it needs quotes around it, and two for each one inside", e);
+                }
             }
 
             var headers = csvRows.FirstOrDefault()?.Keys.ToArray() ?? Array.Empty<string>();

@@ -96,7 +96,7 @@ namespace PlainSequencer.SequenceItemActions
             response = null;
 
             // Every attempt needs its own request, a HttpRequestMessage can only be sent once
-            var httpResponse = await HttpClientProvider.Client.SendAsync(MakeRequest(), cancelToken);
+            var httpResponse = await SendAsync(MakeRequest(), cancelToken);
             if (FindStatusProblem(httpResponse) is string failMessage)
             {
                 if (IsRetryLeft)
@@ -121,6 +121,19 @@ namespace PlainSequencer.SequenceItemActions
 
             response = MakeResponse(httpResponse, contentLength);
             await DoInlineSavesAsync(sequenceItem.http, TextResponse, BytesResponse, MakeScribanModel());
+        }
+
+        /// <summary>Dotnet often only says that there was an error while sending the request, and has the reason inside that</summary>
+        private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancelToken)
+        {
+            try
+            {
+                return await HttpClientProvider.Client.SendAsync(request, cancelToken);
+            }
+            catch (HttpRequestException e) when (e.InnerException is not null && !e.Message.Contains(e.InnerException.Message))
+            {
+                throw new HttpRequestException($"{e.Message} {e.InnerException.Message}", e);
+            }
         }
 
         /// <returns>Why the reply's status fails the step, or null if it doesn't</returns>
@@ -247,8 +260,26 @@ namespace PlainSequencer.SequenceItemActions
         {
             var headers = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
             foreach (var header in httpResponse.Headers.Concat(httpResponse.Content.Headers))
-                headers[header.Key.ToLowerInvariant()] = string.Join(", ", header.Value);
+                headers[header.Key.ToLowerInvariant()] = string.Join(", ", header.Value.Select(FixEncoding));
             return headers;
+        }
+
+        private static readonly Encoding strictUtf8 = new UTF8Encoding(false, throwOnInvalidBytes: true);
+
+        /// <summary>Dotnet reads each byte of a header as a letter, so an ë in utf-8 would be two of them. It's left alone if it isn't utf-8</summary>
+        private static string FixEncoding(string value)
+        {
+            if (value.All(char.IsAscii) || value.Any(letter => letter > 255))
+                return value;
+
+            try
+            {
+                return strictUtf8.GetString(Encoding.Latin1.GetBytes(value));
+            }
+            catch (DecoderFallbackException)
+            {
+                return value;
+            }
         }
     }
 }

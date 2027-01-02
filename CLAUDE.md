@@ -2,7 +2,7 @@
 
 A boutique sequencer for testers, more a piece of art than a practical tool. It runs a YAML or JSON recipe of steps (http, command line, load, check, transform, save), then explains the run as sequence diagram notation. Keep its character: fix and extend it, but don't redesign or restyle it unless asked.
 
-`README.md` describes it for users. `PlainSequencer/test1.yml` and `test2.yaml` are the best example recipes, `test3.yaml` to `test5.yaml` are for `recipe` and `fork` steps, `test6.yaml` is for dates, and `challenge1.yaml` to `challenge5.yaml` are to find what it can't cope with, using APIs made for testing.
+`README.md` describes it for users. `PlainSequencer/test1.yml` and `test2.yaml` are the best example recipes, `test3.yaml` to `test5.yaml` are for `recipe` and `fork` steps, `test6.yaml` is for dates, and `challenge1.yaml` to `challenge7.yaml` are to find what it can't cope with, using APIs made for testing.
 
 ## Build and test
 
@@ -70,7 +70,7 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - `Graphs/GraphDrawer.cs` writes the `--graph-file` files, from `DotWriter`'s notation. For images it uses `InstalledGraphviz.cs`, or else `BrowserGraphviz.cs`, which runs `Graphs/wasm-graphviz` in Edge or Chrome without Playwright. Always give that browser a new profile, as reusing one sometimes makes it hang.
 - `Logging/GraphPageWriter.cs` and `GraphPage.html` make the `--graph-file run.html` page. The page draws `DotWriter`'s notation itself, with the scripts in `Graphs/d3-graphviz`, so writing it needs no Graphviz or browser. It finds a step's details by its id in the notation. `HtmlDetailsWriter.cs` writes those details for both web pages. Only put data in the page as encoded HTML, never inside a script.
 - `Logging/ImageData.cs` recognises an image by its first bytes. `DataSnapshot` keeps it for the web pages, and turns any other binary data into a note for every writer. The bytes come from a step's `ResultBytes`, which only `http` has, as its result is garbled by being read as text. A screenshot or `display_image` is a `PictureRecord` instead, as it isn't the step's result.
-- `Stuff/ExpandingHandler.cs` expands compressed replies. .NET can do that itself, but it adds to the request's `accept-encoding`, even one that the recipe set.
+- `Stuff/ExpandingHandler.cs` expands compressed replies. .NET can do that itself, but it adds to the request's `accept-encoding`, even one that the recipe set. It also turns on .NET's strict checks, as otherwise a compressed reply that was cut short loses its end without an error.
 - `Live/LivePage.cs` serves the `--live` page with .NET's `HttpListener`, and `LiveAddress.cs` reads the option. It's the same `GraphPage.html`, which starts empty and is sent updates as server-sent events. An update has the whole notation, and the details of each step that has changed since the last one, going by its `Version`. Anything new that changes the `RunRecord` must go through `Change` or `Changed` in `LogSequence`, or the page won't be told.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `Breadcrumb.cs` also fills in a step's `display_title` and `display_model_title`, before `StartItem`, so that they are in its `StepRecord` from the start. They are kept as they were written, because tidying their spaces before `Hide` could stop a secret from being found. The writers shorten them after hiding.
@@ -237,6 +237,9 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
+6. Let an `http` step send a file as its `body`
+   - Observation: a `body` is a template, so it's always text. A photo can't be uploaded, even as part of a form, except by a `python` or `run` step.
+   - Observation: it could be a `body_file`, found in the `working_directory` as a `load` does.
 
 ## Conventions
 

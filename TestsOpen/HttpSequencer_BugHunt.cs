@@ -1122,6 +1122,27 @@ sequence:
             finally { Console.SetIn(original); }
         }
 
+        [Theory]
+        [InlineData("a,b,a\n1,2,3\n", "more than one column called 'a'")]
+        [InlineData("a,b\n1,2\n1,2,3\n", "Line 3 of")]
+        [InlineData("a,b\n1,2\"3\n", "a quote in the wrong place")]
+        public void Csv_ThatCantBeRight_SaysWhatIsWrong(string csv, string expected)
+        {
+            var result = RunRecipe(new SequenceItem { name = "a", load = new Load { csv = WriteFile("a.csv", csv) } });
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain(expected);
+        }
+
+        [Fact]
+        public void Csv_WithBlankValuesPastItsLastColumn_StillLoads()
+        {
+            var result = RunRecipe(new SequenceItem { name = "a", load = new Load { csv = WriteFile("a.csv", "a,b\n1,2,,\n") } }, Transform("b", "{{csv[0].b}}"));
+
+            result.Error.Should().BeEmpty();
+            result.Output.Trim().Should().Be("2");
+        }
+
         [Fact]
         public void HttpFail_ShowsWhatTheApiSaid()
         {

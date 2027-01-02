@@ -738,6 +738,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A `load` in another recipe, when the main one has a `working_directory` | It looks in the main one's folder, unless the other recipe has its own. Use `{{start_directory}}/in.json` for a file that was there [before the run](#saving-in-the-same-folder) |
 | `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a `run_id` of its own. Leave `working_directory` out there to [save in the same folder](#saving-in-the-same-folder) |
 | A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
+| A csv with a space after each comma, such as `name, city` | The space is part of the name, so `{{model.city}}` is blank. Take the spaces out of the file |
+| A file that isn't in UTF-8, such as one that Excel saved as plain `CSV` | Letters such as `é` are lost. Save it as `CSV UTF-8` |
 | A date in data compared with a real one, such as `{{model.end < date.now}}` | They're compared as text, so the answer can be wrong either way, as JSON's dates are text. Use `{{(model.end \| date.parse) < date.now}}`. Scriban's date functions, such as `date.to_string`, take either |
 | A date format that Scriban doesn't have, such as `%-d` | It's written as it is, so the text has `%-d` in it |
 | An object made in a template whose earlier name is the same as a variable, such as `{ first: 2, days: last - first }` | The `first` in `days` is the object's own, so 2. One called `date` or `string` hides Scriban's functions in the same way, which fails the step |
@@ -2397,8 +2399,10 @@ These are harder, as they're to find what PlainSequencer can't cope with. Their 
 | `PlainSequencer/challenge3.yaml` | QA Automation Labs' API on a bad day. It's slow, unreliable and sends broken JSON. Then it checks the sums on every order |
 | `PlainSequencer/challenge4.yaml` | Gets 500 comments from jsonplaceholder.typicode.com, with up to 20 requests at once, and checks that none are mixed up |
 | `PlainSequencer/challenge5.yaml` | A relay race at postman-echo.com, with a baton of awkward JSON that has to be the same at the finish |
+| `PlainSequencer/challenge6.yaml` | Adds people to a pretend shop, changes them and removes them, several at once. The shop also has to refuse everything that it should, which is in `challenge6-refusals.yaml` |
+| `PlainSequencer/challenge7.yaml` | 13 ways to sign in, each of which has to work with its key and not without it |
 
-`challenge3.yaml` to `challenge5.yaml` need Python.
+`challenge3.yaml`, `challenge4.yaml`, `challenge5.yaml` and `challenge7.yaml` need Python.
 
 They are a good way to try [`--draw-recipe`](#drawing-a-recipe-without-running-it), `--live` and `--html-file`:
 
