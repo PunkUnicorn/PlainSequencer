@@ -2,7 +2,7 @@
 
 A boutique sequencer for testers, more a piece of art than a practical tool. It runs a YAML or JSON recipe of steps (http, command line, load, check, transform, save), then explains the run as sequence diagram notation. Keep its character: fix and extend it, but don't redesign or restyle it unless asked.
 
-`README.md` describes it for users. `PlainSequencer/test1.yml` and `test2.yaml` are the best example recipes, `test3.yaml` to `test5.yaml` are for `recipe` and `fork` steps, and `test6.yaml` is for dates.
+`README.md` describes it for users. `PlainSequencer/test1.yml` and `test2.yaml` are the best example recipes, `test3.yaml` to `test5.yaml` are for `recipe` and `fork` steps, `test6.yaml` is for dates, and `challenge1.yaml` to `challenge5.yaml` are to find what it can't cope with, using APIs made for testing.
 
 ## Build and test
 
@@ -32,6 +32,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
 - `HttpSequencer_FreeApis.cs` runs `test1.yml` and `test2.yaml` to `test6.yaml` against canned replies. Its live tests are skipped unless `PLAINSEQUENCER_LIVE_TESTS=1`, and can fail because an API is down. If one of the recipes changes, change the canned replies, and the lists of steps and icons there too. A step with `is_display_off` isn't in the list. Real replies are random, so only check their shape in the live tests. For example, asking for a collie can give a border collie.
+- `HttpSequencer_Challenges.cs` checks the challenge recipes for mistakes, and has their live tests. Only `challenge4.yaml` and `challenge5.yaml` also have canned replies, so run the live tests after changing the others.
 - `HttpSequencer_SideRuns.cs` covers the `recipe` and `fork` steps, and `HttpSequencer_Shape.cs` covers `--draw-recipe`.
 - `HttpSequencer_RepeatUntil.cs` covers `repeat_until`, `repeat_model`, `max_repeats`, `repeat_wait_seconds` and `repeat_no`.
 - `HttpSequencer_UnfinishedRun.cs` covers how a run is drawn before it ends, and `HttpSequencer_LivePage.cs` covers `--live`, with `HttpSequencer_BrowserLivePage.cs` for its page in a real browser, including links to side runs and their frames. Give tests their own `LivePage`, as the usual one opens the real browser.
@@ -68,6 +69,7 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - `Graphs/GraphDrawer.cs` writes the `--graph-file` files, from `DotWriter`'s notation. For images it uses `InstalledGraphviz.cs`, or else `BrowserGraphviz.cs`, which runs `Graphs/wasm-graphviz` in Edge or Chrome without Playwright. Always give that browser a new profile, as reusing one sometimes makes it hang.
 - `Logging/GraphPageWriter.cs` and `GraphPage.html` make the `--graph-file run.html` page. The page draws `DotWriter`'s notation itself, with the scripts in `Graphs/d3-graphviz`, so writing it needs no Graphviz or browser. It finds a step's details by its id in the notation. `HtmlDetailsWriter.cs` writes those details for both web pages. Only put data in the page as encoded HTML, never inside a script.
 - `Logging/ImageData.cs` recognises an image by its first bytes. `DataSnapshot` keeps it for the web pages, and turns any other binary data into a note for every writer. The bytes come from a step's `ResultBytes`, which only `http` has, as its result is garbled by being read as text. A screenshot or `display_image` is a `PictureRecord` instead, as it isn't the step's result.
+- `Stuff/ExpandingHandler.cs` expands compressed replies. .NET can do that itself, but it adds to the request's `accept-encoding`, even one that the recipe set.
 - `Live/LivePage.cs` serves the `--live` page with .NET's `HttpListener`, and `LiveAddress.cs` reads the option. It's the same `GraphPage.html`, which starts empty and is sent updates as server-sent events. An update has the whole notation, and the details of each step that has changed since the last one, going by its `Version`. Anything new that changes the `RunRecord` must go through `Change` or `Changed` in `LogSequence`, or the page won't be told.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `Breadcrumb.cs` also fills in a step's `display_title` and `display_model_title`, before `StartItem`, so that they are in its `StepRecord` from the start. They are kept as they were written, because tidying their spaces before `Hide` could stop a secret from being found. The writers shorten them after hiding.
@@ -230,6 +232,11 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
+
+6. Let an `http` step expect a status, such as `expect_status: 404`, and give later steps the reply's status and headers
+   - Observation: testing that an API refuses something is a big part of testing one, but any status that isn't a success fails the step and the run. A `run` step with `curl` is the only way round it.
+   - Observation: `response` is only in the step's saves, so a later step can't use a header, such as a `Location` or `Retry-After`, without saving it to a file and loading that. Having `response` in `new_variables`, `repeat_until` and `repeat_model` too would fix it.
+   - Observation: found by the challenge recipes, which had to leave out the parts of their APIs that reply with 404, 429 and 500 on purpose.
 
 ## Conventions
 

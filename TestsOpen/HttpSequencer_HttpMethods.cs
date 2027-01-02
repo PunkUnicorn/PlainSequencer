@@ -3,6 +3,7 @@ using PlainSequencer.Options;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -221,6 +222,30 @@ namespace TestsOpen
             server.Requests.Should().BeEmpty();
         }
 
+        [Theory]
+        [InlineData("gzip")]
+        [InlineData("deflate")]
+        [InlineData("br")]
+        public void CompressedReply_IsExpanded_WithoutAddingToTheRequest(string encoding)
+        {
+            server.Compression = encoding;
+
+            var result = Run("method: get");
+
+            result.Error.Should().BeEmpty();
+            result.Output.Should().Contain("\"city\": \"Zoë\"");
+            server.Requests.Should().ContainSingle().Which.Headers.Should().NotContainKey("Accept-Encoding");
+        }
+
+        [Fact]
+        public void ReplyThatOnlySaysItIsCompressed_FailsTheStep_AndSaysWhy()
+        {
+            server.Compression = "gzip";
+            server.IsCompressionALie = true;
+
+            Run("method: get").Error.Should().Contain("says that it's compressed with gzip, but it can't be expanded");
+        }
+
         /// <summary>Settings of the step go beside http, and the rest inside it</summary>
         private RecipeRunner.Result Run(params string[] settings)
         {
@@ -259,6 +284,9 @@ namespace TestsOpen
 
             public string Url { get; }
             public int FailFirst { get; set; }
+            /// <summary>How to compress the reply, whatever was asked for, or null</summary>
+            public string Compression { get; set; }
+            public bool IsCompressionALie { get; set; }
             public RawRequest[] Requests { get { lock (requests) return requests.ToArray(); } }
 
             public RawServer()
@@ -315,8 +343,30 @@ namespace TestsOpen
                 }
 
                 var reply = request.Method == "HEAD" ? "" : "{}";
+                if (Compression is not null)
+                {
+                    const string city = "{\"city\":\"Zoë\"}";
+                    var compressed = IsCompressionALie ? Encoding.UTF8.GetBytes(city) : Compress(city, Compression);
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Encoding: {Compression}\r\nContent-Length: {compressed.Length}\r\nConnection: close\r\n\r\n"));
+                    await stream.WriteAsync(compressed);
+                    return;
+                }
+
                 var status = count <= FailFirst ? "500 Broken" : "200 OK";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{reply}"));
+            }
+
+            private static byte[] Compress(string text, string encoding)
+            {
+                var compressed = new MemoryStream();
+                using (Stream compressor = encoding switch
+                {
+                    "gzip" => new GZipStream(compressed, CompressionMode.Compress),
+                    "deflate" => new ZLibStream(compressed, CompressionMode.Compress),
+                    _ => new BrotliStream(compressed, CompressionMode.Compress)
+                })
+                    compressor.Write(Encoding.UTF8.GetBytes(text));
+                return compressed.ToArray();
             }
 
             public void Dispose() => listener.Stop();

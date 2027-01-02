@@ -1122,6 +1122,17 @@ sequence:
             finally { Console.SetIn(original); }
         }
 
+        [Fact]
+        public void HttpFail_ShowsWhatTheApiSaid()
+        {
+            using var server = new TinyServer((400, Encoding.UTF8.GetBytes(@"{""reason"":""id is required""}")));
+
+            var result = RunRecipe(new SequenceItem { name = "ask", http = new Http { url = server.Url } });
+
+            result.Error.Should().Contain("BadRequest").And.Contain("id is required");
+            result.Output.Should().BeEmpty("it's only for the error, and nothing else gets it");
+        }
+
         #endregion
     }
 }

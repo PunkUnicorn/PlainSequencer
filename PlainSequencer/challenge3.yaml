@@ -1,0 +1,149 @@
+name: a bad day at the office
+
+# The third challenge: an API that misbehaves on purpose, in a different way for each step. It's made for testing.
+#
+#   testing.qaautomationlabs.com (needs no key. Its demo sign in is public)
+#
+# It ends by checking the sums on every order, which come a page at a time.
+#
+# It also shows:
+#   max_retries    for one that fails about half of the time
+#   repeat_until   for getting every page
+#   content_type   a boundary in it, for sending a file the way that a web page's form does
+
+client_timeout_seconds: 15
+working_directory: "{{args.output ?? 'runoutput'}}/{{run_id}}"
+
+sequence:
+  - name: sign in
+    display_icon: 🔑
+    http:
+      method: post
+      url: https://testing.qaautomationlabs.com/api/v1/auth/login
+      content_type: application/json
+      body: '{ "email": "qa@demo.io", "password": "Password123" }'
+    new_variables:
+      - key: token
+        value: '{{this_model.data.accessToken}}'
+
+  - name: show the pass at the door
+    display_icon: 🪪
+    http:
+      url: https://testing.qaautomationlabs.com/api/v1/auth/me
+      header:
+        - key: authorization
+          value: Bearer {{token}}
+
+  - name: an unreliable colleague
+    display_icon: 🎲
+    max_retries: 10
+    retry_type: fast-backoff
+    http:
+      url: https://testing.qaautomationlabs.com/api/v1/simulate/unstable
+
+  - name: a slow one
+    display_icon: 🐌
+    http:
+      url: https://testing.qaautomationlabs.com/api/v1/simulate/delay/3
+
+  - name: one who mumbles
+    display_icon: 🗯️
+    http:
+      url: https://testing.qaautomationlabs.com/api/v1/simulate/invalid-json
+
+  - name: it stays as text
+    display_icon: ✅
+    check:
+      # It says it's JSON, but it isn't quite
+      pass_template: '{{model | string.contains "\"oops\": }"}}'
+      fail_info_template: '{{model}}'
+
+  - name: one with nothing to say
+    display_icon: 🤐
+    http:
+      url: https://testing.qaautomationlabs.com/api/v1/simulate/empty
+
+  - name: one who says null
+    display_icon: 🕳️
+    http:
+      url: https://testing.qaautomationlabs.com/api/v1/simulate/null
+
+  - name: nothing is still nothing
+    display_icon: ✅
+    check:
+      pass_template: '{{model == null}}'
+
+  - name: hand in a form
+    display_icon: 📎
+    http:
+      method: post
+      url: https://testing.qaautomationlabs.com/api/v1/files/upload
+      content_type: multipart/form-data; boundary=paperclip
+      # Every line of a form has to end with both \r and \n
+      body: |
+        {{capture form}}--paperclip
+        Content-Disposition: form-data; name="file"; filename="excuses for Zoë.txt"
+        Content-Type: text/plain
+
+        The dog ate it 🐕
+        --paperclip--
+        {{end; form | string.replace "\r" "" | string.replace "\n" "\r\n"}}
+
+  - name: was it all there
+    display_icon: ✅
+    check:
+      pass_template: '{{model.data.filename == "excuses for Zoë.txt" && model.data.sizeBytes == 19}}'
+      fail_info_template: '{{model}}'
+
+  - name: fetch the staff list
+    display_icon: 📇
+    http:
+      url: https://testing.qaautomationlabs.com/api/v1/files/download/1
+      save:
+        filename: staff.csv
+
+  - name: read the staff list
+    display_icon: 📖
+    load:
+      csv: staff.csv
+
+  - name: get every order
+    display_icon: 🧾
+    display_model_title: '{{csv.size}} staff'
+    max_retries: 2
+    repeat_until: '{{!this_model.pagination.hasNext}}'
+    max_repeats: 20
+    http:
+      url: https://testing.qaautomationlabs.com/api/v1/orders
+      query:
+        - key: page
+          value: '{{repeat_no}}'
+        - key: limit
+          value: 15
+      save:
+        filename: 'orders {{repeat_no}}.json'
+        content_template: '{{this_model.data}}'
+    new_variables:
+      - key: pages
+        value: '{{repeat_no}}'
+      - key: total_orders
+        value: '{{this_model.pagination.totalItems}}'
+
+  - name: do the sums
+    display_icon: 🧮
+    python:
+      code: |
+        import json, os
+        from decimal import Decimal
+        orders = []
+        for page in range(1, variables["pages"] + 1):
+            with open(os.path.join(working_directory, f"orders {page}.json"), encoding="utf-8") as file:
+                orders += json.load(file, parse_float=Decimal)
+        wrong = [order["orderNumber"] for order in orders if sum(item["quantity"] * item["unitPrice"] for item in order["items"]) != order["total"]]
+        result = {"orders": len(orders), "different": len({order["id"] for order in orders}), "wrong": wrong, "staff": [person["name"] for person in variables["csv"]]}
+
+  - name: does it add up
+    display_icon: ✅
+    check:
+      pass_template: '{{model.orders == total_orders && model.different == total_orders && model.wrong.size == 0 && model.staff.size == 3}}'
+      fail_info_template: 'There should be {{total_orders}} orders: {{model}}'
