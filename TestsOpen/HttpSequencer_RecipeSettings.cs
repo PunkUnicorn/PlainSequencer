@@ -890,6 +890,37 @@ sequence:
             File.ReadAllText(page).Should().Be("the last run");
         }
 
+        [Theory]
+        [InlineData("name: 'Smoke test of {{args.environment}}, {{run_id}}'", "Smoke test of staging, mine", "Smoke test of staging, mine")]
+        [InlineData("name: plain", "plain", "plain")]
+        [InlineData("name: '{{args.not_given}}'", "Success", "PlainSequencer run")]
+        [InlineData("fail_hole:", "Success", "PlainSequencer run")]
+        public void Name_CanBeATemplate_InAllOfThePictures(string setting, string inDiagram, string inPages)
+        {
+            var page = Path.Combine(folder, "run.html");
+            var graph = Path.Combine(folder, "run.dot");
+            var filename = Path.Combine(folder, "recipe.yaml");
+            File.WriteAllText(filename, $"{setting}\nrun_id: mine\nworking_directory: '{{{{args.folder}}}}'" + Saves);
+
+            var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, HtmlFile = page, GraphFiles = new[] { graph }, Args = new[] { "environment=staging", $"folder={folder}" } });
+
+            result.Error.Should().BeEmpty();
+            result.Progress.Should().Contain($"title {inDiagram}\n".Replace("\n", Environment.NewLine));
+            File.ReadAllText(page).Should().Contain($"<title>{inPages}</title>");
+            File.ReadAllText(graph).Should().Contain($"label=\"{inPages}\\n");
+        }
+
+        [Fact]
+        public void Name_ThatIsBroken_StopsTheRecipeBeforeItDoesAnything()
+        {
+            var result = RunYaml("name: '{{missing.environment}}'\nworking_directory: '{{args.folder}}'" + Saves);
+
+            result.IsSuccess.Should().BeFalse();
+            result.Progress.Should().BeEmpty();
+            result.Error.Should().StartWith("Couldn't fill in the recipe's name.");
+            File.Exists(Path.Combine(folder, "step.txt")).Should().BeFalse();
+        }
+
         #endregion
 
         [Fact]

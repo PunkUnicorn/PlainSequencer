@@ -86,7 +86,7 @@ namespace PlainSequencer
                 return false;
             }
 
-            if (!TryFindRunId())
+            if (!TryFindRunIdAndName(out var recipeName))
                 return false;
 
             var htmlFile = string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile) ? null : Path.GetFullPath(commandLineOptions.HtmlFile);
@@ -97,7 +97,7 @@ namespace PlainSequencer
                 File.WriteAllText(filename, "");
 
             var record = logSequence.Record;
-            record.Name = recipe.name;
+            record.Name = recipeName;
             record.RunId = RunId;
             record.Started = DateTime.Now;
 
@@ -196,7 +196,7 @@ namespace PlainSequencer
 
                 // The fail hole draws the diagrams for fails
                 if (!runItem.IsFail)
-                    outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(recipe.name ?? "Success", isExpandable: !commandLineOptions.IsNoExpandable));
+                    outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(logSequence.Record.Name ?? "Success", isExpandable: !commandLineOptions.IsNoExpandable));
 
                 if (model is not null)
                 if (model is not string || (model as string).Length > 0)
@@ -221,18 +221,33 @@ namespace PlainSequencer
         };
 
         /// <summary>A blank one is the same as leaving it out, such as from an --args that wasn't given</summary>
-        /// <returns>False if its template is broken</returns>
-        private bool TryFindRunId()
+        /// <param name="name">Null if the recipe has none</param>
+        /// <returns>False if either template is broken</returns>
+        private bool TryFindRunIdAndName(out string name)
         {
+            name = null;
+            var recipeModel = MakeRecipeModel();
+            if (!TryFillIn(nameof(recipe.run_id), recipe.run_id, recipeModel, out var runId))
+                return false;
+
+            RunId = runId ?? Guid.NewGuid().ToString("N").Substring(0, 8);
+            recipeModel["run_id"] = RunId;
+            return TryFillIn(nameof(recipe.name), recipe.name, recipeModel, out name);
+        }
+
+        /// <param name="value">Null if it's blank</param>
+        private bool TryFillIn(string setting, string template, object recipeModel, out string value)
+        {
+            value = null;
             try
             {
-                var runId = Scriban.ScribanUtil.ScribanParse(recipe.run_id ?? "", MakeRecipeModel()).Trim();
-                RunId = runId.Length == 0 ? Guid.NewGuid().ToString("N").Substring(0, 8) : runId;
+                var filledIn = Scriban.ScribanUtil.ScribanParse(template ?? "", recipeModel).Trim();
+                value = filledIn.Length == 0 ? null : filledIn;
                 return true;
             }
             catch (InvalidOperationException e)
             {
-                outputter.ErrorLine($"Couldn't fill in the recipe's run_id. {e.Message}");
+                outputter.ErrorLine($"Couldn't fill in the recipe's {setting}. {e.Message}");
                 return false;
             }
         }
