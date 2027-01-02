@@ -162,7 +162,29 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: only mistakes should change the exit code, so that a hint never fails a build.
    - Observation: it can't find a typo such as `{{model.nmae}}`, as the model depends on real replies. So it should say that it found no mistakes, not that the recipe works.
    - Observation: it isn't called `--check`, because `check` is a kind of step.
-3. Create Markdown or HTML documentation of the steps, with examples
+3. Add `repeat_until` to the `recipe` step, which runs the other recipe again until something is true
+   - Observation: for a tester it's for waiting, such as until an order is ready. `max_retries` can't do that with an `http` step then a `check`, as it only repeats the `check`, with the same reply.
+   - Observation: it's a setting rather than a kind of step, as the `recipe` step already runs several steps as one. Each time round would be another side run, and its result would be the next one's model.
+   - Observation: the condition is worked out after each time round, so it would use `this_model`, as in `repeat_until: '{{this_model.status == "ready"}}'`. It always runs at least once.
+   - Decision: it stops after 100 goes unless the recipe sets its own limit, such as with `max_repeats`. Nothing can tell for certain that a loop will never end, so the limit only decides when to give up. Reaching it fails the step, with a message such as "Still not true after 100 goes" and the last model.
+   - Observation: a time limit too could suit waiting, such as 5 minutes for an order. It needs a wait between goes as well, so that it doesn't flood an API.
+   - Observation: a go that ends with the same model as it started with may be stuck, but waiting for an order looks just like that. So it could be mentioned in the failure, but should never stop the loop.
+   - Observation: waiting isn't failing, so a repeat shouldn't look like a retry. A side run that fails should fail the step as usual, not go round again.
+   - Observation: 50 times round can't be 50 framed pages, so the pictures could show one step with a count, and keep only the last few side runs.
+   - Observation: each time round would save to the same filenames, so decide whether that replaces the file or clashes, and give templates the number of the repeat.
+4. Add an `ask` step, which pauses the run for a person to answer a question
+   - Thought: it came from a daydream of making a Pokémon game with PokéAPI, where each game ends as a sequence diagram of your adventure. `ask` is your move, and `repeat_until`, above, is the battle. The game is only the inspiration, so build these for testers.
+   - Observation: for a tester it's a manual check in an automated run, such as "Does this page look right?", with the answer recorded in the pictures. The step's result would be the answer, so a `check` or `skip_if` after it can use it.
+   - Observation: it could have a `question`, a list of `choices`, and a `picture`, such as an earlier step's screenshot. Without `choices` it would be a text box.
+   - Thought: ask in both the `--live` page and the console. It's one question in two places, and the first answer from either will do.
+   - Observation: so there should be one waiting question, kept apart from both places, which accepts one answer and ignores any later one. Each place only shows it and offers an answer. The other then says what was answered and where, so that nobody is left looking at a dead question.
+   - Observation: the console is the tricky half, as `Console.ReadLine` can't be cancelled. Left waiting after the page has answered, it would swallow the next question's answer. Checking `Console.KeyAvailable` and reading a key at a time can be stopped, but then things like backspace are ours to do, and a half-typed answer has to be thrown away.
+   - Observation: the `--live` page can only be looked at, on purpose. An answer changes the run, so this needs that decision changed, and a check that the answer came from the page and not another website.
+   - Observation: only ask where someone could answer. That's the page if there is `--live`, and the console unless its input is piped, as with `--stdin-model`, or its output has to stay clean, as with `--quiet`.
+   - Observation: if that leaves nowhere, such as in a build, it should fail before the first step runs rather than hang. A `max_wait_seconds` and a default answer would help too, for when nobody is there.
+   - Observation: with `fan_out_max_at_once` several items can be asking at once, so each question has to say which item it's for. The console can only ask one at a time, while the page could show them all.
+   - Observation: an answer is shown in the pictures, so it isn't for passwords, unless it can be hidden as `--hide` does.
+5. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a recipe. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceRecipe.cs` is mentioned. The comments there explain many of the settings, so start from those, but not most of the `http` ones, which need working out from `SequenceItemHttp.cs`.
@@ -174,47 +196,25 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: the test should look for each setting in the section it belongs to, as words such as `name` and `check` are everywhere.
    - Observation: GitHub skips the tests for pushes that only change `.md` files, so `tests.yml` needs an exception for the files that the test reads.
    - Observation: moving the Python and browser sections out of the README takes out about 320 of its lines, which is nearly a fifth of it. Leave a short example and a link for each.
-4. Add to the `--live` page
+6. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. `ShapeMaker.cs` can already make the steps that haven't run. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts recipes from the page is a different and much bigger idea, as recipes can run any command.
-5. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
-   - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
-   - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
-   - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
-6. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+7. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
    - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
    - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
    - Observation: some kinds of step add members of their own, such as `working_uri`, `working_method` and `working_body` for `http`.
    - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.headers` and `response.request_message` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `http_client_provider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
-7. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
+8. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
    - Observation: it would join up a fan-out without needing a second file. `SideRecipe` would have a `sequence`, which `SideRecipes.cs` uses in place of loading one. Wait until a real recipe has a second file that is annoyingly small.
-8. Add an `ask` step, which pauses the run for a person to answer a question
-   - Thought: it came from a daydream of making a Pokémon game with PokéAPI, where each game ends as a sequence diagram of your adventure. `ask` is your move, and `repeat_until`, below, is the battle. The game is only the inspiration, so build these for testers.
-   - Observation: for a tester it's a manual check in an automated run, such as "Does this page look right?", with the answer recorded in the pictures. The step's result would be the answer, so a `check` or `skip_if` after it can use it.
-   - Observation: it could have a `question`, a list of `choices`, and a `picture`, such as an earlier step's screenshot. Without `choices` it would be a text box.
-   - Thought: ask in both the `--live` page and the console. It's one question in two places, and the first answer from either will do.
-   - Observation: so there should be one waiting question, kept apart from both places, which accepts one answer and ignores any later one. Each place only shows it and offers an answer. The other then says what was answered and where, so that nobody is left looking at a dead question.
-   - Observation: the console is the tricky half, as `Console.ReadLine` can't be cancelled. Left waiting after the page has answered, it would swallow the next question's answer. Checking `Console.KeyAvailable` and reading a key at a time can be stopped, but then things like backspace are ours to do, and a half-typed answer has to be thrown away.
-   - Observation: the `--live` page can only be looked at, on purpose. An answer changes the run, so this needs that decision changed, and a check that the answer came from the page and not another website.
-   - Observation: only ask where someone could answer. That's the page if there is `--live`, and the console unless its input is piped, as with `--stdin-model`, or its output has to stay clean, as with `--quiet`.
-   - Observation: if that leaves nowhere, such as in a build, it should fail before the first step runs rather than hang. A `max_wait_seconds` and a default answer would help too, for when nobody is there.
-   - Observation: with `fan_out_max_at_once` several items can be asking at once, so each question has to say which item it's for. The console can only ask one at a time, while the page could show them all.
-   - Observation: an answer is shown in the pictures, so it isn't for passwords, unless it can be hidden as `--hide` does.
-9. Add `repeat_until` to the `recipe` step, which runs the other recipe again until something is true
-   - Observation: for a tester it's for waiting, such as until an order is ready. `max_retries` can't do that with an `http` step then a `check`, as it only repeats the `check`, with the same reply.
-   - Observation: it's a setting rather than a kind of step, as the `recipe` step already runs several steps as one. Each time round would be another side run, and its result would be the next one's model.
-   - Observation: the condition is worked out after each time round, so it would use `this_model`, as in `repeat_until: '{{this_model.status == "ready"}}'`. It always runs at least once.
-   - Decision: it stops after 100 goes unless the recipe sets its own limit, such as with `max_repeats`. Nothing can tell for certain that a loop will never end, so the limit only decides when to give up. Reaching it fails the step, with a message such as "Still not true after 100 goes" and the last model.
-   - Observation: a time limit too could suit waiting, such as 5 minutes for an order. It needs a wait between goes as well, so that it doesn't flood an API.
-   - Observation: a go that ends with the same model as it started with may be stuck, but waiting for an order looks just like that. So it could be mentioned in the failure, but should never stop the loop.
-   - Observation: waiting isn't failing, so a repeat shouldn't look like a retry. A side run that fails should fail the step as usual, not go round again.
-   - Observation: 50 times round can't be 50 framed pages, so the pictures could show one step with a count, and keep only the last few side runs.
-   - Observation: each time round would save to the same filenames, so decide whether that replaces the file or clashes, and give templates the number of the repeat.
+9. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+   - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
+   - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
+   - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
 
 ## Conventions
 
