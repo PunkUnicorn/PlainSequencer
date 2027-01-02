@@ -53,7 +53,7 @@ namespace PlainSequencer.SequenceRecipeLoader
         }
 
         private IEnumerable<string> Find()
-            => FindInTemplates(recipe, isStep: false).Select(hint => $"The recipe {hint}")
+            => FindInTemplates(recipe, item: null).Select(hint => $"The recipe {hint}")
                 .Concat(RecipeChecker.FindInSteps(recipe.sequence, "", FindInStep))
                 .Concat(RecipeChecker.FindInSteps(recipe.fail_hole?.sequence, RecipeChecker.InTheFailHole, FindInStep));
 
@@ -85,7 +85,7 @@ namespace PlainSequencer.SequenceRecipeLoader
             if (FindArgsNotGiven(item.GetSideRecipe()) is { Length: > 0 } notGiven)
                 yield return $"doesn't give {item.GetSideRecipe().file.Trim()} a value for {RecipeChecker.JoinWithAnd(notGiven.Select(name => $"args.{name}"))}, so {(notGiven.Length > 1 ? "they're" : "it's")} blank there";
 
-            foreach (var hint in FindInTemplates(item, isStep: true))
+            foreach (var hint in FindInTemplates(item, item))
                 yield return hint;
         }
 
@@ -122,7 +122,7 @@ namespace PlainSequencer.SequenceRecipeLoader
                 .ToArray();
         }
 
-        private IEnumerable<string> FindInTemplates(object settings, bool isStep)
+        private IEnumerable<string> FindInTemplates(object settings, SequenceItem item)
         {
             foreach (var template in RecipeTemplates.In(settings))
             {
@@ -132,7 +132,7 @@ namespace PlainSequencer.SequenceRecipeLoader
                 foreach (var text in ScribanUtil.FindPlainText(template.Text).SelectMany(text => missingBrace.Matches(text)).Select(match => match.Value).Distinct())
                     yield return $"has {text} in {template.Setting}, which is only text. It needs another {{ at the start to be a template";
 
-                var has = isStep ? InAStep(template.Setting) : InTheRecipe(template.Setting);
+                var has = item is not null ? InAStep(item, template.Setting) : InTheRecipe(template.Setting);
                 foreach (var name in ScribanUtil.FindNames(template.Text).Used.Where(name => !has.Contains(name)))
                 {
                     if (BuiltInNames.All.Contains(name))
@@ -160,15 +160,17 @@ namespace PlainSequencer.SequenceRecipeLoader
         private static bool IsAskPicture(string setting) => setting.StartsWith($"{nameof(SequenceItem.ask)}.{nameof(Ask.picture)}[");
 
         /// <summary>The names that a step's setting has, such as http.saves[0].filename</summary>
-        private IEnumerable<string> InAStep(string setting)
+        private IEnumerable<string> InAStep(SequenceItem item, string setting)
         {
             // Not a step that is only a save, which has no result of its own yet
             var isSaveInside = Regex.IsMatch(setting, @"^\w+\.saves?\b") && !setting.EndsWith(".breadcrumb");
             var isForTheLine = Regex.IsMatch(setting, @"^(\w+_breadcrumb|display_title|display_model_title)$");
 
+            var isAfterResult = isSaveInside || setting.StartsWith("new_variables[") || IsDisplayImage(setting) || setting is nameof(SequenceItem.repeat_until) or nameof(SequenceItem.repeat_model);
+
             return Usual
-                .Concat(isSaveInside || setting.StartsWith("new_variables[") || IsDisplayImage(setting) || setting is nameof(SequenceItem.repeat_until) or nameof(SequenceItem.repeat_model) ? new[] { "this_model" } : Array.Empty<string>())
-                .Concat(isSaveInside && setting.StartsWith("http.") ? new[] { "response" } : Array.Empty<string>())
+                .Concat(isAfterResult ? new[] { "this_model" } : Array.Empty<string>())
+                .Concat(isAfterResult && item.http is not null ? new[] { "response" } : Array.Empty<string>())
                 .Concat(setting.StartsWith("browser.actions[") || (isSaveInside && setting.StartsWith("browser.")) ? new[] { "read" } : Array.Empty<string>())
                 .Concat(isForTheLine ? new[] { "breadcrumb" } : Array.Empty<string>());
         }

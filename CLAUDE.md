@@ -24,6 +24,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_HttpMethods.cs` covers the `method`, `content_type`, `body`, and `header` and `query` names of `http` steps, by reading the raw request that was sent.
+- `HttpSequencer_ExpectStatus.cs` covers `expect_status`, and `response` outside of the saves.
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
 - `HttpSequencer_BrokenTemplates.cs` covers templates that are found to be broken before the recipe runs, and checks that no setting is missed.
 - `HttpSequencer_CheckRecipe.cs` covers `--check-recipe` and its hints. Add to its `FineRecipe` anything that a hint is wrongly given for.
@@ -86,7 +87,7 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - The page is sent each question's HTML once when it's asked, and again when it's answered, going by its own `Version`. It isn't part of the `RunRecord`, which only has `IsAsking` and the step's notes.
 - A `fork` is beside the line, not on it. `DrawnSteps.IsBesideLine` and `Nearest` work that out for every writer.
 - `Logging/ShapeMaker.cs` makes the `RunRecord` for `--draw-recipe`, from a recipe that hasn't run. `IsShape` is set on the record, and each step has a `Shape` but no `Model` or `Result`, so the writers must cope without those.
-- `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result. Anything new that templates can use must be in `BuiltInNames.cs` too, which has the names that variables can't have.
+- `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result, and an `http` step overrides it to add `response`, which is an `HttpReply`. Anything new that templates can use must be in `BuiltInNames.cs` too, which has the names that variables can't have.
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
 - On Windows, `Utf8Console.cs` makes a `run` step's console UTF-8. A console's encoding can only be changed from inside it, so `ProcessRunner` starts another PlainSequencer as a helper in a hidden console, which changes it then starts the real program. `Program.Main` checks for the helper before anything else, so that it starts quickly. It isn't done with `cmd` and `chcp`, because `cmd` changes characters such as `%`, `&` and `^` in the arguments. The helper sends the program's own process id back through a named pipe, as the one that `ProcessRunner` started is only the helper's.
 - `PlainSequencer.JitBrowserStep` is the half of the `browser` step that uses Playwright, and is optional because of its size. It builds into PlainSequencer's `jit_browser_step` folder, and `Browser/JitBrowserStep.cs` loads it from there the first time it's needed. `Browser/IBrowser.cs` is all that the two share, so only use types there that are in .NET itself. PlainSequencer must never reference that project or Playwright.
@@ -161,6 +162,9 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - A `{{` with no `}}` after it is an error, from `FindMistake`, though Scriban allows it at the end of a template. Everything after the `{{` is then code, so it's only right by luck.
 - A broken template stops the recipe even in a step that would be skipped, or a `fan_out_model` with `is_fan_out: false`. It could never work, so there's no reason to leave it.
 - The code in a `python` step isn't a Scriban template, because Python's own braces would clash. It gets its values as data instead.
+- `expect_status` is what the reply has to have, not what else is allowed. So `404` fails for a 200, as an API that lets someone in when it shouldn't is what a tester is looking for. There's no true or false setting to ignore the status, as `any` does that.
+- An expected status is in the step's notes, as a 404 drawn as a success could look like a mistake.
+- `response.headers` is a plain dictionary in lower case, rather than .NET's own type, so that any header can be found by name and kept in a variable. `response.request_message` is left out when a `response` is written as JSON, as its headers can have a password.
 - An `http` step sends its `body` with any `method`, even where that's unusual, as testers may want to see what an API does with it. Only `connect` is a mistake, as .NET can't send it as a request.
 
 ## Easy to trip over
@@ -179,6 +183,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on, but needs quotes around it in JSON, as `2-1` isn't a number.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
 - The next step's `model` has only an http step's reply. To keep earlier data, set `new_variables`, as `test2.yaml` does.
+- `response` is only in an `http` step, in the same places as `this_model`.
 - `this_model` is only in `new_variables`, `repeat_until`, `repeat_model`, `display_image` and the saves inside other steps. Anywhere else `{{this_model}}` is blank without an error, but `{{this_model.x}}` fails the step.
 - A `new_variables` value or a `repeat_model` only keeps its type if it is one `{{expression}}`. Anything else is text, even `value: 5`.
 - `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run. Neither changes the other. A side recipe uses the main one's for any that it leaves out, so its `load`s look there too.
@@ -223,7 +228,7 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
    - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
    - Observation: some kinds of step add members of their own, such as `working_uri`, `working_method` and `working_body` for `http`.
-   - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.headers` and `response.request_message` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
+   - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.request_message` is .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `http_client_provider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
 4. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
@@ -232,11 +237,6 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
-
-6. Let an `http` step expect a status, such as `expect_status: 404`, and give later steps the reply's status and headers
-   - Observation: testing that an API refuses something is a big part of testing one, but any status that isn't a success fails the step and the run. A `run` step with `curl` is the only way round it.
-   - Observation: `response` is only in the step's saves, so a later step can't use a header, such as a `Location` or `Retry-After`, without saving it to a file and loading that. Having `response` in `new_variables`, `repeat_until` and `repeat_model` too would fix it.
-   - Observation: found by the challenge recipes, which had to leave out the parts of their APIs that reply with 404, 429 and 500 on purpose.
 
 ## Conventions
 

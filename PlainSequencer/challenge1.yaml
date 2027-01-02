@@ -1,7 +1,8 @@
 name: 'obstacle course at {{args.host ?? "httpbin.org"}}'
 
 # The first challenge: awkward replies, from a free API that is made for testing. Each obstacle is a request, and
-# something that its reply has to have in it, or nothing if that's left out. They only share the finish line.
+# something that its reply has to have in it, or nothing if that's left out. Some have an expect too, as they have to be
+# refused. They only share the finish line.
 #
 #   httpbin.org (needs no key)
 #
@@ -29,6 +30,8 @@ sequence:
           { "obstacle": "a redirected post",       "method": "post",   "path": "redirect-to?url=%2Fanything&status_code=307", "body": "still here", "has": "still here" },
           { "obstacle": "a cookie",                "method": "get",    "path": "cookies/set?biscuit=digestive",        "has": "digestive" },
           { "obstacle": "a password",              "method": "get",    "path": "basic-auth/user/passwd",               "authorization": "Basic dXNlcjpwYXNzd2Q=", "has": "\"authenticated\":true" },
+          { "obstacle": "the wrong password",      "method": "get",    "path": "basic-auth/user/passwd",               "authorization": "Basic d3Jvbmc6d3Jvbmc=", "expect": 401 },
+          { "obstacle": "a teapot",                "method": "get",    "path": "status/418",                           "expect": "4xx", "has": "teapot" },
           { "obstacle": "a bearer token",          "method": "get",    "path": "bearer",                               "authorization": "Bearer honey", "has": "honey" },
           { "obstacle": "json with quotes in",     "method": "put",    "path": "anything", "type": "application/json", "body": "{ \"says\": \"\\\"Zoë\\\" 😀\" }", "has": "\"json\":{\"says\":\"\\\"Zoë\\\" 😀\"}" },
           { "obstacle": "a form",                  "method": "post",   "path": "post",     "type": "application/x-www-form-urlencoded", "body": "a=1&b=two+words", "has": "\"b\":\"two words\"" },
@@ -54,6 +57,8 @@ sequence:
         - key: authorization
           value: '{{model.authorization}}'
       body: '{{model.body}}'
+      # Blank for those that have to work
+      expect_status: '{{model.expect}}'
     new_variables:
       - key: jump
         value: '{{model}}'

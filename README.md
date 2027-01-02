@@ -189,7 +189,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `args` | The command line's `--args`, such as `{{args.city}}`, and any [from a file](#values-from-a-file) or stdin |
 | Any variable | From the `new_variables` and loads of earlier steps, such as `{{csv}}` or `{{place.latitude}}` |
 | `read` | What earlier actions in the same `browser` step read. Only in its actions and saves |
-| `response` | The http response, such as `{{response.status_code}}`. Only in the saves of an `http` step |
+| `response` | The http response, such as `{{response.status}}`. Only in an `http` step, in the same places as `this_model` |
 | `run_id` | The recipe's `run_id`, or 8 random letters and numbers |
 | `fan_out_no` | Which item this is, in the step that fans out and every step after it, such as `3`, or `2-1` for the first item inside the second. It's blank without a fan out. See [Telling items apart](#telling-items-apart) |
 | `peer_index` | Which item this is as a number, starting at 1. Only in the step that fans out, and 0 in any other |
@@ -229,7 +229,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `new_variables`, and a save inside another kind of step | The usual, and `this_model` |
 | `display_image` | The usual, and `this_model`, which is blank if the step failed without a result |
 | `repeat_until` and `repeat_model` | The usual, and `this_model`, which is the result of the go that has just ended |
-| A save inside an `http` step | The usual, `this_model` and `response` |
+| Any of the three above, in an `http` step | The usual, `this_model` and `response` |
 | A `browser` step's actions | The usual, and `read` |
 | A save inside a `browser` step | The usual, `this_model` and `read` |
 | A `breadcrumb` | The usual, with the step's own settings filled in |
@@ -273,10 +273,11 @@ In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is 
 | Name | What it is |
 |---|---|
 | `this_model` | The step's own result, which the next step gets as its `model`. A `save` that is a step of its own doesn't have it, and saves its `model` |
-| `response.status_code` | Such as `OK` or `NotFound` |
+| `response.status` | A number, such as `200` or `404` |
+| `response.status_code` | The same in words, such as `OK` or `NotFound` |
 | `response.reason_phrase` | The words the server sent with the status |
 | `response.is_success_status_code` | True or false |
-| `response.headers` | The reply's headers |
+| `response.headers` | The reply's headers, with their names in lower case, such as `{{response.headers.location}}`. One with a `-` needs brackets, as in `{{response.headers["retry-after"]}}` |
 | `response.content_length` | The size of the reply |
 | `response.content` | The same as `this_model` |
 | `response.request_message` | What was sent, such as `{{response.request_message.request_uri}}` |
@@ -1801,7 +1802,7 @@ A value that is a single expression, like this one, keeps its type, so lists and
         content_template: '{{this_model.fact}}'
 ```
 
-The saves in an `http` step also have `response`, such as `{{response.status_code}}`.
+An `http` step also has `response` in these places, such as `{{response.status}}` or `{{response.headers.location}}`. To use one in a later step, put it in `new_variables`.
 
 Without a `content_template`, the whole result is saved. Templates that are used before there is a result, such as a `url`, don't have `this_model`. On its own it's blank there, and something inside it, such as `{{this_model.fact}}`, is an error.
 
@@ -1876,7 +1877,7 @@ An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`
 
 - Some APIs want a `body` with a `get`, such as for a search. Others ignore it or refuse it.
 - Without a `body`, only `post`, `put` and `patch` send a content type. Some APIs refuse a `delete` that says it has JSON, but has nothing in it.
-- A `head` has no reply to read, so its result is blank. Its saves can use `response`, such as `{{response.status_code}}`.
+- A `head` has no reply to read, so its result is blank. Its saves and `new_variables` can use `response`, such as `{{response.headers["content-length"]}}`.
 - `connect` is a [mistake](#mistakes-in-recipes), as it's for asking a proxy for a connection instead of making a request.
 - A reply that's compressed with `gzip`, `deflate` or `br` is expanded, including in its saves. Requests don't ask for one, unless you add an `accept-encoding` to the `header`.
 - A file is sent as a web page's form would send it, with a `content_type` of `multipart/form-data; boundary=` and a word of your own. `PlainSequencer/challenge3.yaml` does that.
@@ -1911,6 +1912,46 @@ sequence:
 ```
 
 A blank `method` or `content_type` is the same as leaving it out, but a blank `key` fails the step.
+
+### Expecting an API to refuse
+
+An `http` step usually fails if its reply's status isn't a success, which is 200 to 299. To check that an API refuses something, say which status it should give:
+
+```yaml
+  - name: nobody has this id
+    http:
+      url: https://example.com/people/0
+      expect_status: 404
+```
+
+Then only a 404 is a success, so the step fails if the API finds someone. What the API said is the step's result, so a `check` after it can look at the error.
+
+| `expect_status` | What passes |
+|---|---|
+| Left out or blank | 200 to 299 |
+| `404` | Only that one |
+| `4xx` | 400 to 499, and the same for `2xx`, `3xx` and `5xx` |
+| `[ 200, 404 ]` | Any in the list, which can have `4xx` in it too |
+| `any` | Whatever it is, such as to work out what to do about it later |
+
+- **It can be a template**, so a table of test cases can have a column for it, with `expect_status: '{{model.expect}}'`. Several in one column can have commas or spaces between them.
+- **`max_retries` is for any status that isn't expected.** So with `expect_status: 404`, it tries again after a 200 or a 503.
+- **Redirects are followed first**, so it's for the status of the page they end at.
+- **No reply at all still fails**, such as from a wrong address, even with `any`.
+
+`{{response.status}}` is the status as a number. This waits for something to be deleted, and keeps how long the API said to wait for the next request:
+
+```yaml
+  - name: wait until it has gone
+    repeat_until: '{{response.status == 404}}'
+    repeat_wait_seconds: 2
+    http:
+      url: https://example.com/orders/7
+      expect_status: [ 200, 404 ]
+    new_variables:
+      - key: wait
+        value: '{{response.headers["retry-after"]}}'
+```
 
 ## Python
 
@@ -2285,7 +2326,7 @@ This suits a word or two. If the commands are very different, a [`python` step](
 
 ## When a step fails
 
-An `http` step fails if its reply's status isn't a success, such as a 404. What the API said is in the error, as it often says why.
+An `http` step fails if its reply's status isn't a success, such as a 404. What the API said is in the error, as it often says why. For one that should be refused, see [Expecting an API to refuse](#expecting-an-api-to-refuse).
 
 A `run` step fails if its program's exit code isn't zero. Whatever the program wrote to stderr is in the error.
 
@@ -2351,7 +2392,7 @@ These are harder, as they're to find what PlainSequencer can't cope with. Their 
 
 | Recipe | What it does |
 |---|---|
-| `PlainSequencer/challenge1.yaml` | An obstacle course at httpbin.org, with compressed replies, redirects, cookies, sign ins and every alphabet |
+| `PlainSequencer/challenge1.yaml` | An obstacle course at httpbin.org, with compressed replies, redirects, cookies, sign ins, a teapot and every alphabet |
 | `PlainSequencer/challenge2.yaml` | Orders something from Total Shift Left's pretend shop, then checks that REST, GraphQL and SOAP agree about it |
 | `PlainSequencer/challenge3.yaml` | QA Automation Labs' API on a bad day. It's slow, unreliable and sends broken JSON. Then it checks the sums on every order |
 | `PlainSequencer/challenge4.yaml` | Gets 500 comments from jsonplaceholder.typicode.com, with up to 20 requests at once, and checks that none are mixed up |

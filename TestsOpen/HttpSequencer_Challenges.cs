@@ -78,7 +78,7 @@ namespace TestsOpen
             var result = Run(1);
 
             ShouldPass(result);
-            JArray.Parse(result.Output).Should().HaveCount(16);
+            JArray.Parse(result.Output).Should().HaveCount(18);
         }
 
         [HttpSequencer_FreeApis.LiveFact]

@@ -114,9 +114,9 @@ sequence:
   - name: a
     display_title: '{{this_model}}'
     http: { url: '{{response}}{{read}}', breadcrumb: '{{breadcrumb}}', save: { filename: '{{read}}' } }
-    new_variables: [ { key: x, value: '{{response.status_code}}' } ]
   - name: b
     browser: { url: '{{read.x}}' }
+    new_variables: [ { key: x, value: '{{response.status_code}}' } ]
 ",
                 "The recipe uses run_id in run_id, which doesn't have it, so it's always blank there",
                 "The recipe uses model in name, which doesn't have it, so it's always blank there",
@@ -125,8 +125,8 @@ sequence:
                 "'a' uses response in http.url, which doesn't have it, so it's always blank there",
                 "'a' uses read in http.url, which doesn't have it, so it's always blank there",
                 "'a' uses read in http.save.filename, which doesn't have it, so it's always blank there",
-                "'a' uses response in new_variables[0].value, which doesn't have it, so it's always blank there",
                 "'b' uses read in browser.url, which doesn't have it, so it's always blank there",
+                "'b' uses response in new_variables[0].value, which doesn't have it, so it's always blank there",
                 "'tell' in the fail hole uses this_model in save.filename, which doesn't have it, so it's always blank there");
 
         [Fact]
@@ -218,7 +218,10 @@ sequence:
       body: '{""a"":{""model"":1}, ""b"":{""c"":{{model.x}}}} {model: 1}} {{ ""{model}}"" }}'
       method: post
       saves: [ { filename: '{{response.status_code}}{{this_model.x}}' } ]
-    new_variables: [ { key: x, value: '{{this_model}}' }, { key: y, value: '{{x}}' } ]
+      expect_status: [ 4xx, '{{model.x}}' ]
+    repeat_until: '{{response.status == 404}}'
+    repeat_model: '{{response.headers}}{{this_model}}'
+    new_variables: [ { key: x, value: '{{this_model}}{{response.status}}' }, { key: y, value: '{{x}}' } ]
   - name: d
     browser: { url: '{{y}}', actions: [ { click: '{{read.x}}' } ], save: { filename: '{{read.x}}{{this_model.x}}' } }
   - name: e
