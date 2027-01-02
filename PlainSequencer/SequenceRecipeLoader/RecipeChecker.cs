@@ -1,10 +1,10 @@
 ﻿using PlainSequencer.Scriban;
 using PlainSequencer.Recipe;
+using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 
 namespace PlainSequencer.SequenceRecipeLoader
 {
@@ -68,24 +68,9 @@ namespace PlainSequencer.SequenceRecipeLoader
                 yield return $"has {problem}";
         }
 
+        /// <summary>A method can be a template. What those give is checked when the step runs</summary>
         private static string FindMethodProblem(Http http)
-        {
-            if (http is null)
-                return null;
-
-            if (http.method.Equals("connect", StringComparison.OrdinalIgnoreCase))
-                return "has a method of connect. That asks a proxy for a connection, instead of making a request, so a step can't use it";
-
-            try
-            {
-                _ = new HttpMethod(http.method);
-                return null;
-            }
-            catch (FormatException)
-            {
-                return $"has a method of '{http.method}', which isn't an http method. It must be one word, such as get or post";
-            }
-        }
+            => http is null || http.method.Contains("{{") ? null : SequenceItemHttp.FindMethodProblem(http.method);
 
         /// <summary>A name in new_variables can be a template. What those give is checked when the step runs</summary>
         private static IEnumerable<string> FindVariableNames(SequenceItem item)

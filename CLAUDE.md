@@ -16,13 +16,13 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 ```
 
 - `HttpSequencer_BugHunt.cs` runs whole recipes. Put new regression tests there, one per bug.
-- `HttpSequencer_RecipeSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML recipes, and is a good pattern to copy.
+- `HttpSequencer_RecipeSettings.cs` covers `new_variables`, `this_model`, `retry_type`, `name`, `run_id`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML recipes, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
 - `HttpSequencer_Pictures.cs` covers `display_icon`, `display_title`, `display_model_title` and `is_display_off`, in all of the pictures of a run.
 - `HttpSequencer_RunText.cs` covers the encoding of text to and from `run` steps.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
-- `HttpSequencer_HttpMethods.cs` covers the `method` and `body` of `http` steps, by reading the raw request that was sent.
+- `HttpSequencer_HttpMethods.cs` covers the `method`, `content_type`, `body`, and `header` and `query` names of `http` steps, by reading the raw request that was sent.
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
 - `HttpSequencer_SavedFiles.cs` covers `fan_out_no`, `is_append`, and items that save to the same file.
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
