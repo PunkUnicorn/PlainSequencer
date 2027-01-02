@@ -1,6 +1,7 @@
 using Autofac;
 using TestsShared;
 using PlainSequencer;
+using PlainSequencer.Asking;
 using PlainSequencer.Browser;
 using PlainSequencer.Graphs;
 using PlainSequencer.Live;
@@ -30,9 +31,9 @@ namespace TestsOpen
             public string Notation;
         }
 
-        public static Result Run(CommandLineOptions options, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null)
+        public static Result Run(CommandLineOptions options, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null, IKeyboard keyboard = null, TypingLine typingLine = null)
         {
-            using var container = AutofacTestSession.ConfigureTestSession(options, httpClientProvider, jitBrowserStep, graphDrawer, livePage);
+            using var container = AutofacTestSession.ConfigureTestSession(options, httpClientProvider, jitBrowserStep, graphDrawer, livePage, keyboard, typingLine);
             var app = container.Resolve<IApplication>();
 
             // Task.Run keeps this off xUnit's own few threads. Waiting on one while needing another makes tests that run together hold each other up

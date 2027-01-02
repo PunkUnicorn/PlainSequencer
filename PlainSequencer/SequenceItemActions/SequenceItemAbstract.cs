@@ -18,6 +18,13 @@ using static PlainSequencer.SequenceItemActions.SequenceItemStatic;
 
 namespace PlainSequencer.SequenceItemActions
 {
+    /// <summary>An image that a setting names</summary>
+    /// <param name="Name">As the setting has it</param>
+    /// <param name="Path">The full path of the file, or null if it couldn't be worked out</param>
+    /// <param name="Image">Null if there's a problem, or nothing is going to show it</param>
+    /// <param name="Problem">Why it can't be shown, or null</param>
+    public record FoundPicture(string Name, string Path, ImageData Image, string Problem);
+
     // Opt-in, because Parent and Children refer to each other so can't be serialised. The fail hole's model contains these
     [JsonObject(MemberSerialization.OptIn, NamingStrategyType = typeof(Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy))]
     public abstract class SequenceItemAbstract : ISequenceItemAction, ISequenceItemResult, ISequenceItemActionRun, ISequenceItemActionHierarchy
@@ -570,41 +577,59 @@ namespace PlainSequencer.SequenceItemActions
             if (!logProgress.IsPictureKept || sequenceItem.display_image is null)
                 return;
 
-            var scribanModel = WithThisModel(MakeScribanModel());
-            foreach (var template in sequenceItem.display_image.Where(template => !string.IsNullOrWhiteSpace(template)))
+            foreach (var picture in FindPictures(nameof(sequenceItem.display_image), sequenceItem.display_image, WithThisModel(MakeScribanModel())))
+                LogPicture(picture);
+        }
+
+        protected void LogPicture(FoundPicture picture)
+        {
+            if (picture.Problem is null)
+                logProgress.Picture(this, picture.Name, picture.Image);
+            else
+                logProgress.PictureProblem(this, picture.Name, picture.Problem);
+        }
+
+        /// <summary>Finds the images that a setting names. Any that can't be shown have a problem instead, as nothing about them should fail the step</summary>
+        /// <param name="templates">Null if the setting was left out</param>
+        protected IEnumerable<FoundPicture> FindPictures(string setting, OneOrMore templates, object scribanModel)
+        {
+            foreach (var template in (templates ?? new()).Where(template => !string.IsNullOrWhiteSpace(template)))
             {
+                FoundPicture[] found;
                 try
                 {
                     var answer = ScribanUtil.ScribanEvaluate(template, scribanModel);
-                    foreach (var filename in answer as IEnumerable<object> ?? new[] { answer })
-                        ShowImage(filename?.ToString().Trim());
+                    // Blank is such as when there's only sometimes one to show
+                    found = (answer as IEnumerable<object> ?? new[] { answer })
+                        .Select(filename => filename?.ToString().Trim())
+                        .Where(filename => !string.IsNullOrEmpty(filename))
+                        .Select(FindPicture).ToArray();
                 }
                 catch (Exception e)
                 {
-                    logProgress.PictureProblem(this, nameof(sequenceItem.display_image), $"Couldn't work out which image to show: {e.Message}");
+                    found = new[] { new FoundPicture(setting, null, null, $"Couldn't work out which image to show: {e.Message}") };
                 }
+
+                foreach (var picture in found)
+                    yield return picture;
             }
         }
 
-        private void ShowImage(string filename)
+        private FoundPicture FindPicture(string filename)
         {
-            // Such as when there's only sometimes one to show
-            if (string.IsNullOrEmpty(filename))
-                return;
-
             try
             {
                 var fullFilename = Path.GetFullPath(InWorkingDirectory(filename));
                 if (!File.Exists(fullFilename))
-                    logProgress.PictureProblem(this, filename, $"There's no image to show, because there's no file at {fullFilename}");
-                else if (ImageData.Load(fullFilename) is { } image)
-                    logProgress.Picture(this, filename, image);
-                else
-                    logProgress.PictureProblem(this, filename, "This file isn't a kind of image that can be shown here");
+                    return new FoundPicture(filename, fullFilename, null, $"There's no image to show, because there's no file at {fullFilename}");
+
+                // Only read if there's a page to show it
+                var image = logProgress.IsPictureKept ? ImageData.Load(fullFilename) : null;
+                return new FoundPicture(filename, fullFilename, image, image is null && logProgress.IsPictureKept ? "This file isn't a kind of image that can be shown here" : null);
             }
             catch (Exception e)
             {
-                logProgress.PictureProblem(this, filename, $"Couldn't read this image: {e.Message}");
+                return new FoundPicture(filename, null, null, $"Couldn't read this image: {e.Message}");
             }
         }
 

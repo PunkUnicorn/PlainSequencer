@@ -195,6 +195,9 @@ namespace PlainSequencer.Logging
         public void WaitToRetry(ISequenceItemAction item, TimeSpan wait)
             => Change(item, step => step.RetryAt = DateTime.Now + wait);
 
+        public void WaitForAnswer(ISequenceItemAction item, bool isWaiting)
+            => Change(item, step => step.IsAsking = isWaiting);
+
         public void FinishedAttempt(ISequenceItemAction item, DateTime started, string failMessage)
             => Change(item, step => step.Attempts.Add(new AttemptRecord(started, DateTime.Now, failMessage)));
 

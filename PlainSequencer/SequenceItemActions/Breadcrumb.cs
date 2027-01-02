@@ -77,6 +77,11 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
+        /// <summary>The same, but in a side run it counts the fan outs of the recipe that runs it too, as the question could be seen without that</summary>
+        /// <param name="sideRunOf">For a step in a side run, the place of the step that ran it. Otherwise null</param>
+        internal static string Position(SequenceItemAbstract step, PlaceInRun sideRunOf)
+            => string.IsNullOrEmpty(sideRunOf?.FanOutNo) ? FanOutPosition(step) : $"[item {step.Place.FanOutNo}] ";
+
         /// <summary>Which item this is of each fan out it is in, outermost first, or blank if it isn't in one</summary>
         private static string FanOutPosition(ISequenceItemActionHierarchy step)
         {

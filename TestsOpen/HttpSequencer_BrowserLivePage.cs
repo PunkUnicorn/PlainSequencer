@@ -49,6 +49,38 @@ namespace TestsOpen
             (await staying).Should().ContainAll("The run has ended", "Result", "first", "second", "(hidden) and more").And.NotContain("running");
         }
 
+        [Fact]
+        public void Questions_AreAnsweredInThePage()
+        {
+            File.WriteAllText(Path.Combine(folder, "shop.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"300\" height=\"120\"><rect width=\"300\" height=\"120\" fill=\"teal\"/></svg>");
+            Task<string> answering = null;
+
+            var result = Run(_ => answering = Task.Run(() => Look("answer", $@"
+        - read: {{ selector: '#questions .asked', name: question }}
+        - read: {{ selector: 'g.node.waiting', name: node }}
+        - screenshot: '{folder}/choices.png'
+        - click: '#questions button:has-text(""No"")'
+        - read: {{ selector: '#questions div.question', name: answered }}
+        - fill: {{ selector: '#questions input', text: 'the <logo>' }}
+        - screenshot: '{folder}/text.png'
+        - press: {{ selector: '#questions input', key: Enter }}
+        - read: {{ selector: '#live:has-text(""The run has ended"")', name: ended }}
+        - read: {{ selector: 'g.node:has-text(""Result"")', name: last }}
+")), maxWait: TimeSpan.FromMinutes(1), yaml: $@"
+name: shop check
+working_directory: '{folder}'
+sequence:
+  - name: look at the shop
+    ask: {{ question: 'Does this page look right?', choices: [Yes, No], picture: shop.svg }}
+  - name: say why
+    ask: {{ question: 'You said {{{{model}}}}. What is wrong?' }}
+");
+
+            result.Error.Should().BeEmpty();
+            result.Output.Trim().Should().Be("\"the <logo>\"");
+            answering.GetAwaiter().GetResult().Should().ContainAll("Does this page look right?", "ask, waiting for an answer", "Answered in the web page: No", "The run has ended", "the <logo>");
+        }
+
         /// <summary>The api is asked from inside the other recipe</summary>
         private void WriteSide() => File.WriteAllText(Path.Combine(folder, "side.yaml"), @"
 name: side run

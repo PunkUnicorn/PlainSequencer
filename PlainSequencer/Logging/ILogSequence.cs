@@ -44,6 +44,8 @@ namespace PlainSequencer.Logging
         void FinishedAttempt(ISequenceItemAction item, DateTime started, string failMessage);
         /// <summary>An attempt failed, and there is another after this wait</summary>
         void WaitToRetry(ISequenceItemAction item, TimeSpan wait);
+        /// <summary>A step is waiting for a person to answer its question, or has stopped</summary>
+        void WaitForAnswer(ISequenceItemAction item, bool isWaiting);
         void Fail(ISequenceItemAction item, string message);
         void Fail(ISequenceItemAction item, Exception message);
         void FinishedItem(ISequenceItemAction sequenceItemAbstract);

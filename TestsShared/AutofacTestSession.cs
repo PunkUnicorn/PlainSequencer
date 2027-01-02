@@ -1,5 +1,6 @@
 ﻿using Autofac;
 using PlainSequencer;
+using PlainSequencer.Asking;
 using PlainSequencer.Browser;
 using PlainSequencer.Graphs;
 using PlainSequencer.Autofac;
@@ -10,6 +11,8 @@ using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.SequenceRecipeLoader;
 using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
+using System;
+using System.IO;
 using static PlainSequencer.Program;
 
 namespace TestsShared
@@ -19,7 +22,7 @@ namespace TestsShared
         private static ConsoleOutputterTest testOutput => new ConsoleOutputterTest();
         public static string TestOutput => testOutput.Output;
 
-        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null)
+        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null, IKeyboard keyboard = null, TypingLine typingLine = null)
         {
             var builder = new ContainerBuilder();
 
@@ -61,6 +64,10 @@ namespace TestsShared
 
             ContainerConfig.RegisterSequenceItemActions(builder);
 
+            // Never the real console, which depends on how the tests were started
+            builder.RegisterInstance(keyboard ?? new NoKeyboard()).As<IKeyboard>();
+            builder.RegisterInstance(typingLine ?? new TypingLine(TextWriter.Null));
+
             if (jitBrowserStep != null)
                 builder.RegisterInstance(jitBrowserStep);
 
@@ -71,6 +78,13 @@ namespace TestsShared
                 builder.RegisterInstance(livePage);
 
             return builder.Build();
+        }
+
+        private class NoKeyboard : IKeyboard
+        {
+            public string WhyNot => "this is a test without one";
+            public bool IsKeyWaiting => false;
+            public ConsoleKeyInfo ReadKey() => throw new InvalidOperationException(WhyNot);
         }
 
     }

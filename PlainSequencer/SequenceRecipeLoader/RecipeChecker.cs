@@ -77,6 +77,9 @@ namespace PlainSequencer.SequenceRecipeLoader
             if (item is not null && item.is_fan_out && item.is_display_off)
                 yield return "has is_fan_out and is_display_off. A step that fans out is where the picture splits, so it has to be drawn";
 
+            foreach (var problem in FindAskProblems(item?.ask))
+                yield return problem;
+
             foreach (var problem in FindSideRecipeProblems(item?.GetSideRecipe()))
                 yield return problem;
 
@@ -131,6 +134,28 @@ namespace PlainSequencer.SequenceRecipeLoader
                 .Where(setting => setting.IsSet).Select(setting => setting.Name).ToArray();
             if (details.Any() && !isRepeated)
                 yield return $"has a {JoinWithAnd(details)}, but no repeat_until";
+        }
+
+        /// <summary>What a template gives is checked when the step runs</summary>
+        private static IEnumerable<string> FindAskProblems(Ask ask)
+        {
+            if (ask is null)
+                yield break;
+
+            if (string.IsNullOrWhiteSpace(ask.question))
+                yield return "has an ask with no question";
+
+            if (ask.max_wait_seconds < 1)
+                yield return $"has a max_wait_seconds of {ask.max_wait_seconds}. It must be at least 1. To wait for as long as it takes, leave it out";
+
+            if (ask.choices is null)
+                yield break;
+
+            if (ask.choices.All(string.IsNullOrWhiteSpace))
+                yield return "has choices with nothing in them. For an answer that can be any text, leave them out";
+            else if (!string.IsNullOrWhiteSpace(ask.default_answer) && !ask.choices.Append(ask.default_answer).Any(text => text?.Contains("{{") ?? false)
+                && !ask.choices.Any(choice => choice?.Trim() == ask.default_answer.Trim()))
+                yield return $"has a default_answer of {ask.default_answer.Trim()}, which isn't one of its choices: {string.Join(", ", ask.choices)}";
         }
 
         /// <summary>Whether its file is there, and any good, is for SideRecipes</summary>

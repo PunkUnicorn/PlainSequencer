@@ -2,6 +2,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace PlainSequencer.Stuff
@@ -21,9 +22,12 @@ namespace PlainSequencer.Stuff
 
                 var retval = new OneOrMore();
                 foreach (var item in token is JArray list ? list : Enumerable.Repeat(token, 1))
-                    retval.Add(item is JValue value ? value.ToString() : throw new JsonSerializationException($"{path} has to be text, or a list of text"));
+                    retval.Add(item is JValue value ? AsWritten(value) : throw new JsonSerializationException($"{path} has to be text, or a list of text"));
                 return retval;
             }
+
+            /// <summary>Otherwise true would be True, and 1.5 would be 1,5 on some computers</summary>
+            private static string AsWritten(JValue value) => value.Value is bool isTrue ? (isTrue ? "true" : "false") : value.ToString(CultureInfo.InvariantCulture);
 
             public override void WriteJson(JsonWriter writer, OneOrMore value, JsonSerializer serializer)
             {

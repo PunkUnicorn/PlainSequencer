@@ -1,4 +1,5 @@
 ﻿using Autofac;
+using PlainSequencer.Asking;
 using PlainSequencer.Autofac;
 using PlainSequencer.Browser;
 using PlainSequencer.Graphs;
@@ -144,6 +145,10 @@ namespace PlainSequencer
                 builder.RegisterInstance(new LivePage());
                 builder.RegisterType<SecretHider>().SingleInstance();
                 builder.RegisterType<SideRunner>().SingleInstance();
+                builder.RegisterType<Questions>().SingleInstance();
+                builder.RegisterType<ConsoleAsker>().SingleInstance();
+                builder.RegisterType<ConsoleKeyboard>().As<IKeyboard>().SingleInstance();
+                builder.RegisterInstance(new TypingLine());
 
                 foreach (var stepType in StepType.All)
                     builder.RegisterType(stepType.StepClass)

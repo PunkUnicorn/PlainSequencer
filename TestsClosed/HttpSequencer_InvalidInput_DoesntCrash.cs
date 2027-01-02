@@ -32,7 +32,7 @@ namespace TestsClosed
             var testOptions = new CommandLineOptions();
 
             /* Act */
-            var provider = new Application(testOptions, null, null, null, new ConsoleOutputter(), new LogSequence(), new PlainSequencer.Browser.JitBrowserStep(), new PlainSequencer.Graphs.GraphDrawer(), new PlainSequencer.Live.LivePage(), new SecretHider(testOptions));
+            var provider = new Application(testOptions, null, null, null, new ConsoleOutputter(), new LogSequence(), new PlainSequencer.Browser.JitBrowserStep(), new PlainSequencer.Graphs.GraphDrawer(), new PlainSequencer.Live.LivePage(), new SecretHider(testOptions), null);
             var result = Task.Run(() => provider.RunAsync(null)).Result;
 
             /* Assert */
@@ -143,7 +143,7 @@ sequence_items:
                 var testOptions = new CommandLineOptions { YamlFile = t.Filename };
 
                 /* 𝓐𝓬𝓽 */
-                var provider = new Application(testOptions, new LoadRecipe(), null, null, new ConsoleOutputter(), new LogSequence(), new PlainSequencer.Browser.JitBrowserStep(), new PlainSequencer.Graphs.GraphDrawer(), new PlainSequencer.Live.LivePage(), new SecretHider(testOptions));
+                var provider = new Application(testOptions, new LoadRecipe(), null, null, new ConsoleOutputter(), new LogSequence(), new PlainSequencer.Browser.JitBrowserStep(), new PlainSequencer.Graphs.GraphDrawer(), new PlainSequencer.Live.LivePage(), new SecretHider(testOptions), null);
                 var result = Task.Run(() => provider.RunAsync(null)).Result;
 
                 /* 𝓐𝓼𝓼𝓮𝓻𝓽 */

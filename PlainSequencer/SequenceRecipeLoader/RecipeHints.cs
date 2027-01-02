@@ -127,7 +127,7 @@ namespace PlainSequencer.SequenceRecipeLoader
             foreach (var template in RecipeTemplates.In(settings))
             {
                 if (template.IsOnlyForShow && ScribanUtil.FindMistake(template.Text) is string mistake)
-                    yield return $"has a broken template in {template.Setting}, so {(IsDisplayImage(template.Setting) ? "there's no image to show" : "its default is used instead")}. It's at {mistake}";
+                    yield return $"has a broken template in {template.Setting}, so {(IsDisplayImage(template.Setting) || IsAskPicture(template.Setting) ? "there's no image to show" : "its default is used instead")}. It's at {mistake}";
 
                 foreach (var text in ScribanUtil.FindPlainText(template.Text).SelectMany(text => missingBrace.Matches(text)).Select(match => match.Value).Distinct())
                     yield return $"has {text} in {template.Setting}, which is only text. It needs another {{ at the start to be a template";
@@ -156,6 +156,8 @@ namespace PlainSequencer.SequenceRecipeLoader
 
         /// <summary>Each one in the list is a setting of its own</summary>
         private static bool IsDisplayImage(string setting) => setting.StartsWith($"{nameof(SequenceItem.display_image)}[");
+
+        private static bool IsAskPicture(string setting) => setting.StartsWith($"{nameof(SequenceItem.ask)}.{nameof(Ask.picture)}[");
 
         /// <summary>The names that a step's setting has, such as http.saves[0].filename</summary>
         private IEnumerable<string> InAStep(string setting)

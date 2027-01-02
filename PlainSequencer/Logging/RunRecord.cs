@@ -119,6 +119,9 @@ namespace PlainSequencer.Logging
         /// <summary>When its next try starts, or null if it isn't waiting for one</summary>
         public DateTime? RetryAt { get; set; }
 
+        /// <summary>It's waiting for a person to answer its question</summary>
+        public bool IsAsking { get; set; }
+
         /// <summary>What it was given. Null if it hasn't been run</summary>
         public DataSnapshot Model { get; init; }
 

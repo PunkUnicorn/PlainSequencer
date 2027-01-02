@@ -171,6 +171,7 @@ Each step has a `name`, and one of these:
 | `save` | Saves a file | What it was given |
 | `recipe` | Runs [another recipe](#using-other-recipes), then comes back | The other recipe's result |
 | `fork` | Runs [another recipe](#going-off-on-another-trail) to its end, then carries on | What it was given |
+| `ask` | Waits for a person to [answer a question](#asking-a-question) | The answer, as text |
 
 If a result is JSON, it becomes data, so later templates can use parts of it, such as `{{model.price}}`.
 
@@ -312,7 +313,7 @@ The progress has a line when each step starts, and another when it succeeds or f
 3f9a1c07 - [2 of 3] get cat fact https://catfact.ninja/fact - Success
 ```
 
-`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform`, `save`, `python` or `browser` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb` or `skip_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
+`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform`, `save`, `python`, `browser` or `ask` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb` or `skip_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
 
 ```yaml
   - name: get pokemon
@@ -473,13 +474,13 @@ Use `--live` with a port to watch the graph grow while the recipe runs:
 PlainSequencer --yaml recipe.yml --live 8080
 ```
 
-It opens a page in your browser, and the run starts once the page is ready, or after 10 seconds without it. Steps are amber while they're running, with a dashed border while they wait to retry. Click one to see what it has done so far. It's the same page as `--graph-file run.html`, so moving around works in the same way.
+It opens a page in your browser, and the run starts once the page is ready, or after 10 seconds without it. Steps are amber while they're running, with a dashed border while they wait to retry. If one [asks a question](#asking-a-question), you can answer it at the top of the page. Click one to see what it has done so far. It's the same page as `--graph-file run.html`, so moving around works in the same way.
 
 A step that runs [another recipe](#using-other-recipes) has a link, which opens a page to watch that recipe's own graph. When it ends, the link is replaced by the finished run.
 
 When the run ends, the page keeps the finished graph for as long as it's open. It came from the run, so refreshing it then won't work. To keep a copy, use `--graph-file run.html` as well.
 
-You can close the page at any time, and the run carries on. It only shows the run, and can't change it. The result and the exit code are the same as without it.
+You can close the page at any time, and the run carries on. Apart from [answering questions](#asking-a-question), nothing in it can change the run. The result and the exit code are the same as without it.
 
 | Option | What it does |
 |---|---|
@@ -498,7 +499,7 @@ PlainSequencer --yaml recipe.yml --live http://localhost:8080/my-run --live-no-o
 
 Then open `http://localhost:8080/my-run` on your own computer while it runs.
 
-Secrets are hidden in the same way as on the other pages, including any named with `--hide`. An address that you choose is easier to guess than a random one, for other programs and people using the same computer.
+Secrets are hidden in the same way as on the other pages, including any named with `--hide`. An address that you choose is easier to guess than a random one, for other programs and people using the same computer. Anything that can open the page can also answer its questions.
 
 A graph of more than 200 steps is redrawn without an animation. One with hundreds of items is very wide, so zoom in to read it.
 
@@ -652,6 +653,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
 | A [`display_image`](#showing-an-image-from-a-file) that can't be shown | The web page has a note to say why |
 | A `display_image` whose file is left from an earlier run | The old image is shown, if the step didn't make a new one. Use `{{run_id}}` in the `working_directory` to start with an empty folder |
+| An `ask` with a [`picture`](#asking-a-question) that can't be shown | The question is still asked, with a note to say why |
+| An `ask` with a `default_answer`, when there's nowhere to ask, such as in a build | The default is used straight away. The step's notes say so |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
@@ -950,7 +953,7 @@ sequence:
 | `max_repeats` | The most goes to have, including the first | 100 |
 | `repeat_wait_seconds` | How long to wait before each go after the first | No wait, so set it for an API |
 
-Only `http`, `run`, `python`, `browser`, `transform` and [`recipe`](#using-other-recipes) steps can repeat.
+Only `http`, `run`, `python`, `browser`, `transform`, [`recipe`](#using-other-recipes) and [`ask`](#asking-a-question) steps can repeat.
 
 - **There is always at least one go**, as `repeat_until` is only worked out after each one. In it, `{{this_model}}` is the result of the go that has just ended.
 - **The last go's result is the step's**, which the next step gets as usual.
@@ -1219,6 +1222,107 @@ This keeps a log of what it was waiting for:
 06:30:00 go 1: new
 06:30:05 go 2: packing
 06:30:10 go 3: ready
+```
+
+## Asking a question
+
+An `ask` step waits for a person, such as for a check that only they can do. Try this one in a console:
+
+```yaml
+# look.yml
+sequence:
+  - name: look at the shop
+    ask:
+      question: Does the shop's front page look right?
+      choices: [Yes, No, Not sure]
+  - name: it looks right
+    check:
+      pass_template: '{{model == "Yes"}}'
+```
+
+```
+PlainSequencer --yaml look.yml
+PlainSequencer --yaml look.yml --live 8080
+```
+
+With `--live` it's asked in the web page too, at the top. It's one question in both places, and **the first answer is used**. The other place then says what was answered, and where.
+
+| Setting | What it does | If left out |
+|---|---|---|
+| `question` | What to ask | It's needed |
+| `choices` | What the answer can be, as a list. They're buttons in the web page. In the console, type a choice's number or name | The answer can be any text, apart from blank |
+| `picture` | The filename of an image to show with the question, or a list of them. They're relative to the recipe's `working_directory` | No picture |
+| `default_answer` | The answer if nobody gives one. In the console, pressing only Enter gives it too | The step fails if nobody answers |
+| `max_wait_seconds` | How long to wait for an answer, from when it's shown | It waits for as long as it takes |
+
+- **The result is the answer**, which is always text. So `{{model == "Yes"}}` works in the next step's `check` or `skip_if`. To keep it for later, use `new_variables` with `{{this_model}}`.
+- **It doesn't pass on what it was given.** If later steps need that, keep it in `new_variables` in an earlier step.
+- **The answer is in the pictures**, along with the question and where it was answered. So don't ask for passwords.
+- **Choices can come from data**, such as `choices: '{{model.names}}'`. They have to be text or numbers. If any are whole numbers then the console doesn't number them, as it wouldn't be clear which was meant.
+
+### Asking about a picture
+
+The web page shows the picture itself, and the console only shows its full path:
+
+```yaml
+working_directory: 'shop-check/{{run_id}}'
+sequence:
+  - name: open the shop
+    browser:
+      url: https://shop.example/
+      actions:
+        - screenshot: shop.png
+  - name: look at it
+    ask:
+      question: Does this look right?
+      choices: [Yes, No]
+      picture: shop.png
+```
+
+A picture that is missing, or isn't an image, has a note in its place. It never fails the step.
+
+### Where it can ask
+
+| Place | When it's used |
+|---|---|
+| The `--live` page | Always, if there is one. The page of [another recipe's run](#watching-a-run-as-it-happens) has every question too |
+| The console | Unless it's needed for something else. That's with `--quiet`, `--progress-file`, `--stdin`, `--stdin-model` or `--args-file stdin`, or if its input or output is a file or another program |
+
+If that leaves nowhere, such as in a build, the recipe stops before any of it runs, rather than wait for ever:
+
+```
+'look at the shop' can't ask a question, because there's nowhere to ask it. The console can't be used because its input isn't a keyboard, and there is no --live page. Use --live, or give the step a default_answer
+```
+
+There are two ways to use the same recipe in a build:
+
+- Give the step a `default_answer`. With nowhere to ask, it's used straight away.
+- Skip the step, with `skip_if: '{{args.is_build}}'` and `--args is_build=true`. A step with a `skip_if` is only checked for somewhere to ask when it runs. The next step gets the model that this one was given, instead of an answer, so a `check` of the answer needs the same `skip_if`.
+
+With `--live`, there's always somewhere to ask, even if nobody is looking at the page. So if nobody might be there, set a `max_wait_seconds` as well:
+
+```yaml
+  - name: look at it
+    ask:
+      question: Does this look right?
+      choices: [Yes, No, Nobody looked]
+      default_answer: Nobody looked
+      max_wait_seconds: 300
+```
+
+### Asking about each item
+
+In a fan out, each question says which item it's for, such as `[2 of 3] look at it`. Usually they're asked one after another. With [`fan_out_max_at_once`](#several-items-at-the-same-time), the web page shows several at once, and the console still asks one at a time. The time to answer starts once a question is shown, so waiting for its turn in the console doesn't count.
+
+### Asking again
+
+To ask until the answer will do, use [`repeat_until`](#repeating-a-step):
+
+```yaml
+  - name: how many
+    repeat_until: '{{this_model | string.to_int > 0}}'
+    ask:
+      question: 'How many orders should it make?{{if repeat_no > 1}} It has to be a number above 0{{end}}'
 ```
 
 ## Using other recipes
