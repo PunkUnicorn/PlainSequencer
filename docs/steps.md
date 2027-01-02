@@ -1107,7 +1107,7 @@ fail_hole:
 
 | Setting | What it does | If left out |
 |---|---|---|
-| `is_fail_to_sequence` | `true` runs the steps of its `sequence` for each step that fails | They don't run, without an error |
+| `is_fail_to_sequence` | `true` runs the steps of its `sequence` for each step that fails | It's a [mistake](../README.md#mistakes-in-recipes) if there are any steps, which stops the recipe before it starts. `false` turns them off |
 | `sequence` | The steps to run | Only the error is written |
 | `stderr_template` | What to write to stderr for each step that fails. It has the same things as the failed step's templates, such as `{{step.name}}` and `{{step.fail_message}}` | A diagram of the steps that led to the fail |
 | `is_silent_on_stderr` | `true` doesn't write the `stderr_template`, or the result of the `sequence` | They're written |

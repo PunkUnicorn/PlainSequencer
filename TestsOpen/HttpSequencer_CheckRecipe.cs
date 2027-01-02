@@ -107,6 +107,7 @@ sequence:
 name: '{{model}} {{run_id}}'
 run_id: '{{run_id}}'
 fail_hole:
+  is_fail_to_sequence: true
   sequence:
     - name: tell
       save: { filename: '{{this_model}}' }
@@ -199,6 +200,11 @@ sequence:
                 "'a' doesn't give side.yaml a value for args.b and args.c, so they're blank there",
                 "In side.yaml: 'in' uses mine in transform.new_model_template, but nothing in the recipe has that name, so it's always blank");
         }
+
+        [Fact]
+        public void AFailHoleThatIsTurnedOff()
+            => ShouldHint("fail_hole:\n  is_fail_to_sequence: false\n  sequence: [ { name: tell, save: { filename: a } } ]\n" + Transform("1"),
+                "The fail_hole has is_fail_to_sequence: false, so its sequence is ignored");
 
         /// <summary>None of this deserves a hint. Add anything that wrongly gets one</summary>
         private const string FineRecipe = @"

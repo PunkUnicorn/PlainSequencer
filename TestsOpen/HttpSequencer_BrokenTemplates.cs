@@ -64,6 +64,7 @@ namespace TestsOpen
             ShouldStop(Run(@"
 name: '{{args.a'
 fail_hole:
+  is_fail_to_sequence: true
   stderr_template: '{{step.name'
   sequence:
     - name: tell

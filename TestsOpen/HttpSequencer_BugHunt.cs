@@ -592,6 +592,32 @@ sequence:
             (result.Error.Length > 0).Should().Be(isErrorExpected);
         }
 
+        private const string HoleSteps = "  sequence:\n    - name: tell\n      transform: { new_model_template: told }\n";
+
+        /// <summary>Its steps used to never run, without an error</summary>
+        [Fact]
+        public void FailHole_WithStepsButNoIsFailToSequence_IsAMistake_FoundBeforeAnythingRuns()
+        {
+            var result = RecipeRunner.Run(new CommandLineOptions { Direct = LoadYaml("fail_hole:\n" + HoleSteps + PassingRecipe) });
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Replace("\r", "").Trim().Should().Be("Mistakes in the recipe:\n  The fail_hole has a sequence, but not is_fail_to_sequence: true");
+            result.Progress.Should().BeEmpty();
+        }
+
+        /// <summary>False is a choice, and without any steps there is nothing to run</summary>
+        [Theory]
+        [InlineData("  is_fail_to_sequence: false\n" + HoleSteps)]
+        [InlineData("  sequence: []\n")]
+        [InlineData("  sequence:\n")]
+        public void FailHole_ThatIsTurnedOffOrEmpty_IsFine(string hole)
+        {
+            var result = RecipeRunner.Run(new CommandLineOptions { Direct = LoadYaml("fail_hole:\n" + hole + FailingRecipe) });
+
+            result.Error.Should().NotContain("Mistakes in the recipe");
+            result.Progress.Should().Contain("first - Failed").And.NotContain("tell");
+        }
+
         #region command line
 
         private const string PassingRecipe = "name: my journey\nrun_id: my run\nsequence:\n  - name: first\n    transform:\n      new_model_template: one\n  - name: second\n    transform:\n      new_model_template: two\n";

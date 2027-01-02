@@ -143,7 +143,7 @@ sequence:
       default_answer: No                 # needed if there may be nobody to ask, such as in a build
       max_wait_seconds: 300              # for ever
 fail_hole:
-  is_fail_to_sequence: true              # without this, the sequence never runs
+  is_fail_to_sequence: true              # needed with a sequence, or it's a mistake
   is_silent_on_stderr: false
   stderr_template: '{{step.name}}: {{step.fail_message}}' # a diagram
   sequence:                              # its first model is all that the failed step's templates had
