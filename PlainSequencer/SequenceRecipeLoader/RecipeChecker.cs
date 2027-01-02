@@ -63,6 +63,9 @@ namespace PlainSequencer.SequenceRecipeLoader
             if (item is not null && item.is_fan_out && item.is_display_off)
                 yield return "has is_fan_out and is_display_off. A step that fans out is where the picture splits, so it has to be drawn";
 
+            foreach (var problem in FindSideRecipeProblems(item?.GetSideRecipe()))
+                yield return problem;
+
             // With is_fan_out: false it's a choice, such as to try the step without its fan out
             var fanOutSettings = FindFanOutSettings(item).ToArray();
             if (fanOutSettings.Any() && item.IsFanOutLeftOut())
@@ -70,6 +73,26 @@ namespace PlainSequencer.SequenceRecipeLoader
 
             foreach (var problem in FindVariableNames(item).Select(BuiltInNames.FindProblem).Where(problem => problem is not null).Distinct())
                 yield return $"has {problem}";
+        }
+
+        /// <summary>Whether its file is there, and any good, is for SideRecipes</summary>
+        private static IEnumerable<string> FindSideRecipeProblems(SideRecipe side)
+        {
+            if (side is null)
+                yield break;
+
+            if (string.IsNullOrWhiteSpace(side.file))
+                yield return "has no file. It needs the filename of the other recipe";
+            else if (side.file.Contains("{{"))
+                yield return $"has a file of {side.file.Trim()}. It can't be a template, as the other recipe is checked before anything runs. To choose between recipes, give a step for each of them a skip_if";
+
+            var names = (side.args ?? new()).Select(arg => arg.Key?.Trim() ?? "").ToArray();
+            if (names.Contains(""))
+                yield return "has args with a blank key";
+            foreach (var name in names.Where(name => name.Contains('=')))
+                yield return $"has args with a key of {name}. It can't have a = in it";
+            foreach (var name in names.GroupBy(name => name).Where(same => same.Key != "" && same.Count() > 1))
+                yield return $"has args with two values for {name.Key}";
         }
 
         /// <summary>A method can be a template. What those give is checked when the step runs</summary>

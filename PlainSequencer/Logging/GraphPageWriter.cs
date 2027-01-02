@@ -95,10 +95,11 @@ namespace PlainSequencer.Logging
             var took = step.IsSkipped ? "skipped" : Duration((step.Finished ?? finished) - step.Started);
             var about = Doing(run, step) is string doing ? $", {doing}" : $"{Tries(step)}, {took}";
             var cssClass = step.IsFail ? "failed" : DoingClass(run, step);
+            var side = step.SideRun is null ? "" : $", {Encode(DataSnapshot.Shorten(Hide(SideRunSummary(step.SideRun))))}";
             var failHole = step.IsInFailHole ? ", in the fail hole" : "";
 
             html.Append($"<section id=\"about-{id}\"{(cssClass is null ? "" : $" class=\"{cssClass}\"")} hidden><h2 tabindex=\"-1\">{EncodedName(step)}</h2>");
-            html.Append($"<p class=\"when\">{NameIfTitled(step)}{item}{Encode(step.Kind)}{about}{failHole}</p>");
+            html.Append($"<p class=\"when\">{NameIfTitled(step)}{item}{Encode(step.Kind)}{side}{about}{failHole}</p>");
             WriteStepDetails(step);
             html.Append("</section>");
         }

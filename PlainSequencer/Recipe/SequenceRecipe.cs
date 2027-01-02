@@ -228,7 +228,8 @@ end{{end}}";
 		/// </summary>
 		public int? take_only_n { get; set; }
 		/// <summary>
-		/// True to carry on with the next step if this one fails. The next step's model is then blank, and the run still counts as failed
+		/// True to carry on with the next step if this one fails. The next step's model is then blank, and the run still counts as failed.
+		/// After a recipe step it's whatever the other recipe gave, if that has is_output_after_failure. A fork always carries on
 		/// </summary>
 		public bool is_continue_on_failure { get; set; }
 
@@ -242,8 +243,12 @@ end{{end}}";
 		public Save save { get; set; }
 		public Python python { get; set; }
 		public Browser browser { get; set; }
-		//public Fork fork { get; set; }
+		public RecipeStep recipe { get; set; }
+		public Fork fork { get; set; }
 		/* End of the kinds of step */
+
+		/// <summary>The other recipe that this step runs, or null. A method, because a property would be a setting</summary>
+		public SideRecipe GetSideRecipe() => (SideRecipe)recipe ?? fork;
 
 
 		/// <summary>
@@ -271,15 +276,42 @@ end{{end}}";
         public string breadcrumb { get; set; } = "{{settings.name}}";
     }
 
-	//// TODO: model stays as it was as it comes out the other side. Meanwhile the cloned model is passed into a new process
-	//public class Fork
- //   {
-	//	public List<SequenceItem> sequence_items { get; set; }
-	//	/// <summary>
-	//	/// Yaml or json filenames passed into <see cref="command_line_options"/> overrides anything passed into <seealso cref="sequence_items"/>
-	//	/// </summary>
-	//	public CommandLineOptions command_line_options { get; set; }
-	//}
+	/// <summary>Another recipe, which a recipe or fork step runs as a complete run of its own. Its first step gets this step's model</summary>
+	public abstract class SideRecipe
+	{
+		/// <summary>
+		/// The other recipe's yaml or json file, relative to the folder of the recipe that this is in. It isn't a template, so that it can be loaded and checked before anything runs
+		/// </summary>
+		public string file { get; set; }
+		/// <summary>
+		/// What the other recipe has as its args, such as {{args.city}}. The values are scriban templates, and are always text, the same as --args are.
+		/// It doesn't have this recipe's own args or variables, unless they are given here
+		/// </summary>
+		public NamedStringList args { get; set; }
+
+		/// <summary>The file, once it has been loaded. Not public, so that it isn't a setting</summary>
+		internal SequenceRecipe Loaded { get; set; }
+	}
+
+	/// <summary>
+	/// Runs another recipe and comes back. Its result is this step's result, so a fan out in the other recipe comes back as one list.
+	/// If the other recipe fails then so does this step
+	/// </summary>
+	public class RecipeStep : SideRecipe, IStepSettingsWithSaves
+	{
+		public Save save { get; set; }
+		public List<Save> saves { get; set; }
+		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.recipe.file}}";
+	}
+
+	/// <summary>
+	/// Runs another recipe to its end, then carries on with the model that this step was given. Nothing here gets the other recipe's result.
+	/// If the other recipe fails then so does this step, but the next one still runs
+	/// </summary>
+	public class Fork : SideRecipe, IStepSettings
+	{
+		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.fork.file}}";
+	}
 
 	public class Save : IStepSettings
 	{

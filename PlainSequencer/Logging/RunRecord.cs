@@ -127,8 +127,27 @@ namespace PlainSequencer.Logging
         public List<PictureRecord> Pictures { get; } = new List<PictureRecord>();
         public List<AttemptRecord> Attempts { get; } = new List<AttemptRecord>();
 
+        /// <summary>The other recipe's run, if it's a recipe or fork step that has got that far. Otherwise null</summary>
+        public SideRunRecord SideRun { get; set; }
+
+        /// <summary>It went off on its own trail, and the steps after it carried on from the one before. Whether it's drawn that way is up to <see cref="DrawnSteps"/></summary>
+        public bool IsFork { get; init; }
+
         public bool IsFail { get; set; }
         public string FailMessage { get; set; }
+    }
+
+    /// <summary>A run of another recipe, as part of a step</summary>
+    public class SideRunRecord
+    {
+        public SideRunRecord(string file, RunRecord run) => (File, Run) = (file, run);
+
+        /// <summary>As it is in the step's settings</summary>
+        public string File { get; }
+
+        /// <summary>Only read it once <see cref="IsFinished"/>, as until then it can change at any time</summary>
+        public RunRecord Run { get; }
+        public bool IsFinished { get; set; }
     }
 
     public record NoteRecord(SequenceProgressLogLevel Level, string Text);

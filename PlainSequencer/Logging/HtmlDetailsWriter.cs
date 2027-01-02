@@ -65,6 +65,7 @@ namespace PlainSequencer.Logging
             if (step.IsSkipped)
                 html.Append("<p>Skipped, because its skip_if was true. The next step gets what this one was given</p>");
 
+            WriteSideRun(step);
             WriteTries(step);
             WriteData("Given", step.Model);
 
@@ -82,6 +83,27 @@ namespace PlainSequencer.Logging
 
             foreach (var variable in step.NewVariables)
                 WriteData($"New variable {variable.Key}", variable.Value);
+        }
+
+        /// <summary>Its page, in a frame. It's all in this page, as a frame of another file would need that to be kept too, and the page's policy blocks it</summary>
+        private void WriteSideRun(StepRecord step)
+        {
+            if (step.SideRun is not { IsFinished: true } side)
+                return;
+
+            // Everything in it has been hidden and encoded already. This is only so that it can be in an attribute
+            var page = HtmlWriter.Write(side.Run, secrets).Replace("&", "&amp;").Replace("\"", "&quot;");
+            html.Append($"<h3>The run of {Encode(Hide(side.File))}</h3><iframe class=\"side-run\" title=\"The run of {Encode(Hide(side.File))}\" sandbox=\"allow-scripts\" loading=\"lazy\" srcdoc=\"{page}\"></iframe>");
+        }
+
+        /// <summary>One line about a run of another recipe. It still needs its secrets hidden</summary>
+        internal static string SideRunSummary(SideRunRecord side)
+        {
+            if (!side.IsFinished)
+                return $"{side.File}, running";
+
+            var steps = side.Run.Steps.Where(step => !step.IsInFailHole).ToArray();
+            return $"{side.File}, {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}";
         }
 
         /// <summary>Without how long it has taken, so that this only changes when something happens</summary>

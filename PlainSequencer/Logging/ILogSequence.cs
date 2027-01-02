@@ -26,6 +26,9 @@ namespace PlainSequencer.Logging
         void Progress(ISequenceItemAction sequenceItemCheck, string v, SequenceProgressLogLevel level);
         void DataOutProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level);
         void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level);
+        /// <summary>A step is about to run another recipe. A retry replaces the last one</summary>
+        void StartSideRun(ISequenceItemAction item, SideRunRecord sideRun);
+        void EndSideRun(ISequenceItemAction item);
         /// <summary>A picture that a step made, such as a screenshot</summary>
         void Picture(ISequenceItemAction item, string name, byte[] png);
         void StartAttempt(ISequenceItemAction item);

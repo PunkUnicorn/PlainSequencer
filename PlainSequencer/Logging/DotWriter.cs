@@ -62,8 +62,9 @@ namespace PlainSequencer.Logging
             }
 
             Line("");
+            // An open arrow leaves the line for good. It can't be dashed, as that is for the fail hole
             foreach (var step in drawn.Where(step => DrawnSteps.Parent(step) is not null))
-                Line($"  {Id(DrawnSteps.Parent(step))} -> {Id(step)} [label={ArrowLabel(step.ModelTitle ?? step.Model.Title)}];");
+                Line($"  {Id(DrawnSteps.Parent(step))} -> {Id(step)} [label={ArrowLabel(step.ModelTitle ?? step.Model.Title)}{(DrawnSteps.IsBesideLine(step) ? ", arrowhead=vee" : "")}];");
 
             foreach (var step in failHole.Where(step => DrawnSteps.CausedBy(step) is not null))
                 Line($"  {Id(DrawnSteps.CausedBy(step))} -> {Id(step)} [style=dashed, color=\"{FailColour}\"];");
@@ -95,7 +96,7 @@ namespace PlainSequencer.Logging
             var doing = HtmlDetailsWriter.Doing(run, step);
             var took = step.IsSkipped ? "skipped" : HtmlWriter.Duration((step.Finished ?? run.Finished ?? DateTime.Now) - step.Started);
 
-            var label = Lines(Shorten(HtmlDetailsWriter.ShownName(step)), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.IsFail ? ShortenLines(step.FailMessage) : null);
+            var label = Lines(Shorten(HtmlDetailsWriter.ShownName(step)), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.SideRun is null ? null : Shorten(HtmlDetailsWriter.SideRunSummary(step.SideRun)), step.IsFail ? ShortenLines(step.FailMessage) : null);
             var colours = step.IsFail ? $", color=\"{FailColour}\", fillcolor=\"#fdeaec\", penwidth=2" : "";
             if (doing is not null && !step.IsFail)
                 colours = $", class={HtmlDetailsWriter.DoingClass(run, step)}, color=\"{BusyColour}\", fillcolor=\"#fdf3e1\", penwidth=2{(step.RetryAt is null ? "" : ", style=\"rounded,filled,dashed\"")}";

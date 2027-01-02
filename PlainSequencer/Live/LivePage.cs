@@ -52,13 +52,13 @@ namespace PlainSequencer.Live
 
         /// <summary>Starts serving the page</summary>
         /// <returns>Why it can't, or null. Null too if there is no --live</returns>
-        public string Start(ICommandLineOptions options, ILogSequence log)
+        public string Start(ICommandLineOptions options, ILogSequence log, SecretHider secrets)
         {
             if (string.IsNullOrWhiteSpace(options.Live))
                 return null;
 
             this.log = log;
-            secrets = new SecretHider(options);
+            this.secrets = secrets;
             address = LiveAddress.Parse(options.Live);
 
             var starting = new HttpListener();

@@ -21,7 +21,9 @@ namespace PlainSequencer.SequenceItemSupport
             Make<Transform, SequenceItemTransform>(nameof(SequenceItem.transform), item => item.transform),
             Make<Save, SequenceItemSave>(nameof(SequenceItem.save), item => item.save),
             Make<Python, SequenceItemPython>(nameof(SequenceItem.python), item => item.python),
-            Make<Recipe.Browser, SequenceItemBrowser>(nameof(SequenceItem.browser), item => item.browser)
+            Make<Recipe.Browser, SequenceItemBrowser>(nameof(SequenceItem.browser), item => item.browser),
+            Make<RecipeStep, SequenceItemRecipe>(nameof(SequenceItem.recipe), item => item.recipe),
+            Make<Fork, SequenceItemFork>(nameof(SequenceItem.fork), item => item.fork)
         };
 
         private readonly Func<SequenceItem, IStepSettings> getSettings;

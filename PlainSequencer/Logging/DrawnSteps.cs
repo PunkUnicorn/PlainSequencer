@@ -4,7 +4,7 @@ using System.Linq;
 namespace PlainSequencer.Logging
 {
     /// <summary>
-    /// Which steps are in a run's pictures, and what each one's arrow comes from, without those that the recipe leaves out with is_display_off.
+    /// Which steps are in a run's pictures, and what each one's arrow comes from, without those that the recipe leaves out with is_display_off, and with forks beside the line instead of on it.
     /// Everything that draws a run uses this, so that they all agree
     /// </summary>
     internal static class DrawnSteps
@@ -14,15 +14,20 @@ namespace PlainSequencer.Logging
 
         public static StepRecord[] Of(RunRecord run) => run.Steps.Where(IsDrawn).ToArray();
 
-        /// <summary>This step, or else the nearest one before it that is drawn, or null</summary>
+        /// <summary>
+        /// A fork that is beside the line of steps, with nothing after it. It's on the line if there is nothing before it to leave from, or if it fans out, as the line splits there
+        /// </summary>
+        public static bool IsBesideLine(StepRecord step) => step.IsFork && step.PeerIndex == 0 && Parent(step) is not null;
+
+        /// <summary>This step, or else the nearest one before it that is drawn and on the line, or null</summary>
         public static StepRecord Nearest(StepRecord step)
         {
-            while (step is not null && !IsDrawn(step))
+            while (step is not null && (!IsDrawn(step) || IsBesideLine(step)))
                 step = step.Parent;
             return step;
         }
 
-        /// <summary>The nearest step before it that is drawn, or null</summary>
+        /// <summary>The nearest step before it that is drawn and on the line, or null</summary>
         public static StepRecord Parent(StepRecord step) => Nearest(step.Parent);
 
         /// <summary>The fail that led to it, if it's the first step drawn for a run of the fail hole. Otherwise null</summary>

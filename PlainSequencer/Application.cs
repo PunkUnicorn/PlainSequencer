@@ -8,6 +8,7 @@ using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.SequenceRecipeLoader;
+using PlainSequencer.SideRuns;
 using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
@@ -30,7 +31,9 @@ namespace PlainSequencer
         private readonly JitBrowserStep jitBrowserStep;
         private readonly GraphDrawer graphDrawer;
         private readonly LivePage livePage;
+        private readonly SecretHider secrets;
         private SequenceRecipe recipe;
+        private MainRun mainRun;
 
         public Application(ICommandLineOptions commandLineOptions, 
             ILoadRecipe recipeLoader, 
@@ -40,7 +43,8 @@ namespace PlainSequencer
             ILogSequence logSequence,
             JitBrowserStep jitBrowserStep,
             GraphDrawer graphDrawer,
-            LivePage livePage)
+            LivePage livePage,
+            SecretHider secrets)
         {
             this.commandLineOptions = commandLineOptions;
             this.recipeLoader = recipeLoader;
@@ -51,6 +55,7 @@ namespace PlainSequencer
             this.jitBrowserStep = jitBrowserStep;
             this.graphDrawer = graphDrawer;
             this.livePage = livePage;
+            this.secrets = secrets;
         }
 
         private readonly SemaphoreSlim failHoleTurn = new SemaphoreSlim(1);
@@ -63,9 +68,12 @@ namespace PlainSequencer
         public string StartDirectory { get; } = Directory.GetCurrentDirectory();
         public ISequenceItemActionHierarchy Top { get; set; }
 
-        public int TakeUniqueNo() => Interlocked.Increment(ref uniqueNo);
+        public int TakeUniqueNo() => mainRun?.TakeUniqueNo() ?? Interlocked.Increment(ref uniqueNo);
 
-        public SavedFiles SavedFiles { get; } = new SavedFiles();
+        private readonly SavedFiles savedFiles = new SavedFiles();
+        public SavedFiles SavedFiles => mainRun?.SavedFiles ?? savedFiles;
+
+        public PlaceInRun SideRunOf => mainRun?.Place;
 
         public SequenceRecipe Recipe { get; set; }
 
@@ -80,7 +88,7 @@ namespace PlainSequencer
 
             // Rather than getting halfway through the recipe first
             var graphFiles = commandLineOptions.GraphFiles?.ToArray() ?? Array.Empty<string>();
-            if ((RecipeChecker.FindProblems(recipe) ?? jitBrowserStep.FindProblem(recipe) ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
+            if ((FindRecipeProblems() ?? SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null) ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
             {
                 outputter.ErrorLine(problem);
                 return false;
@@ -101,7 +109,7 @@ namespace PlainSequencer
             record.RunId = RunId;
             record.Started = DateTime.Now;
 
-            if (livePage.Start(commandLineOptions, logSequence) is string liveProblem)
+            if (livePage.Start(commandLineOptions, logSequence, secrets) is string liveProblem)
             {
                 outputter.ErrorLine(liveProblem);
                 return false;
@@ -124,7 +132,6 @@ namespace PlainSequencer
             {
                 logSequence.EndRun(isSuccess, error);
 
-                var secrets = new SecretHider(commandLineOptions);
                 if (htmlFile is not null)
                     File.WriteAllText(htmlFile, HtmlWriter.Write(record, secrets));
 
@@ -151,6 +158,54 @@ namespace PlainSequencer
             }
         }
 
+        /// <summary>Also loads the other recipes that this one uses</summary>
+        private string FindRecipeProblems()
+        {
+            var problems = new[] { RecipeChecker.FindProblems(recipe), SideRecipes.Load(recipe, commandLineOptions.YamlFile ?? commandLineOptions.JsonFile, recipeLoader) }
+                .Where(problem => problem is not null)
+                .ToArray();
+            return problems.Any() ? string.Join("\n", problems) : null;
+        }
+
+        /// <summary>Runs another recipe as part of a step. What it's given has already been checked</summary>
+        internal async Task<SideRunResult> RunSideAsync(SideRecipe side, object startModel, MainRun mainRun)
+        {
+            this.mainRun = mainRun;
+            recipe = side.Loaded;
+            var record = logSequence.Record;
+            record.Name = Path.GetFileName(side.file.Trim());
+            record.Started = DateTime.Now;
+
+            var isSuccess = false;
+            string error = null;
+            try
+            {
+                record.RunId = RunId = FillInRunId(out var recipeModel);
+                record.Name = FillIn(nameof(recipe.name), recipe.name, recipeModel) ?? record.Name;
+
+                object result;
+                (isSuccess, result) = await RunStepsAsync(startModel);
+                return new SideRunResult(result, isSuccess ? null : DescribeFails(record));
+            }
+            catch (Exception e)
+            {
+                // Only the step that ran it fails, which is up to the main recipe
+                error = e.GetBaseException().Message;
+                return new SideRunResult(null, error);
+            }
+            finally
+            {
+                logSequence.EndRun(isSuccess, error);
+            }
+        }
+
+        private static string DescribeFails(RunRecord record)
+        {
+            var fails = record.Steps.Where(step => step.IsFail && !step.IsInFailHole).ToArray();
+            var others = fails.Length > 1 ? $"\nSteps that failed: {fails.Length}" : "";
+            return $"'{fails.FirstOrDefault()?.Name}' failed: {fails.FirstOrDefault()?.FailMessage}{others}";
+        }
+
         private async Task<bool> RunRecipeAsync(object startModel)
         {
             // Again, as the page from --live can take a while to open
@@ -159,12 +214,48 @@ namespace PlainSequencer
             if (commandLineOptions.IsStdInModel)
                 startModel = ReadStdInModel();
 
+            bool isSuccess;
+            object model;
+            try
+            {
+                (isSuccess, model) = await RunStepsAsync(startModel);
+            }
+            finally
+            {
+                // Side runs share it, so only the main run closes it
+                await jitBrowserStep.CloseAsync();
+            }
+
+            // The fail hole draws the diagrams for fails
+            if (isSuccess)
+                outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(logSequence.Record.Name ?? "Success", isExpandable: !commandLineOptions.IsNoExpandable));
+
+            if (isSuccess || recipe.is_output_after_failure)
+                WriteResult(model);
+
+            return isSuccess;
+        }
+
+        private void WriteResult(object model)
+        {
+            if (model is null || model is string { Length: 0 } || (model is IEnumerable<object> list && !list.Any()))
+                return;
+
+            outputter.WriteLine(JsonConvert.SerializeObject(model, Formatting.Indented));
+        }
+
+        /// <summary>Runs all of the recipe's steps</summary>
+        /// <returns>Whether they succeeded, and the result, which is null after a fail unless the recipe has is_output_after_failure</returns>
+        private async Task<(bool IsSuccess, object Result)> RunStepsAsync(object startModel)
+        {
             var cancellationToken = new CancellationToken();
             var firstSequenceItem = recipe.sequence.FirstOrDefault();
             var nextSequenceItems = recipe.sequence.Skip(1).ToArray();
 
             const int defaultClientTimeoutSeconds = 90;
-            httpClientProvider.Client.Timeout = TimeSpan.FromSeconds(recipe.client_timeout_seconds ?? defaultClientTimeoutSeconds);
+            var timeout = TimeSpan.FromSeconds(recipe.client_timeout_seconds ?? defaultClientTimeoutSeconds);
+            if (httpClientProvider.Client.Timeout != timeout)
+                httpClientProvider.Client.Timeout = timeout;
 
             Recipe = this.recipe;
             var directoryModel = MakeRecipeModel();
@@ -176,38 +267,13 @@ namespace PlainSequencer
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
             Top = runItem as ISequenceItemActionHierarchy;
 
-            object model;
-            try
-            {
-                model = await runItem.ActionAsync(AddToFailHoleAsync, cancellationToken);
-            }
-            finally
-            {
-                await jitBrowserStep.CloseAsync();
-            }
+            var model = await runItem.ActionAsync(AddToFailHoleAsync, cancellationToken);
+            var isSuccess = !runItem.IsFail;
+            if (!isSuccess && !recipe.is_output_after_failure)
+                return (false, null);
 
-            var isOutput = runItem.IsFail
-                ? recipe.is_output_after_failure
-                : true;
-
-            if (isOutput)
-            {
-                logSequence.SequenceComplete(!runItem.IsFail, model);
-
-                // The fail hole draws the diagrams for fails
-                if (!runItem.IsFail)
-                    outputter.ProgressLine(logSequence.GetSequenceDiagramNotation(logSequence.Record.Name ?? "Success", isExpandable: !commandLineOptions.IsNoExpandable));
-
-                if (model is not null)
-                if (model is not string || (model as string).Length > 0)
-                if (model is not IEnumerable<object> || (model as IEnumerable<object>).Count() > 0)
-                {
-                    var modelStr = JsonConvert.SerializeObject(model, Formatting.Indented);
-                    if (modelStr.Length > 0)
-                        outputter.WriteLine(modelStr);
-                }
-            }
-            return !runItem.IsFail;
+            logSequence.SequenceComplete(isSuccess, model);
+            return (isSuccess, model);
         }
 
         /// <summary>What templates at the top of the recipe can see, as no step has started yet</summary>
@@ -226,29 +292,39 @@ namespace PlainSequencer
         private bool TryFindRunIdAndName(out string name)
         {
             name = null;
-            var recipeModel = MakeRecipeModel();
-            if (!TryFillIn(nameof(recipe.run_id), recipe.run_id, recipeModel, out var runId))
-                return false;
-
-            RunId = runId ?? Guid.NewGuid().ToString("N").Substring(0, 8);
-            recipeModel["run_id"] = RunId;
-            return TryFillIn(nameof(recipe.name), recipe.name, recipeModel, out name);
-        }
-
-        /// <param name="value">Null if it's blank</param>
-        private bool TryFillIn(string setting, string template, object recipeModel, out string value)
-        {
-            value = null;
             try
             {
-                var filledIn = Scriban.ScribanUtil.ScribanParse(template ?? "", recipeModel).Trim();
-                value = filledIn.Length == 0 ? null : filledIn;
+                RunId = FillInRunId(out var recipeModel);
+                name = FillIn(nameof(recipe.name), recipe.name, recipeModel);
                 return true;
             }
             catch (InvalidOperationException e)
             {
-                outputter.ErrorLine($"Couldn't fill in the recipe's {setting}. {e.Message}");
+                outputter.ErrorLine(e.Message);
                 return false;
+            }
+        }
+
+        /// <param name="recipeModel">What the recipe's name can use, which includes the run ID</param>
+        private string FillInRunId(out Dictionary<string, object> recipeModel)
+        {
+            recipeModel = MakeRecipeModel();
+            var runId = FillIn(nameof(recipe.run_id), recipe.run_id, recipeModel) ?? mainRun?.RunId ?? Guid.NewGuid().ToString("N").Substring(0, 8);
+            recipeModel["run_id"] = runId;
+            return runId;
+        }
+
+        /// <returns>Null if it's blank</returns>
+        private static string FillIn(string setting, string template, object recipeModel)
+        {
+            try
+            {
+                var filledIn = Scriban.ScribanUtil.ScribanParse(template ?? "", recipeModel).Trim();
+                return filledIn.Length == 0 ? null : filledIn;
+            }
+            catch (InvalidOperationException e)
+            {
+                throw new InvalidOperationException($"Couldn't fill in the recipe's {setting}. {e.Message}", e);
             }
         }
 

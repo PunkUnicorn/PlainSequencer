@@ -8,6 +8,7 @@ using PlainSequencer.Options;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.SequenceRecipeLoader;
+using PlainSequencer.SideRuns;
 using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
@@ -141,6 +142,8 @@ namespace PlainSequencer
                 builder.RegisterInstance(new JitBrowserStep());
                 builder.RegisterInstance(new GraphDrawer());
                 builder.RegisterInstance(new LivePage());
+                builder.RegisterType<SecretHider>().SingleInstance();
+                builder.RegisterType<SideRunner>().SingleInstance();
 
                 foreach (var stepType in StepType.All)
                     builder.RegisterType(stepType.StepClass)

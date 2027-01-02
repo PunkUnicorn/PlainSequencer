@@ -15,6 +15,8 @@ namespace PlainSequencer.Logging
             public string From { get; init; }
             public string To { get; init; }
             public bool IsFail { get; init; }
+            /// <summary>It leads to a fork, and nothing comes back, so its end is open</summary>
+            public bool IsFork { get; init; }
             /// <summary>It leads to a step that was skipped, so it's dashed</summary>
             public bool IsSkipped { get; init; }
             public DataSnapshot Data { get; init; }
@@ -72,10 +74,12 @@ namespace PlainSequencer.Logging
                 notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Brief, "Skipped"));
             if (step.PeerIndex > 0)
                 notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Diagnostic, $"{FanOutPrefix}{step.PeerIndex}//"));
+            if (step.SideRun is { IsFinished: true } side)
+                notes.Add(new NoteRecord(SequenceProgressLogLevel.Brief, $"Ran {HtmlDetailsWriter.SideRunSummary(side)}"));
             if (step.IsFail)
                 notes.Add(new NoteRecord(SequenceProgressLogLevel.Brief, $"Error: {step.FailMessage}"));
 
-            return new Arrow { From = CleanName(DrawnSteps.Parent(step)?.Name), To = CleanName(step.Name), IsFail = step.IsFail, IsSkipped = step.IsSkipped, Data = step.Model, DataTitle = step.ModelTitle, Notes = notes.ToArray() };
+            return new Arrow { From = CleanName(DrawnSteps.Parent(step)?.Name), To = CleanName(step.Name), IsFail = step.IsFail, IsSkipped = step.IsSkipped, IsFork = DrawnSteps.IsBesideLine(step), Data = step.Model, DataTitle = step.ModelTitle, Notes = notes.ToArray() };
         }
 
         private static IEnumerable<string> WriteArrow(Arrow arrow, SequenceProgressLogLevel level, bool isExpandable)
@@ -89,7 +93,7 @@ namespace PlainSequencer.Logging
 
                 // The arrow stays in view, and only its data collapses. Data that is no longer than the arrow's title doesn't need its own group
                 var isDataGroup = isExpandable && isDiagnostic && data != title;
-                yield return $"{arrow.From}{(arrow.IsFail ? "-x" : arrow.IsSkipped ? "-->" : "->")}{arrow.To}:{(isDataGroup ? title : data)}";
+                yield return $"{arrow.From}{(arrow.IsFail ? "-x" : arrow.IsSkipped ? "--" : "-")}{(arrow.IsFail ? "" : arrow.IsFork ? ">>" : ">")}{arrow.To}:{(isDataGroup ? title : data)}";
 
                 if (isDataGroup)
                 {

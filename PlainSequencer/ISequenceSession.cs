@@ -1,5 +1,6 @@
 ﻿using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
+using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff;
 
 namespace PlainSequencer
@@ -22,6 +23,9 @@ namespace PlainSequencer
 
         /// <summary>A number that nothing else in this run has. Each step takes one, and so does each fan out</summary>
         int TakeUniqueNo();
+
+        /// <summary>For a side run, where the step that runs it is. Otherwise null</summary>
+        PlaceInRun SideRunOf { get; }
 
         /// <summary>Every file that a step saves goes through this</summary>
         SavedFiles SavedFiles { get; }
