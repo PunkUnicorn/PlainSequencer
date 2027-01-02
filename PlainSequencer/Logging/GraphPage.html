@@ -32,6 +32,8 @@ p { margin: .25rem 0 0; }
 .tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 button { font: inherit; color: inherit; background: var(--well); border: 1px solid var(--rule); border-radius: .25rem; padding: .25rem .875rem; cursor: pointer; }
 button:hover { border-color: currentColor; }
+/* Like the running steps that it follows */
+button[aria-pressed="true"] { background: var(--busy-well); border-color: var(--busy); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 /* What ask steps want to know. They're above the graph, as the run is waiting for them */
@@ -96,7 +98,7 @@ a { color: var(--step); }
 <header>
 <div id="heading"><!--heading--></div>
 <p id="live" class="when" role="status" hidden></p>
-<div class="tools"><button type="button" id="whole">Whole graph</button><button type="button" id="in">Zoom in</button><button type="button" id="out">Zoom out</button><button type="button" id="fail" hidden>Show next fail</button></div>
+<div class="tools"><button type="button" id="whole">Whole graph</button><button type="button" id="in">Zoom in</button><button type="button" id="out">Zoom out</button><button type="button" id="fail" hidden>Show next fail</button><button type="button" id="follow" aria-pressed="false" hidden>Follow running steps</button><button type="button" id="save" hidden>Save as...</button></div>
 </header>
 <section id="questions" aria-label="Questions" aria-live="polite" hidden></section>
 <main>
@@ -121,6 +123,8 @@ const mostAnimated = 200;
 let nodes = new Map(), fails = [], chosen, svg, drawing, behavior, isWhole = true, lastFail;
 // --live's redraws and movements would stop each other, so they take turns
 let isRedrawing = false, movement, afterMovement = () => {};
+// For --live's follow button. The last step it went to is kept, so that it doesn't jump about when many are running
+let isFollowing = false, isNewlyFollowing = false, followed;
 
 // Without the graph, everything about each step is still worth having
 const showProblem = problem => {
@@ -149,22 +153,60 @@ const smoothly = () => {
   });
 };
 
-const showWhole = (target = smoothly()) => {
-  const box = drawing.getBBox(), margin = 24;
+const margin = 24;
+const currentScale = () => d3.zoomTransform(svg.node()).k;
+const moveTo = (box, scale, target = smoothly()) => behavior.transform(target, d3.zoomIdentity
+  .translate(graph.clientWidth / 2, graph.clientHeight / 2).scale(scale)
+  .translate(-box.x - box.width / 2, -box.y - box.height / 2));
+
+const showWhole = target => {
+  const box = drawing.getBBox();
   const scale = Math.min(4 / 3, (graph.clientWidth - 2 * margin) / box.width, (graph.clientHeight - 2 * margin) / box.height);
   if (!(scale > 0)) return;
   isWhole = true;
-  behavior.transform(target, d3.zoomIdentity
-    .translate(graph.clientWidth / 2, graph.clientHeight / 2).scale(scale)
-    .translate(-box.x - box.width / 2, -box.y - box.height / 2));
+  moveTo(box, scale, target);
 };
 
 const showStep = (id, scale) => {
-  const box = nodes.get(id).getBBox();
+  follow(false);
   isWhole = false;
-  behavior.transform(smoothly(), d3.zoomIdentity
-    .translate(graph.clientWidth / 2, graph.clientHeight / 2).scale(scale)
-    .translate(-box.x - box.width / 2, -box.y - box.height / 2));
+  moveTo(nodes.get(id).getBBox(), scale);
+};
+
+const follow = isOn => {
+  isFollowing = isNewlyFollowing = isOn;
+  followed = undefined;
+  byId("follow").setAttribute("aria-pressed", isOn);
+  if (!isOn) return;
+  isWhole = false;
+  showRunning();
+};
+
+/** Moves to all of the running steps if they fit, or else to one of them until it ends, then to the nearest. With none running, it's the last one that started */
+const showRunning = target => {
+  // Everything is on its way to somewhere else, and this is done again once it's there
+  if (isRedrawing) return;
+  const steps = [...nodes.keys()].filter(id => id !== "result");
+  if (!steps.length) return;
+  const number = id => Number(id.slice(4)), newest = ids => ids.reduce((a, b) => number(a) > number(b) ? a : b);
+  const boxOf = id => nodes.get(id).getBBox();
+  // Only made big enough to read at the start, so that it can still be zoomed
+  const scale = isNewlyFollowing ? Math.max(1, currentScale()) : currentScale();
+  isNewlyFollowing = false;
+
+  let running = steps.filter(id => nodes.get(id).matches(".running, .waiting"));
+  if (!running.length) running = [newest(steps)];
+  if (!running.includes(followed)) {
+    const from = nodes.has(followed) ? boxOf(followed) : undefined;
+    const distance = id => { const box = boxOf(id); return Math.hypot(box.x + box.width / 2 - from.x - from.width / 2, box.y + box.height / 2 - from.y - from.height / 2); };
+    followed = from ? running.reduce((a, b) => distance(b) < distance(a) ? b : a) : newest(running);
+  }
+
+  const boxes = running.map(boxOf);
+  const x = Math.min(...boxes.map(box => box.x)), y = Math.min(...boxes.map(box => box.y));
+  const all = { x, y, width: Math.max(...boxes.map(box => box.x + box.width)) - x, height: Math.max(...boxes.map(box => box.y + box.height)) - y };
+  const isRoom = all.width * scale <= graph.clientWidth - 2 * margin && all.height * scale <= graph.clientHeight - 2 * margin;
+  moveTo(isRoom ? all : boxOf(followed), scale, target);
 };
 
 /** Moves the graph only if it has been zoomed into, and the step's middle isn't in what can be seen */
@@ -174,8 +216,6 @@ const keepInView = id => {
   const x = node.x + node.width / 2, y = node.y + node.height / 2;
   if (x < space.left || x > space.right || y < space.top || y > space.bottom) showStep(id, currentScale());
 };
-
-const currentScale = () => d3.zoomTransform(svg.node()).k;
 
 const choose = id => {
   nodes.get(chosen)?.classList.remove("chosen");
@@ -204,7 +244,12 @@ const setUp = () => {
   drawing = svg.node().querySelector("g");
   behavior = renderer.zoomBehavior();
   // A click only starts and ends, without a zoom between them
-  behavior.on("zoom.isWhole", event => { if (event.sourceEvent) isWhole = false; });
+  behavior.on("zoom.isWhole", event => {
+    if (!event.sourceEvent) return;
+    isWhole = false;
+    // Dragged, rather than zoomed with the wheel, which can go with following
+    if (/move$/.test(event.sourceEvent.type)) follow(false);
+  });
 
   const idOf = event => event.target.closest(".node")?.stepId;
   graph.addEventListener("click", event => { if (idOf(event)) choose(idOf(event)); });
@@ -221,14 +266,15 @@ const setUp = () => {
   });
 
   const zoomBy = scale => { isWhole = false; behavior.scaleBy(smoothly(), scale); };
-  byId("whole").addEventListener("click", () => showWhole());
+  byId("whole").addEventListener("click", () => { follow(false); showWhole(); });
+  byId("follow").addEventListener("click", () => follow(!isFollowing));
   byId("in").addEventListener("click", () => zoomBy(1.5));
   byId("out").addEventListener("click", () => zoomBy(1 / 1.5));
   byId("close").addEventListener("click", close);
   addEventListener("keydown", event => { if (event.key === "Escape" && chosen) close(); });
 
-  // Until it has been moved, keep all of it in view as the space for it changes
-  new ResizeObserver(() => { if (isWhole) showWhole(svg); }).observe(graph);
+  // Until it has been moved, keep all of it in view as the space for it changes. The same goes for what is being followed
+  new ResizeObserver(() => { if (isWhole) showWhole(svg); else if (isFollowing) showRunning(svg); }).observe(graph);
 };
 
 /** After each drawing, as that puts everything back to how Graphviz has it */
@@ -258,7 +304,7 @@ const drawn = () => {
 
   fails = [...nodes.keys()].filter(id => nodes.get(id).classList.contains("failed")).sort((a, b) => a.slice(4) - b.slice(4));
   byId("fail").hidden = !fails.length;
-  if (isWhole) showWhole(isFirst ? svg : undefined);
+  if (isWhole) showWhole(isFirst ? svg : undefined); else if (isFollowing) showRunning();
 };
 
 // Not in a web worker, as that needs Graphviz to be in a file of its own
@@ -266,13 +312,69 @@ const renderer = d3.select(graph).graphviz({ useWorker: false, zoomScaleExtent: 
 
 const drawOnce = () => renderer.onerror(showProblem).on("end", () => { if (!svg) drawn(); }).renderDot(byId("dot").textContent);
 
+/**
+ * Makes the same page as --graph-file, from what --live has been sent, as the program has gone by the time it's wanted.
+ * It has to be called before anything in the page changes, and gives a function that fills in the rest
+ */
+const copyPage = () => {
+  const copy = document.documentElement.cloneNode(true), find = selector => copy.querySelector(selector);
+  const policy = find("meta[http-equiv]");
+  policy.content = policy.content.replace(/ connect-src [^;]*;/, "");
+  find("body").removeAttribute("data-live");
+  // The html goes in just as it was sent, as reading it into the copy would lose a new line from the start of some text
+  const headingMark = crypto.randomUUID(), detailsMark = crypto.randomUUID();
+  find("#heading").textContent = headingMark;
+  find("#about").append(detailsMark);
+  return (heading, details, dot) => {
+    find("#dot").textContent = dot;
+    return "<!DOCTYPE html>\n" + copy.outerHTML.replace(headingMark, () => heading).replace(detailsMark, () => details);
+  };
+};
+
+/** Asks where to save it, in browsers that can. Others put it with their downloads, or ask if they are set to */
+const saveAs = async (name, html) => {
+  const file = new Blob([html], { type: "text/html" });
+  if (window.showSaveFilePicker) {
+    try {
+      const handle = await showSaveFilePicker({ suggestedName: name, types: [{ description: "Web page", accept: { "text/html": [".html"] } }] });
+      const writer = await handle.createWritable();
+      await writer.write(file);
+      await writer.close();
+      return true;
+    } catch (problem) {
+      // They changed their mind
+      if (problem.name === "AbortError") return false;
+      // It can be turned off, such as by a company
+      if (problem.name !== "SecurityError" && problem.name !== "NotAllowedError") throw problem;
+    }
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = name;
+  link.click();
+  // Not straight away, as the download may not have started
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  return true;
+};
+
 /** For --live. Everything comes from the address that the page did, and only until the run ends */
 const drawLive = address => {
   const live = byId("live"), source = new EventSource(`${address}/events`);
-  let latest, last, viewer, started, isDrawing = false;
+  const writePage = copyPage(), details = new Map();
+  let latest, heading, last, viewer, started, isDrawing = false;
   // So that the program needn't wait for this page at the end. It may close before it can reply, which doesn't matter
   const saySeen = () => fetch(`${address}/seen?viewer=${viewer}`, { keepalive: true }).catch(() => {});
   const say = text => { live.hidden = false; live.textContent = text; };
+
+  byId("follow").hidden = false;
+  byId("save").addEventListener("click", async () => {
+    try {
+      const name = title.replace(/[\\/:*?"<>|\x00-\x1f]+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "") || "run";
+      if (await saveAs(`${name}.html`, writePage(heading, [...details.values()].join(""), latest))) say("The run has ended, and this page has been saved");
+    } catch (problem) {
+      say(`The page couldn't be saved. ${problem.message}`);
+    }
+  });
 
   const draw = () => {
     // Animations stop while the page is hidden, so wait until it's seen
@@ -337,8 +439,9 @@ const drawLive = address => {
   source.onmessage = event => {
     const update = JSON.parse(event.data);
     viewer = update.viewer;
-    byId("heading").innerHTML = update.Heading;
+    byId("heading").innerHTML = heading = update.Heading;
     for (const [id, html] of Object.entries(update.Details)) {
+      details.set(id, html);
       const old = byId(`about-${id}`), isFocused = old?.contains(document.activeElement);
       if (old) old.outerHTML = html; else about.insertAdjacentHTML("beforeend", html);
       const section = byId(`about-${id}`);
@@ -351,12 +454,15 @@ const drawLive = address => {
     draw();
     if (!update.IsFinished) return;
     source.close();
-    say("The run has ended. This page can't be refreshed, as it came from the run");
+    byId("follow").hidden = true;
+    byId("save").hidden = false;
+    say("The run has ended. This page can't be refreshed, as it came from the run, but you can save it");
     saySeen();
   };
   // Not tried again, as another run could be using the same address by then
   source.onerror = () => {
     source.close();
+    byId("follow").hidden = true;
     questions.replaceChildren();
     countQuestions();
     say("Lost touch with the run, so this is only how far it had got");

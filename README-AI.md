@@ -10,7 +10,7 @@ PlainSequencer --yaml r.yml --check-recipe             # finds mistakes and give
 PlainSequencer --yaml r.yml --quiet                    # only the result on stdout
 ```
 
-Others: `--html-file run.html`, `--graph-file run.svg`, `--live 8080`, `--draw-recipe`, `--stdin-model` (the first step's model), `--verbose`, `--progress-file`, `--hide name`. Exit codes: 0 worked, 1 a step or the recipe failed, 2 wrong option, 130 stopped.
+Others: `--html-file run.html`, `--graph-file run.svg`, `--live 8080` (a page to watch the run in, which can be saved when it ends), `--draw-recipe`, `--stdin-model` (the first step's model), `--verbose`, `--progress-file`, `--hide name`. Exit codes: 0 worked, 1 a step or the recipe failed, 2 wrong option, 130 stopped.
 
 ## Every setting
 

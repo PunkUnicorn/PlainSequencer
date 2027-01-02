@@ -328,7 +328,7 @@ sequence:
 
             ((string)(await watching).Last()["Heading"]).Should().Contain("Succeeded in");
             File.ReadAllText(html).Should().Contain("Succeeded in");
-            File.ReadAllText(graph).Should().Contain("Succeeded in").And.Contain("about-step4").And.NotContain("connect-src").And.NotContain("data-live=");
+            File.ReadAllText(graph).Should().Contain("Succeeded in").And.Contain("about-step4").And.NotContain("connect-src '").And.NotContain("data-live=");
         }
 
         /// <summary>Runs the real program, with one step that waits for an API of its own until something has happened</summary>

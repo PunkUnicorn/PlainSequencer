@@ -616,9 +616,11 @@ PlainSequencer --yaml recipe.yml --live 8080
 
 It opens a page in your browser, and the run starts once the page is ready, or after 10 seconds without it. Steps are amber while they're running, with a dashed border while they wait to retry. If one [asks a question](docs/steps.md#ask), you can answer it at the top of the page. Click one to see what it has done so far. It's the same page as `--graph-file run.html`, so moving around works in the same way.
 
+When the graph is too wide to read, press "Follow running steps" to keep up with them as the run goes on. If they're too far apart to see together, it stays with one until that ends, then goes to the nearest. You can still zoom. Dragging the graph, or pressing the button again, stops following.
+
 A step that runs [another recipe](#using-other-recipes) has a link, which opens a page to watch that recipe's own graph. When it ends, the link is replaced by the finished run.
 
-When the run ends, the page keeps the finished graph for as long as it's open. It came from the run, so refreshing it then won't work. To keep a copy, use `--graph-file run.html` as well.
+When the run ends, the page keeps the finished graph for as long as it's open. It came from the run, so refreshing it then won't work. To keep a copy, press "Save as...", which gives the same page as `--graph-file run.html`. Some browsers put it straight in your downloads, without asking where.
 
 You can close the page at any time, and the run carries on. Apart from [answering questions](docs/steps.md#ask), nothing in it can change the run. The result and the exit code are the same as without it.
 
@@ -641,7 +643,7 @@ Then open `http://localhost:8080/my-run` on your own computer while it runs.
 
 Secrets are hidden in the same way as on the other pages, including any named with `--hide`. An address that you choose is easier to guess than a random one, for other programs and people using the same computer. Anything that can open the page can also answer its questions.
 
-A graph of more than 200 steps is redrawn without an animation. One with hundreds of items is very wide, so zoom in to read it.
+A graph of more than 200 steps is redrawn without an animation. One with hundreds of items is very wide, so zoom in or follow the running steps to read it.
 
 If the port is already in use, or the address isn't for `localhost`, that's an error before the recipe runs.
 
