@@ -38,7 +38,7 @@ dotnet run --project DocsToHtml
 - `HttpSequencer_Challenges.cs` checks the challenge recipes for mistakes, and has their live tests. Only `challenge4.yaml` and `challenge5.yaml` also have canned replies, so run the live tests after changing the others.
 - `HttpSequencer_SideRuns.cs` covers the `recipe` and `fork` steps, and `HttpSequencer_Shape.cs` covers `--draw-recipe`.
 - `HttpSequencer_RepeatUntil.cs` covers `repeat_until`, `repeat_model`, `max_repeats`, `repeat_wait_seconds` and `repeat_no`.
-- `HttpSequencer_UnfinishedRun.cs` covers how a run is drawn before it ends, and `HttpSequencer_LivePage.cs` covers `--live`, with `HttpSequencer_BrowserLivePage.cs` for its page in a real browser, including links to side runs and their frames. Give tests their own `LivePage`, as the usual one opens the real browser.
+- `HttpSequencer_UnfinishedRun.cs` covers how a run is drawn before it ends, and `HttpSequencer_LivePage.cs` covers `--live`, with `HttpSequencer_BrowserLivePage.cs` for its page in a real browser, including saving it, following the running steps, and links to side runs and their frames. Its `Passage` can add a script to the page, for what a `browser` step can't do. Give tests their own `LivePage`, as the usual one opens the real browser.
 - `HttpSequencer_Stopping.cs` covers Ctrl+C and being killed, and the process ids in the progress. Signals can only be sent on Linux, so on Windows try Ctrl+C and closing the window by hand if you change `StopSignals.cs`.
 - `HttpSequencer_Ask.cs` covers the `ask` step in the console, and with nobody to ask, and `HttpSequencer_AskInPage.cs` covers it in the `--live` page. `Typist` stands in for someone at the console, and a test without one has no keyboard, however the tests were started. One test on Linux uses a real terminal.
 - `HttpSequencer_Docs.cs` checks the guides. It loads every example in them, runs those that need nothing from outside, and finds missing settings, missing members of `step`, `response` and `command_args`, and broken links. A comment above an example, such as `<!-- example: fails -->`, says if it isn't an ordinary one, and the `Example` record there lists them all.
@@ -163,6 +163,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - In the `--live` page, an `ask`'s `text` and `picture` come after its buttons, so that something tall can't push them out of view.
 - A `--live` step is sent with all of its details, rather than when it's clicked, because the program has gone by the end of the run.
 - While a run is going on, its graph doesn't say how long a step has taken so far. Otherwise it would change all the time, and be redrawn.
+- The `--live` page's "Save as..." only shows once the run has ended, as a page saved before that would say it's still running.
+- Following the running steps starts when its button is pressed, not by itself, and never changes the zoom after that. It stays with one step if they don't all fit, as otherwise it would jump about with `fan_out_max_at_once`.
 - The `--live` page turns off `tweenPaths` in d3-graphviz, which took 5 seconds for each redraw of 100 items.
 - The browser part is only ever loaded from its own folder. A recipe can't choose what is loaded, because it has code to run.
 - A `python` step runs the installed Python as a separate program, so that any package works, and a crash can't take PlainSequencer down.
@@ -203,6 +205,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - A `new_variables` value or a `repeat_model` only keeps its type if it is one `{{expression}}`. Anything else is text, even `value: 5`.
 - `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run. Neither changes the other. A side recipe uses the main one's for any that it leaves out, so its `load`s look there too.
 - In `GraphPage.html`, each redraw puts the graph back to how Graphviz has it, so `drawn` adds the page's own classes and attributes again. On the live page, `renderer.attributer` also adds `failed` and `chosen`, so that they show during animations, and a new class may need to be in both. A redraw and a zoom stop each other, so they take turns, using `movement` and `isRedrawing`.
+- "Save as..." makes the `--graph-file` page from what `--live` has been sent, in `copyPage`, as the program has gone by then. So anything that `FillPage` in `GraphPageWriter.cs` does differently for the live page has to be undone there. A saved page's step ids are the live ones.
 - Reading `LogSequence.Record` while steps are running needs `Read`, which holds them up, so keep it quick.
 - With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`. A recipe that sets its own `run_id` uses the same folder every run, so it can have files from the last one.
 - .NET properties are snake_case in templates, so `FailMessage` is `{{step.fail_message}}`. `ScribanUtil` renames them, and makes the C# name an error. Names in data, such as an API's `{{model.Id}}`, are never changed. Renaming a step's public properties breaks recipes.
@@ -221,11 +224,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only recipes that use PlainSequencer so far are in this project.
 
-1. Add to the `--live` page
-   - Thought: the live page could have a 'save as'
-   - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
-   - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
-   - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. `ShapeMaker.cs` can already make the steps that haven't run. Those buttons would change the run, so they need the same checks as an answer to an `ask`.
+1. Add more to the `--live` page, if it's missed
+   - Observation: ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. `ShapeMaker.cs` can already make the steps that haven't run. Those buttons would change the run, so they need the same checks as an answer to an `ask`.
    - Observation: a server that stays running and starts recipes from the page is a different and much bigger idea, as recipes can run any command.
 2. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
    - Observation: it would join up a fan-out without needing a second file. `SideRecipe` would have a `sequence`, which `SideRecipes.cs` uses in place of loading one. Wait until a real recipe has a second file that is annoyingly small.

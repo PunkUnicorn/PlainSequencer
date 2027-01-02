@@ -7,6 +7,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -103,18 +104,23 @@ sequence:
     transform: { new_model_template: '{{model}}' }
 ";
 
-        /// <summary>A browser step can't see into the tab that the link opens. So the browser goes through here, which shows what that tab asks for</summary>
+        /// <summary>A browser step can't see into the tab that the link opens. So the browser goes through here, which shows what that tab asks for. It can also add a script to the page, for what a browser step can't do</summary>
         private class Passage : IDisposable
         {
             private readonly HttpListener listener = new HttpListener();
             private readonly HttpClient client = new HttpClient();
             private readonly Uri to;
+            private readonly string script;
             private readonly ConcurrentDictionary<string, TaskCompletionSource> asked = new ConcurrentDictionary<string, TaskCompletionSource>();
 
             public string Address { get; }
 
-            public Passage(string address)
+            /// <summary>What the page has sent to /saved</summary>
+            public byte[] Saved { get; private set; }
+
+            public Passage(string address, string script = null)
             {
+                this.script = script;
                 to = new Uri(address);
                 var from = $"http://localhost:{FreePort.Find()}";
                 Address = from + to.AbsolutePath;
@@ -138,6 +144,15 @@ sequence:
             {
                 try
                 {
+                    if (context.Request.Url.AbsolutePath == "/saved")
+                    {
+                        using var sent = new MemoryStream();
+                        await context.Request.InputStream.CopyToAsync(sent);
+                        Saved = sent.ToArray();
+                        context.Response.Close();
+                        return;
+                    }
+
                     using var reply = await client.GetAsync(new Uri(to, context.Request.RawUrl), HttpCompletionOption.ResponseHeadersRead);
                     context.Response.StatusCode = (int)reply.StatusCode;
                     context.Response.ContentType = reply.Content.Headers.ContentType?.ToString();
@@ -152,6 +167,8 @@ sequence:
                         await context.Response.OutputStream.WriteAsync(buffer.AsMemory(0, size));
                         await context.Response.OutputStream.FlushAsync();
                     }
+                    if (script is not null && reply.Content.Headers.ContentType?.MediaType == "text/html")
+                        await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes($"<script>{script}</script>"));
                     context.Response.Close();
                 }
                 catch (Exception)
@@ -221,6 +238,96 @@ sequence:
 ", new Uri(Path.Combine(folder, page)).AbsoluteUri);
 
             seen.Should().ContainAll("outer run", "inner run", "found it");
+        }
+
+        /// <summary>The window that asks where to save can't be used from here, so this is in its place</summary>
+        private const string SavesToPassage = @"
+window.showSaveFilePicker = async options => ({
+  createWritable: async () => ({
+    write: async file => { await fetch('/saved', { method: 'POST', body: file }); document.title = options.suggestedName; },
+    close: async () => {}
+  })
+});";
+
+        [Fact]
+        public void SaveAs_GivesTheSamePageAsAGraphFile()
+        {
+            using var passage = new Passage(address, SavesToPassage);
+            var graph = Path.Combine(folder, "graph.html");
+            Task<string> saving = null;
+
+            Run(_ => saving = Task.Run(() => Look("save", @"
+        - read: { selector: '#live:has-text(""The run has ended"")', name: ended }
+        - read: { selector: 'g.node:has-text(""Result"")', name: last }
+        - click: 'g.node:has-text(""first"")'
+        - click: '#save'
+        - read: { selector: '#live:has-text(""has been saved"")', name: saved }
+", passage.Address)), maxWait: TimeSpan.FromMinutes(1), graph: graph, yaml: @"
+name: 'my: run'
+sequence:
+  - name: first
+    transform: { new_model_template: ""{{ \""\\n\\n  £5 & </script> $& <b>\"" + args.api_key }}"" }
+  - name: second
+    http: { method: get, url: 'https://api.test/second' }
+").Error.Should().BeEmpty();
+            saving.GetAwaiter().GetResult().Should().Contain("has been saved");
+
+            var saved = Encoding.UTF8.GetString(passage.Saved);
+            saved.Should().StartWith("<!DOCTYPE html>").And.NotContain("connect-src '").And.NotContain("data-live=").And.NotContain("s3cretvalue").And.Contain("<title>my: run</title>");
+
+            // Everything from the run is the same, and the rest is only the page itself
+            static string Between(string page, string start, string end) => page[page.IndexOf(start)..page.IndexOf(end, page.IndexOf(start))].Replace("\r", "").TrimEnd();
+            var written = File.ReadAllText(graph);
+            Between(saved, "<h1>", "</div>").Should().Be(Between(written, "<h1>", "</div>"));
+            Between(saved, "<section id=\"about-step1\"", "</aside>").Should().Be(Between(written, "<section id=\"about-step1\"", "</aside>"));
+
+            var file = Path.Combine(folder, "saved.html");
+            File.WriteAllBytes(file, passage.Saved);
+            Look("open", @"
+        - click: 'g.node:has-text(""first"")'
+        - read: { selector: '#about section:visible', name: chosen }
+        - read_all: { selector: 'g.node', name: nodes }
+        - read_all: { selector: '.tools button:visible', name: buttons }
+", new Uri(file).AbsoluteUri).Should().ContainAll("£5 & </script> $& <b>(hidden)", "second", "Result", "Zoom out").And.NotContain("Save as").And.NotContain("Follow");
+        }
+
+        /// <summary>Asks for a path with a running step's id in it, once that step is in view and big enough to read</summary>
+        private const string SaysWhatIsInView = @"
+setInterval(() => {
+  const space = graph.getBoundingClientRect();
+  for (const node of graph.querySelectorAll('.node.running')) {
+    const box = node.getBoundingClientRect();
+    if (box.left >= space.left && box.right <= space.right && box.top >= space.top && box.bottom <= space.bottom && currentScale() >= 1) fetch(`/in-view/${node.stepId}`);
+  }
+}, 100);";
+
+        [Fact]
+        public void Follow_MovesToWhicheverStepIsRunning()
+        {
+            using var passage = new Passage(address, SaysWhatIsInView);
+            Task<string> following = null;
+            var asks = 0;
+
+            // Only the first and last items ask the api, which are far apart
+            Run(_ => following = Task.Run(() => Look("follow", @"
+        - click: '#follow'
+        - read: { selector: '#follow[aria-pressed=true]', name: pressed }
+        - read: { selector: '#live:has-text(""The run has ended"")', name: ended }
+        - read_all: { selector: '.tools button:visible', name: buttons }
+", passage.Address)), () => passage.AskedFor(++asks == 1 ? "/in-view/step2" : "/in-view/step80").WaitAsync(TimeSpan.FromMinutes(1)), maxWait: TimeSpan.FromMinutes(1), yaml: @"
+name: wide run
+sequence:
+  - name: each
+    is_fan_out: true
+    fan_out_model: '{{1..40}}'
+    transform: { new_model_template: '{{model}}' }
+  - name: ask
+    skip_if: '{{model != 1 && model != 40}}'
+    http: { method: get, url: 'https://api.test/second' }
+").Error.Should().BeEmpty();
+
+            asks.Should().Be(2);
+            following.GetAwaiter().GetResult().Should().ContainAll("Follow running steps", "The run has ended", "Save as...");
         }
 
         /// <summary>More steps than are animated, and far more than could be redrawn in time if each line's way to its new place was worked out</summary>
