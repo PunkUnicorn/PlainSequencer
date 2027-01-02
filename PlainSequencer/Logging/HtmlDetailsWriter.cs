@@ -62,6 +62,9 @@ namespace PlainSequencer.Logging
             if (step.IsFail)
                 WriteText("Why it failed", step.FailMessage, "error");
 
+            if (step.IsSkipped)
+                html.Append("<p>Skipped, because its skip_if was true. The next step gets what this one was given</p>");
+
             WriteTries(step);
             WriteData("Given", step.Model);
 
@@ -74,7 +77,7 @@ namespace PlainSequencer.Logging
                 html.Append($"<h3>{name}</h3><img alt=\"{name}\" src=\"data:image/png;base64,{Convert.ToBase64String(picture.Png)}\">");
             }
 
-            if (step.Result is not null)
+            if (step.Result is not null && !step.IsSkipped)
                 WriteData("Result", step.Result);
 
             foreach (var variable in step.NewVariables)
@@ -91,7 +94,7 @@ namespace PlainSequencer.Logging
         /// <summary>What a step is doing now, or null if it or the whole run has finished. The same goes for how long it has taken</summary>
         internal static string Doing(RunRecord run, StepRecord step)
         {
-            if (!run.IsRunning || step.Finished is not null)
+            if (!run.IsRunning || step.Finished is not null || step.IsSkipped)
                 return null;
 
             var tries = step.Attempts.Count;

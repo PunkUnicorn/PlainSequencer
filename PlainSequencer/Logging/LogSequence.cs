@@ -89,6 +89,7 @@ namespace PlainSequencer.Logging
                     Title = stepTitles?.Title,
                     ModelTitle = stepTitles?.ModelTitle,
                     IsDisplayOff = item.SequenceItem.is_display_off,
+                    IsSkipped = item is SequenceItemAbstract { IsSkipped: true },
                     Kind = StepType.Of(item.SequenceItem).Name,
                     Parent = parent,
                     CausedBy = isInFailHole && parent is null ? failHoleCause : null,

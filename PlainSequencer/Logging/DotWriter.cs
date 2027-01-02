@@ -18,6 +18,7 @@ namespace PlainSequencer.Logging
 
         private const string FailColour = "#c4122f";
         private const string BusyColour = "#a86400";
+        private const string SkippedColour = "#5a6880";
 
         private readonly RunRecord run;
         private readonly SecretHider secrets;
@@ -92,12 +93,15 @@ namespace PlainSequencer.Logging
             var item = step.PeerIndex > 0 ? $"{step.PeerIndex} of {step.PeerCount}, " : "";
             var tries = step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
             var doing = HtmlDetailsWriter.Doing(run, step);
-            var took = HtmlWriter.Duration((step.Finished ?? run.Finished ?? DateTime.Now) - step.Started);
+            var took = step.IsSkipped ? "skipped" : HtmlWriter.Duration((step.Finished ?? run.Finished ?? DateTime.Now) - step.Started);
 
             var label = Lines(Shorten(HtmlDetailsWriter.ShownName(step)), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.IsFail ? ShortenLines(step.FailMessage) : null);
             var colours = step.IsFail ? $", color=\"{FailColour}\", fillcolor=\"#fdeaec\", penwidth=2" : "";
             if (doing is not null && !step.IsFail)
                 colours = $", class={HtmlDetailsWriter.DoingClass(run, step)}, color=\"{BusyColour}\", fillcolor=\"#fdf3e1\", penwidth=2{(step.RetryAt is null ? "" : ", style=\"rounded,filled,dashed\"")}";
+
+            if (step.IsSkipped)
+                colours = $", class=skipped, color=\"{SkippedColour}\", fontcolor=\"{SkippedColour}\", fillcolor=\"#ffffff\", style=\"rounded,filled,dashed\"";
 
             Line($"{indent}{Id(step)} [label={Quote(label)}{colours}];");
         }

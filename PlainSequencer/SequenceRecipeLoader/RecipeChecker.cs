@@ -53,6 +53,10 @@ namespace PlainSequencer.SequenceRecipeLoader
             if (FindMethodProblem(item?.http) is string methodProblem)
                 yield return methodProblem;
 
+            // Without the braces it's only text, which is easy to forget in a condition
+            if (!string.IsNullOrWhiteSpace(item?.skip_if) && !item.skip_if.Contains("{{") && !bool.TryParse(item.skip_if.Trim(), out _))
+                yield return $"has a skip_if of {item.skip_if.Trim()}, which is only text. Put it in braces, as in '{{{{model.total == 0}}}}'";
+
             if (item?.fan_out_max_at_once < 1)
                 yield return $"has a fan_out_max_at_once of {item.fan_out_max_at_once}. It must be at least 1, which is one at a time";
 

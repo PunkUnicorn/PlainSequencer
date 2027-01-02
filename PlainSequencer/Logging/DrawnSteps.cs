@@ -36,11 +36,12 @@ namespace PlainSequencer.Logging
             return step.CausedBy;
         }
 
-        /// <summary>To go after a count of these steps, or blank if they are all drawn</summary>
+        /// <summary>To go after a count of these steps, or blank if they all ran and are all drawn</summary>
         public static string CountLeftOut(IEnumerable<StepRecord> steps)
         {
+            var skipped = steps.Count(step => step.IsSkipped);
             var leftOut = steps.Count(step => !IsDrawn(step));
-            return leftOut > 0 ? $", {leftOut} not drawn" : "";
+            return (skipped > 0 ? $", {skipped} skipped" : "") + (leftOut > 0 ? $", {leftOut} not drawn" : "");
         }
     }
 }

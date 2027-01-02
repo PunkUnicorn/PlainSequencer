@@ -14,7 +14,7 @@ namespace PlainSequencer.SequenceItemActions
     internal record StepTitles(string Title, string ModelTitle);
 
     /// <summary>
-    /// The lines in the progress output for when a step starts, and when it succeeds or fails, such as:
+    /// The lines in the progress output for when a step starts, and when it succeeds, fails or is skipped, such as:
     /// my run - [2 of 3] get cat fact https://catfact.ninja/fact - Started.
     /// Also the step's titles for the diagram, web page and graph, which have the same templates
     /// </summary>
@@ -37,6 +37,7 @@ namespace PlainSequencer.SequenceItemActions
         public string Started => Line(item.start_breadcrumb, new SequenceItem().start_breadcrumb);
         public string Failed => Line(item.fail_breadcrumb, new SequenceItem().fail_breadcrumb);
         public string Success => Line(item.success_breadcrumb, new SequenceItem().success_breadcrumb);
+        public string Skipped => Line(item.skip_breadcrumb, new SequenceItem().skip_breadcrumb);
 
         public StepTitles MakeTitles() => new StepTitles(ParseTitle(item.display_title), ParseTitle(item.display_model_title));
 

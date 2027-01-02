@@ -123,7 +123,7 @@ Each step has a `name`, and one of these:
 
 If a result is JSON, it becomes data, so later templates can use parts of it, such as `{{model.price}}`.
 
-Any kind of step can also have an icon and titles for the pictures of the run, or be left out of them. See [Choosing what the pictures show](#choosing-what-the-pictures-show).
+Any kind of step can also have an icon and titles for the pictures of the run, or be left out of them. See [Choosing what the pictures show](#choosing-what-the-pictures-show). To only run a step some of the time, see [Skipping a step](#skipping-a-step).
 
 ## What templates can use
 
@@ -150,13 +150,13 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 
 | Settings | What they can use |
 |---|---|
-| Most text settings in a step, such as `url`, `args`, `new_model_template` or `pass_template` | The usual |
+| Most text settings in a step, such as `url`, `args`, `new_model_template`, `pass_template` or `skip_if` | The usual |
 | `new_variables`, and a save inside another kind of step | The usual, and `this_model` |
 | A save inside an `http` step | The usual, `this_model` and `response` |
 | A `browser` step's actions | The usual, and `read` |
 | A save inside a `browser` step | The usual, `this_model` and `read` |
 | A `breadcrumb` | The usual, with the step's own settings filled in |
-| `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb`, `display_title` and `display_model_title` | The same as a `breadcrumb`, and the `breadcrumb` itself |
+| `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb`, `skip_breadcrumb`, `display_title` and `display_model_title` | The same as a `breadcrumb`, and the `breadcrumb` itself |
 | `fan_out_model` | The usual, but from before the fan out, so `model` is the whole list |
 | `python_exec`, `browser_channel` and `browser_executable_path`, at the top of the recipe | The usual, from the step that uses them |
 | `name`, `run_id`, `working_directory` and `command_directory`, at the top of the recipe | Only a few things, as no step has started yet |
@@ -180,7 +180,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `peer_index` | Which item this is as a number, only in the step that fans out. 0 in any other |
 | `unique_no` | This step's own number |
 | `settings` | This step's settings, as they are in the recipe, such as `{{settings.name}}` |
-| `step` | What happened in this step, such as `.model`, `.started`, `.fail_message`, and `.action_result` once it has one. Also its place in the run, such as `.name`, `.peer_index`, `.peer_count` and `.parent` |
+| `step` | What happened in this step, such as `.model`, `.started`, `.fail_message`, `.is_skipped`, and `.action_result` once it has one. Also its place in the run, such as `.name`, `.peer_index`, `.peer_count` and `.parent` |
 | `prev_settings`, `prev_step` | The same two for the step before |
 | `next_settings` | The settings of the steps after this one, as a list |
 | `command_args` | The command line's options: `.yaml_file`, `.json_file`, `.is_std_in`, `.is_std_in_model`, `.direct`, `.args`, `.hide`, `.is_quiet`, `.is_verbose`, `.progress_file`, `.is_errors_to_std_out`, `.is_no_expandable`, `.html_file` and `.graph_files` |
@@ -245,7 +245,7 @@ To pipe the result into another program, use `--quiet` to leave out the progress
 PlainSequencer --yaml recipe.yml --quiet | jq .
 ```
 
-The progress is a line when each step starts and finishes. Add `--verbose` to also see what each step does in between, such as the data it was given and what it made of it. These details go wherever the progress goes, so `--verbose --progress-file progress.txt` puts everything in the file, and `--quiet` hides them too. The diagram has them either way.
+The progress is a line when each step starts and finishes, or only one if it's [skipped](#skipping-a-step). Add `--verbose` to also see what each step does in between, such as the data it was given and what it made of it. These details go wherever the progress goes, so `--verbose --progress-file progress.txt` puts everything in the file, and `--quiet` hides them too. The diagram has them either way.
 
 Use `--errors-to-stdout` to send errors to stdout instead of stderr.
 
@@ -258,7 +258,7 @@ The progress has a line when each step starts, and another when it succeeds or f
 3f9a1c07 - [2 of 3] get cat fact https://catfact.ninja/fact - Success
 ```
 
-`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform`, `save`, `python` or `browser` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb` or `fail_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
+`breadcrumb` is a template that goes inside the step's `http`, `run`, `load`, `check`, `transform`, `save`, `python` or `browser` section. By default it's the step's name, along with the url, program or file it uses. To change the whole line, set `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb` or `skip_breadcrumb` on the step itself, where `{{breadcrumb}}` is the item and the step's own breadcrumb:
 
 ```yaml
   - name: get pokemon
@@ -324,7 +324,7 @@ PlainSequencer --yaml recipe.yml --graph-file run.dot run.svg run.png
 | `.png` | An image that can be used anywhere | Graphviz, Edge or Chrome |
 | `.dot` or `.gv` | DOT notation, which many editors and wikis can draw | Nothing |
 
-It's an overview of the run's shape. Each step is a box with its name, its kind, how long it took and how many tries it needed. The arrows have a short title of the data that went along them. A fan out splits into a branch for each item, and they meet again at the result. Steps that failed are red and say why, with a dashed arrow to the steps that the fail hole ran for them.
+It's an overview of the run's shape. Each step is a box with its name, its kind, how long it took and how many tries it needed. The arrows have a short title of the data that went along them. A fan out splits into a branch for each item, and they meet again at the result. Steps that were [skipped](#skipping-a-step) are grey and dashed. Steps that failed are red and say why, with a dashed arrow to the steps that the fail hole ran for them.
 
 Data and errors are cut short to fit. In the `.html` page, click a step to see all of them: what it was given, what it did, its result, and why it failed. Drag to move around, and scroll to zoom. Tab and Enter work too.
 
@@ -475,6 +475,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
+| A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
+| `new_variables` on a step that is skipped | They aren't set, so later steps have any older value, or blank |
 | A result that isn't quite JSON, such as `{ "a": 1, "b": }` | It's kept as text, so `{{model.a}}` won't find anything |
 | A space in a `run` step's argument, as in `args: report.py {{args.city}}` for `New York` | The program gets two arguments, unless it's [in quotes](#quotes-around-arguments) |
 
@@ -688,6 +690,49 @@ With `fan_out_max_at_once`, which item is first can change, so a different one c
 ```
 
 **Browser sessions.** These can have the same name, as each item has its own. See [Signing in as someone different for each item](#signing-in-as-someone-different-for-each-item).
+
+## Skipping a step
+
+`skip_if` is a template for when not to run a step. This only looks for a picture if the search found any:
+
+```yaml
+  - name: get the picture
+    skip_if: '{{model.total == 0}}'
+    http:
+      method: get
+      url: https://example.com/pictures/{{model.ids[0]}}
+```
+
+If it's `true`, the step does nothing, and the next step gets the model that this one was given. Its saves and `new_variables` aren't done either. If it's `false` or blank, the step runs as usual. Anything else, such as a number, fails the step.
+
+The steps after it still run, so they need to cope with either model. To help, `{{prev_step.is_skipped}}` is whether the step just before was skipped. Another way is to have them use a variable, which an earlier step gives a value for when there's nothing better.
+
+To choose between two steps, give them opposite conditions. Use something that the first of them doesn't change, such as an `--args` or a variable, as the second gets the first one's result as its `model`:
+
+```yaml
+  - name: get the test data
+    skip_if: '{{args.environment == "live"}}'
+    load:
+      json: test-data.json
+
+  - name: get the live data
+    skip_if: '{{args.environment != "live"}}'
+    http:
+      method: get
+      url: https://example.com/data
+      query:
+        - key: day
+          value: today
+    new_variables:
+      - key: json
+        value: '{{this_model}}'
+```
+
+After either of these, `{{json}}` has the data.
+
+With `is_fan_out`, `skip_if` is worked out for each item, where `model` is the item. An item that skips the step still goes on to the steps after it. To leave items out altogether, use a [`fan_out_model`](#doing-something-for-each-item-of-a-list) that doesn't have them in it.
+
+A skipped step has one line in the progress, which is its `skip_breadcrumb`, and is grey in the web page and graph. In the sequence diagram its arrow is dashed, with a note that says `Skipped`.
 
 ## Settings for longer sequences
 

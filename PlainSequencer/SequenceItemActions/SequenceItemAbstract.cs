@@ -150,6 +150,36 @@ namespace PlainSequencer.SequenceItemActions
                 : models;
         }
 
+        /// <summary>Its skip_if was true, so it did nothing and only passed on its model</summary>
+        [JsonProperty]
+        public bool IsSkipped { get; private set; }
+
+        /// <summary>Why its skip_if can't be worked out, or null. It is thrown once the step runs, so that it fails like any other</summary>
+        private Exception skipException;
+
+        private bool FindIsSkipped()
+        {
+            // It's about to fail
+            if (fanOutException is not null || string.IsNullOrWhiteSpace(sequenceItem.skip_if))
+                return false;
+
+            try
+            {
+                var answer = ScribanUtil.ScribanParse(sequenceItem.skip_if, MakeScribanModel()).Trim();
+                if (answer.Length == 0)
+                    return false;
+
+                return bool.TryParse(answer, out var isSkipped)
+                    ? isSkipped
+                    : throw new InvalidOperationException($"it has to give true, false or blank, but gave '{answer}'");
+            }
+            catch (Exception e)
+            {
+                skipException = new InvalidOperationException($"Couldn't work out the skip_if of '{Name}': {e.Message}\nskip_if: {sequenceItem.skip_if}", e);
+                return false;
+            }
+        }
+
         /// <summary>
         /// Sets this step's new_variables, for the steps after it. In these, this_model is this step's result
         /// </summary>
@@ -371,13 +401,26 @@ namespace PlainSequencer.SequenceItemActions
             var breadcrumb = MakeBreadcrumb();
             // Before it's logged, so that it is never drawn without them
             Titles = breadcrumb.MakeTitles();
+            IsSkipped = FindIsSkipped();
             logProgress.StartItem(this);
-            logProgress.Breadcrumb(breadcrumb.Started);
             Started = DateTime.Now;
+            if (IsSkipped)
+            {
+                ActionResult = model;
+                Finished = DateTime.Now;
+                logProgress.FinishedItem(this);
+                logProgress.Breadcrumb(breadcrumb.Skipped);
+                return ActionResult;
+            }
+
+            logProgress.Breadcrumb(breadcrumb.Started);
             try
             {
                 if (fanOutException is not null)
                     throw fanOutException;
+
+                if (skipException is not null)
+                    throw skipException;
 
                 var retryPolicy = MakeRetryPolicy();
                 Prepare();
