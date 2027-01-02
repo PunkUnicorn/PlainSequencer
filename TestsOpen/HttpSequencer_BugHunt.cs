@@ -403,8 +403,8 @@ namespace TestsOpen
 
             var result = RunRecipe(Http(server.Url, with: h =>
             {
-                h.save = new Save { working_directory = Path.Combine(folder, "out"), filename = "{{response.StatusCode}}.json" };
-                h.saves = new List<Save> { new Save { filename = Path.Combine(folder, "id.txt"), content_template = "id is {{response.Content.id}}" } };
+                h.save = new Save { working_directory = Path.Combine(folder, "out"), filename = "{{response.status_code}}.json" };
+                h.saves = new List<Save> { new Save { filename = Path.Combine(folder, "id.txt"), content_template = "id is {{response.content.id}}" } };
             }));
 
             result.IsSuccess.Should().BeTrue();
@@ -454,7 +454,7 @@ namespace TestsOpen
                 YamlFile = WriteFile("both.yaml", $@"
 working_directory: '{folder.Replace('\\', '/')}'
 fail_hole:
-  stderr_template: '<{{{{fan_out_no}}}}: {{{{step.FailMessage}}}}>'
+  stderr_template: '<{{{{fan_out_no}}}}: {{{{step.fail_message}}}}>'
 sequence:
   - name: fails twice
     is_fan_out: true
@@ -480,7 +480,7 @@ sequence:
             {
                 name = "passes-second-time",
                 max_retries = 1,
-                check = new Check { pass_template = "{{step.ActionExecuteCount > 1}}" }
+                check = new Check { pass_template = "{{step.action_execute_count > 1}}" }
             });
 
             result.IsSuccess.Should().BeTrue();

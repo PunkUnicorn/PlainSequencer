@@ -396,7 +396,7 @@ sequence:
       save:
         working_directory: '{{this_model.kind}}'
         filename: '{{this_model.name}}.txt'
-        content_template: '{{this_model.name}} is {{response.Content.name}}, {{response.StatusCode}}'
+        content_template: '{{this_model.name}} is {{response.content.name}}, {{response.status_code}}'
 ", new CannedApis().Reply("http://canned/pet", @"{ ""kind"": ""cat"", ""name"": ""Tom"" }"));
 
             result.IsSuccess.Should().BeTrue(result.Error);
@@ -448,6 +448,36 @@ sequence:
             // These are only in some templates, so they aren't in that one
             var onlyInSome = new[] { "this_model", "response", "read", "breadcrumb" };
             BuiltInNames.All.Should().BeEquivalentTo(Saved("names.txt").Split(' ').Concat(onlyInSome));
+        }
+
+        [Theory]
+        [InlineData("step.Name", ".Name, it is .name")]
+        [InlineData("prev_step.ActionResult.id", ".ActionResult, it is .action_result")]
+        [InlineData("command_args.IsQuiet", ".IsQuiet, it is .is_quiet")]
+        [InlineData("if !command_args.IsQuiet; end", ".IsQuiet, it is .is_quiet")]
+        public void CSharpNames_AreAnError(string expression, string expected)
+        {
+            var result = RunYaml(Data.Replace("    new_variables:", "") + Then($"{{{{{expression}}}}}"));
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain("There is no " + expected);
+        }
+
+        [Fact]
+        public void NamesInData_ArentChanged()
+        {
+            var result = RunYaml(@"
+sequence:
+  - name: first
+    transform:
+      new_model_template: '{ ""Id"": 7, ""someKey"": 8, ""FailMessage"": ""mine"", ""fail_message"": ""other"", ""inner"": [ { ""Name"": ""a"" } ] }'
+  - name: last
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{model.Id}} {{model.id}} {{model.someKey}} {{model.FailMessage}} {{model.inner[0].Name}} {{model.inner[0].LastName}} {{model.inner.Count}}.'
+");
+
+            Text(result).Should().Be("7  8 mine a  .");
         }
 
         [Fact]
@@ -572,7 +602,7 @@ fail_hole:
     - name: save fail
       save:
         filename: failed.txt
-        content_template: '{{model.step.FailMessage}}'
+        content_template: '{{model.step.fail_message}}'
 sequence:
   - name: first
     check:

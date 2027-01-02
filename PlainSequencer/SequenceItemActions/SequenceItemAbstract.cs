@@ -19,7 +19,7 @@ using static PlainSequencer.SequenceItemActions.SequenceItemStatic;
 namespace PlainSequencer.SequenceItemActions
 {
     // Opt-in, because Parent and Children refer to each other so can't be serialised. The fail hole's model contains these
-    [JsonObject(MemberSerialization.OptIn)]
+    [JsonObject(MemberSerialization.OptIn, NamingStrategyType = typeof(Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy))]
     public abstract class SequenceItemAbstract : ISequenceItemAction, ISequenceItemResult, ISequenceItemActionRun, ISequenceItemActionHierarchy
     {
         // https://stackoverflow.com/questions/49595198/autofac-resolving-through-factory-methods

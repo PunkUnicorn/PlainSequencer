@@ -136,7 +136,7 @@ namespace TestsOpen
             var filename = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}.txt");
             try
             {
-                var result = Run("method: head", $"save: {{ filename: '{filename}', content_template: '{{{{response.StatusCode}}}} {{{{response.ContentLength}}}} [{{{{this_model}}}}]' }}");
+                var result = Run("method: head", $"save: {{ filename: '{filename}', content_template: '{{{{response.status_code}}}} {{{{response.content_length}}}} [{{{{this_model}}}}]' }}");
 
                 result.Error.Should().BeEmpty();
                 File.ReadAllText(filename).Should().Be("OK 2 []");

@@ -6,7 +6,7 @@
 #   thecatapi.com -> catfact.ninja -> pokeapi.co -> dog.ceo (twice) -> cataas.com
 #
 # An http step's reply is the next step's model, so the "meet" steps carry the story so far forward by
-# adding to prev_step.Model, which is the model the http step was given. They only tidy up, so
+# adding to prev_step.model, which is the model the http step was given. They only tidy up, so
 # is_display_off leaves them out of the pictures.
 
 is_output_after_failure: true
@@ -19,8 +19,8 @@ fail_hole:
     - name: save fail
       save:
         working_directory: "{{args.output ?? 'runoutput'}}"
-        filename: 'failed {{model.step.Name}} {{model.unique_no}}.txt'
-        content_template: '{{model.step.FailMessage}}'
+        filename: 'failed {{model.step.name}} {{model.unique_no}}.txt'
+        content_template: '{{model.step.fail_message}}'
 
 sequence:
   - name: get cats
@@ -62,7 +62,7 @@ sequence:
     transform:
       new_model_template: |
         {
-          "cat_url": {{prev_step.Model.url | string.literal}},
+          "cat_url": {{prev_step.model.url | string.literal}},
           "fact": {{model.fact | string.literal}},
           "pokemon_id": {{model.length % 151 + 1}}
         }
@@ -78,7 +78,7 @@ sequence:
     is_display_off: true
     transform:
       new_model_template: |
-        {{story = prev_step.Model -}}
+        {{story = prev_step.model -}}
         {
           "cat_url": {{story.cat_url | string.literal}},
           "fact": {{story.fact | string.literal}},
@@ -97,7 +97,7 @@ sequence:
     is_display_off: true
     transform:
       new_model_template: |
-        {{story = prev_step.Model
+        {{story = prev_step.model
           folder = (model.message | string.split '/')[3] -}}
         {
           "cat_url": {{story.cat_url | string.literal}},
@@ -117,7 +117,7 @@ sequence:
     is_display_off: true
     transform:
       new_model_template: |
-        {{story = prev_step.Model -}}
+        {{story = prev_step.model -}}
         {
           "cat_url": {{story.cat_url | string.literal}},
           "fact": {{story.fact | string.literal}},
@@ -141,7 +141,7 @@ sequence:
     transform:
       is_new_model_plain_text: true
       new_model_template: |
-        {{story = prev_step.Model -}}
+        {{story = prev_step.model -}}
         {{story.fact}}
         [img]{{story.cat_url}}[/img]
         This cat would like to say "{{story.pokemon}}":

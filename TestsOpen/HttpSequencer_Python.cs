@@ -89,7 +89,7 @@ sequence:
   - name: after
     transform:
       is_new_model_plain_text: true
-      new_model_template: '{{model.id}} {{who}} {{prev_step.PeerIndex}}'
+      new_model_template: '{{model.id}} {{who}} {{prev_step.peer_index}}'
 ");
             using var process = Process.Start(new ProcessStartInfo("dotnet", $"\"{typeof(PlainSequencer.Program).Assembly.Location}\" -y \"{recipe}\" --quiet --graph-file \"{InFolder("run.dot")}\" --args \"folder={InFolder("")}\"")
             {
@@ -247,6 +247,27 @@ sequence:
             var result = Run(Code("from __future__ import annotations\nimport dataclasses, pickle\n@dataclasses.dataclass\nclass Dog:\n    name: str\nresult = dataclasses.asdict(pickle.loads(pickle.dumps(Dog('Biscuit'))))['name']"));
 
             result.Output.Trim().Should().Be("\"Biscuit\"", result.Error);
+        }
+
+        [Fact]
+        public void FailHole_HasTheSameNamesAsTemplates()
+        {
+            Run(@"
+fail_hole:
+  is_fail_to_sequence: true
+  sequence:
+    - name: explain
+      python:
+        code: |
+          result = model['step']['name'] + ': ' + model['step']['fail_message'] + ' ' + str(model['command_args']['is_quiet'])
+        save:
+          filename: '{{args.folder}}/why.txt'
+sequence:
+  - name: first
+    check: { pass_template: 'false', fail_info_template: 'told you so' }
+", $"folder={InFolder("")}");
+
+            File.ReadAllText(InFolder("why.txt")).Should().StartWith("first: ").And.Contain("told you so").And.EndWith("False");
         }
 
         [Fact]

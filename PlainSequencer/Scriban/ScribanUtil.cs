@@ -1,17 +1,20 @@
 ﻿using Newtonsoft.Json;
 using Scriban;
+using Scriban.Parsing;
 using Scriban.Runtime;
 using Scriban.Syntax;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 
 namespace PlainSequencer.Scriban
 {
     public static class ScribanUtil
     {
-		private static string ScribanCleanName(dynamic m) { return m.Name; }
+		/// <summary>Snake case, so FailMessage is fail_message in templates. The settings are already like that</summary>
+		private static string ScribanCleanName(MemberInfo m) => StandardMemberRenamer.Rename(m);
 		public static string ScribanParse(string template, object model, MemberRenamerDelegate f = null)
 		{
 			try
@@ -75,9 +78,24 @@ namespace PlainSequencer.Scriban
 			var globals = new ScriptObject();
 			globals.Import(model, renamer: renamer);
 
-			var context = new TemplateContext { MemberRenamer = renamer, LoopLimit = 0, LimitToString = 0 };
+			var context = new TemplateContext { MemberRenamer = renamer, LoopLimit = 0, LimitToString = 0, TryGetMember = FailForCSharpName };
 			context.PushGlobal(globals);
 			return context;
+		}
+
+		/// <summary>
+		/// Scriban calls this for a name it can't find, which is usually blank. But a C# name, such as .FailMessage, is an error that says the right one,
+		/// because templates used to have those. Names in data, such as from an API, are left alone
+		/// </summary>
+		private static bool FailForCSharpName(TemplateContext context, SourceSpan span, object target, string member, out object value)
+		{
+			value = null;
+			var name = StandardMemberRenamer.Rename(member);
+			if (name != member && target is not (null or IDictionary or IDictionary<string, object> or IScriptObject)
+				&& context.GetMemberAccessor(target).HasMember(context, span, target, name))
+				throw new ScriptRuntimeException(span, $"There is no .{member}, it is .{name}");
+
+			return false;
 		}
 
 		private static LogMessageBag ScribanErrors(string template, object model, MemberRenamerDelegate f = null) => Template.Parse(template).Messages;
