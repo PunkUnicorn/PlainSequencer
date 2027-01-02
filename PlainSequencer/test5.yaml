@@ -1,0 +1,92 @@
+name: comedy night
+
+# This books three acts, lets someone in the audience heckle, and prints the programme. The free APIs need no key:
+#
+#   icanhazdadjoke.com, chucknorris.io and jokeapi.dev (an act each, in test5-acts.yaml)
+#   -> evilinsult.com (the heckler, in test5-heckler.yaml) -> zenquotes.io (something wise to end with)
+#   -> imgflip.com (the poster)
+#
+# It also shows:
+#   recipe and fork together   the acts come back as one list, but nobody writes down what the heckler said except the
+#                              heckler. So the step after the fork still has the acts as its model
+#   skip_if                    for a heckler who can be left out
+#
+# The heckler can be quite rude. For a polite audience: --args is_polite=true
+
+working_directory: "{{args.output ?? 'runoutput'}}/{{run_id}}"
+client_timeout_seconds: 30
+
+sequence:
+  - name: book the acts
+    display_icon: 🎤
+    recipe:
+      file: test5-acts.yaml
+      args:
+        - key: topic
+          value: "{{args.topic ?? 'Programming'}}"
+    new_variables:
+      - key: acts
+        value: '{{this_model}}'
+
+  - name: let someone heckle
+    display_icon: 🍅
+    display_model_title: '{{model.size}} acts'
+    skip_if: '{{args.is_polite}}'
+    fork:
+      file: test5-heckler.yaml
+      args:
+        - key: output
+          value: '{{working_directory}}'
+
+  # The heckler changed nothing here
+  - name: check they are all still here
+    display_icon: ✅
+    display_model_title: '{{model.size}} acts'
+    check:
+      pass_template: '{{model.size == 3}}'
+      fail_info_template: 'Only {{model.size}} of the acts came'
+
+  - name: end on something wise
+    display_icon: 🧘
+    display_model_title: '{{model.size}} acts'
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://zenquotes.io/api/random
+    # [ { "q": "Don't learn to do, but learn in doing.", "a": "Samuel Butler", "h": "..." } ]
+    new_variables:
+      - key: wisdom
+        value: '{{this_model[0]}}'
+
+  # How long the wise words are picks the poster
+  - name: choose a poster
+    display_icon: 🎨
+    display_model_title: '{{wisdom.a}}'
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://api.imgflip.com/get_memes
+    # { "success": true, "data": { "memes": [ { "name": "Two Buttons", "url": "https://i.imgflip.com/1g8my4.jpg", ... }, ... ] } }
+    new_variables:
+      - key: poster
+        value: '{{this_model.data.memes[wisdom.q.size % this_model.data.memes.size]}}'
+
+  - name: print the programme
+    display_icon: 🎫
+    display_model_title: '{{poster.name}}'
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: |
+        TONIGHT
+        {{for act in acts}}
+        {{act.name}}
+          {{act.joke}}
+        {{end}}
+        And finally, {{wisdom.a}}:
+          {{wisdom.q}}
+
+        Poster: {{poster.name}}, {{poster.url}}
+      save:
+        filename: programme.txt

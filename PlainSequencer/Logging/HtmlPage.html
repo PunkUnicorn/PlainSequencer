@@ -43,6 +43,10 @@ ol { list-style: none; margin: 0; padding: 0; }
 .stop.failed::after { content: "\00d7"; display: grid; place-items: center; border-color: var(--fail); background: var(--fail); color: var(--paper); font: 700 1.125rem/0 Arial, sans-serif; }
 .stop.skipped::after { border-style: dotted; border-color: var(--quiet); }
 .stop.skipped > details > summary b { color: var(--quiet); }
+/* A fork leaves the line on a curve, and ends at its own stop */
+.line > .stop.fork { padding-left: 4rem; }
+.stop.fork::after { left: 1.75rem; }
+.stop.fork > details::before { content: ""; position: absolute; left: calc(var(--stop) / 2 - 3px); top: -.125rem; width: 1.375rem; height: 1.5rem; border: 6px solid var(--colour); border-width: 0 0 6px 6px; border-bottom-left-radius: 1.25rem; }
 .stop.end::after { border-radius: 0; left: -.25rem; width: 1.75rem; top: .75rem; height: 1rem; background: var(--colour); }
 .stop.end.failed::after { background: var(--fail); }
 
@@ -62,6 +66,7 @@ summary:hover, details[open] > summary { background: var(--well); }
 pre { margin: 0; max-height: 28rem; overflow: auto; padding: .75rem; background: var(--well); border-radius: .25rem; font: .875rem/1.5 Consolas, "Cascadia Mono", Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
 pre.error { background: var(--fail-well); }
 img { display: block; max-width: 100%; border: 1px solid var(--rule); border-radius: .25rem; }
+.side-run { display: block; width: 100%; height: 26rem; border: 1px solid var(--rule); border-radius: .25rem; }
 .cut { margin: .25rem 0 0; color: var(--quiet); }
 .tries { list-style: decimal; padding-left: 1.5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 

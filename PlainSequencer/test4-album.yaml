@@ -1,0 +1,29 @@
+name: 'put the {{args.animal}} in the album'
+
+# The other trail of test4.yaml, which runs this with its fork step. It can also run by itself:
+#
+#   PlainSequencer --yaml test4-album.yaml --args animal=fox picture=https://randomfox.ca/images/1.jpg
+
+working_directory: "{{args.output ?? 'runoutput'}}"
+client_timeout_seconds: 30
+
+sequence:
+  - name: download the picture
+    display_icon: 💾
+    display_title: 'download the {{args.animal}}'
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: '{{args.picture}}'
+      save:
+        filename: '{{args.animal}}-{{args.picture | string.split "/" | array.last}}'
+        is_content_binary: true
+
+  - name: stick it in
+    display_icon: 📚
+    save:
+      filename: album.html
+      is_append: true
+      content_template: |
+        <figure><img src="{{args.animal}}-{{args.picture | string.split "/" | array.last}}" alt="A {{args.animal}}" height="300"><figcaption>Our {{args.animal}}</figcaption></figure>

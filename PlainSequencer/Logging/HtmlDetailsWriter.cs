@@ -42,6 +42,12 @@ namespace PlainSequencer.Logging
         protected void WriteHeading()
         {
             var steps = run.Steps.Where(step => !step.IsInFailHole).ToArray();
+            if (run.IsShape)
+            {
+                html.Append($"<h1>{Encode(Hide(Title))}</h1><p class=\"outcome\">The recipe's shape, before it runs. {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}</p>");
+                return;
+            }
+
             var fails = steps.Count(step => step.IsFail);
             var took = Duration(finished - run.Started);
 
@@ -59,12 +65,20 @@ namespace PlainSequencer.Logging
 
         protected void WriteStepDetails(StepRecord step)
         {
+            if (step.Shape is not null)
+            {
+                WriteSideRun(step);
+                WriteData("Its settings", step.Shape.Settings);
+                return;
+            }
+
             if (step.IsFail)
                 WriteText("Why it failed", step.FailMessage, "error");
 
             if (step.IsSkipped)
                 html.Append("<p>Skipped, because its skip_if was true. The next step gets what this one was given</p>");
 
+            WriteSideRun(step);
             WriteTries(step);
             WriteData("Given", step.Model);
 
@@ -82,6 +96,36 @@ namespace PlainSequencer.Logging
 
             foreach (var variable in step.NewVariables)
                 WriteData($"New variable {variable.Key}", variable.Value);
+        }
+
+        /// <summary>Its page, in a frame. It's all in this page, as a frame of another file would need that to be kept too, and the page's policy blocks it</summary>
+        private void WriteSideRun(StepRecord step)
+        {
+            if (step.SideRun is not { } side)
+                return;
+
+            if (!side.IsFinished)
+            {
+                // Only while it's running, as the address has gone by the end, and its frame has the same by then
+                if (side.LivePath is not null)
+                    html.Append($"<p><a href=\"{Encode(side.LivePath)}\" target=\"_blank\" rel=\"noopener\">Watch {Encode(Hide(side.File))} as it runs</a></p>");
+                return;
+            }
+
+            // Everything in it has been hidden and encoded already. This is only so that it can be in an attribute
+            var page = HtmlWriter.Write(side.Run, secrets).Replace("&", "&amp;").Replace("\"", "&quot;");
+            var title = $"The {(side.Run.IsShape ? "shape" : "run")} of {Encode(Hide(side.File))}";
+            html.Append($"<h3>{title}</h3><iframe class=\"side-run\" title=\"{title}\" sandbox=\"allow-scripts\" loading=\"lazy\" srcdoc=\"{page}\"></iframe>");
+        }
+
+        /// <summary>One line about a run of another recipe. It still needs its secrets hidden</summary>
+        internal static string SideRunSummary(SideRunRecord side)
+        {
+            if (!side.IsFinished)
+                return side.File;
+
+            var steps = side.Run.Steps.Where(step => !step.IsInFailHole).ToArray();
+            return $"{side.File}, {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}";
         }
 
         /// <summary>Without how long it has taken, so that this only changes when something happens</summary>
@@ -120,6 +164,9 @@ namespace PlainSequencer.Logging
         /// <summary>The name to find it by in the recipe, if its title is shown instead</summary>
         protected string NameIfTitled(StepRecord step) => step.Title is null || step.Title == step.Name ? "" : $"{Encode(Hide(step.Name))}, ";
 
+        /// <summary>Such as ", skipped if {{model.total == 0}}", or blank</summary>
+        protected string SkipIf(StepRecord step) => step.Shape?.SkipIf is string skipIf ? $", skipped if {Encode(DataSnapshot.Shorten(Hide(skipIf)))}" : "";
+
         protected static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
 
         private void WriteTries(StepRecord step)
@@ -144,6 +191,8 @@ namespace PlainSequencer.Logging
         {
             if (run.Result is not null)
                 WriteText(null, run.Result.Data.Text);
+            else if (run.IsShape)
+                html.Append("<p>The recipe hasn't been run, so there is no result</p>");
             else if (run.IsRunning)
                 html.Append("<p>There is no result yet</p>");
             else

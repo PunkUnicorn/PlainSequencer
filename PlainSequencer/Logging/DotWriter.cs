@@ -62,8 +62,9 @@ namespace PlainSequencer.Logging
             }
 
             Line("");
+            // An open arrow leaves the line for good. It can't be dashed, as that is for the fail hole
             foreach (var step in drawn.Where(step => DrawnSteps.Parent(step) is not null))
-                Line($"  {Id(DrawnSteps.Parent(step))} -> {Id(step)} [label={ArrowLabel(step.ModelTitle ?? step.Model.Title)}];");
+                Line($"  {Id(DrawnSteps.Parent(step))} -> {Id(step)} [label={ArrowLabel(step.ModelTitle ?? step.Model?.Title)}{(DrawnSteps.IsBesideLine(step) ? ", arrowhead=vee" : "")}];");
 
             foreach (var step in failHole.Where(step => DrawnSteps.CausedBy(step) is not null))
                 Line($"  {Id(DrawnSteps.CausedBy(step))} -> {Id(step)} [style=dashed, color=\"{FailColour}\"];");
@@ -83,19 +84,31 @@ namespace PlainSequencer.Logging
 
             return Lines(
                 string.IsNullOrWhiteSpace(run.Name) ? "PlainSequencer run" : Shorten(run.Name),
-                run.IsRunning ? HtmlDetailsWriter.RunningSummary(steps)
+                run.IsShape ? $"The recipe's shape, before it runs. {count}{leftOut}"
+                    : run.IsRunning ? HtmlDetailsWriter.RunningSummary(steps)
                     : run.IsSuccess ? $"Succeeded in {took}, after {count}{leftOut}" : $"Failed after {took}. {fails} of {count} failed{leftOut}",
                 run.Error is null ? null : ShortenLines(run.Error));
         }
 
         private void WriteStep(StepRecord step, string indent)
         {
+            if (step.Shape is { } shape)
+            {
+                Line($"{indent}{Id(step)} [label={Quote(Lines(
+                    Shorten(HtmlDetailsWriter.ShownName(step)),
+                    step.Kind,
+                    step.SideRun is null ? null : Shorten(HtmlDetailsWriter.SideRunSummary(step.SideRun)),
+                    shape.ForEach is null ? null : Shorten($"for each of {shape.ForEach}"),
+                    shape.SkipIf is null ? null : Shorten($"skipped if {shape.SkipIf}")))}];");
+                return;
+            }
+
             var item = step.PeerIndex > 0 ? $"{step.PeerIndex} of {step.PeerCount}, " : "";
             var tries = step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
             var doing = HtmlDetailsWriter.Doing(run, step);
             var took = step.IsSkipped ? "skipped" : HtmlWriter.Duration((step.Finished ?? run.Finished ?? DateTime.Now) - step.Started);
 
-            var label = Lines(Shorten(HtmlDetailsWriter.ShownName(step)), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.IsFail ? ShortenLines(step.FailMessage) : null);
+            var label = Lines(Shorten(HtmlDetailsWriter.ShownName(step)), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.SideRun is null ? null : Shorten(HtmlDetailsWriter.SideRunSummary(step.SideRun)), step.IsFail ? ShortenLines(step.FailMessage) : null);
             var colours = step.IsFail ? $", color=\"{FailColour}\", fillcolor=\"#fdeaec\", penwidth=2" : "";
             if (doing is not null && !step.IsFail)
                 colours = $", class={HtmlDetailsWriter.DoingClass(run, step)}, color=\"{BusyColour}\", fillcolor=\"#fdf3e1\", penwidth=2{(step.RetryAt is null ? "" : ", style=\"rounded,filled,dashed\"")}";
@@ -109,11 +122,11 @@ namespace PlainSequencer.Logging
         /// <summary>A run has one result, which every line of steps ends at</summary>
         private void WriteResult(StepRecord[] steps)
         {
-            if (run.Result is null)
+            if (run.Result is null && !run.IsShape)
                 return;
 
             Line("");
-            Line($"  result [label={Quote(Lines("Result", Shorten(run.Result.Data.Title)))}, peripheries=2];");
+            Line($"  result [label={Quote(Lines("Result", run.IsShape ? null : Shorten(run.Result.Data.Title)))}, peripheries=2];");
 
             var parents = steps.Select(step => step.Parent).ToHashSet();
             foreach (var last in steps.Where(step => !parents.Contains(step)))

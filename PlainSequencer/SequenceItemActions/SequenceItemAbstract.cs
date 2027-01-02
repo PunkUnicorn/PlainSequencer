@@ -60,6 +60,8 @@ namespace PlainSequencer.SequenceItemActions
             this.itemActionBuilderFactory = itemActionBuilderFactory;
         }
 
+        internal int UniqueNo => uniqueNo ??= session.TakeUniqueNo();
+
         /// <summary>This step's lines in the progress output</summary>
         private Breadcrumb MakeBreadcrumb() => new Breadcrumb(this, MakeScribanModel());
 
@@ -69,7 +71,7 @@ namespace PlainSequencer.SequenceItemActions
         /// <summary>What this step's templates can see. Anything new here needs to be in BuiltInNames too. They all have the same unique_no, which the step takes the first time</summary>
         protected Dictionary<string, object> MakeScribanModel()
         {
-            uniqueNo ??= session.TakeUniqueNo();
+            _ = UniqueNo;
 
             var retval = new Dictionary<string, object>
             {
@@ -285,7 +287,7 @@ namespace PlainSequencer.SequenceItemActions
         /// <summary>The step that led to this one. Unlike <see cref="Parent"/>, it goes from the fail hole back to what failed</summary>
         internal SequenceItemAbstract CameFrom => Parent as SequenceItemAbstract ?? CausedBy;
 
-        internal PlaceInRun Place => place ??= new PlaceInRun(this);
+        internal PlaceInRun Place => place ??= new PlaceInRun(this, session.SideRunOf);
 
         public IReadOnlyList<ISequenceItemActionHierarchy> Children { get; private set; } = new List<ISequenceItemActionHierarchy>();
 
@@ -347,6 +349,16 @@ namespace PlainSequencer.SequenceItemActions
                 return Children.Cast<ISequenceItemResult>().Any(child => child.IsFail);
             }
         }
+
+        /// <summary>Whether the next step has the model that this one was given, whatever this one did, even fail</summary>
+        protected virtual bool IsModelKept => false;
+
+        private bool IsCarryingOn => IsItemSuccess || IsModelKept || sequenceItem.is_continue_on_failure;
+
+        /// <summary>
+        /// Whether the line of steps from this one stopped at a fail. It only looks as far as the next fan out, as that leaves out its own items that did
+        /// </summary>
+        internal bool IsStoppedByFail => !IsCarryingOn || (Children.Count == 1 && Children[0] is SequenceItemAbstract { PeerIndex: 0, IsStoppedByFail: true });
 
         public Exception Exception { get; private set; }
 
@@ -468,7 +480,9 @@ namespace PlainSequencer.SequenceItemActions
 
         private void ClearFailedResult()
         {
-            if (!sequenceItem.is_continue_on_failure)
+            if (IsModelKept)
+                ActionResult = model;
+            else if (!sequenceItem.is_continue_on_failure)
                 ActionResult = null;
             else
                 ActionResult ??= string.Empty;
@@ -491,8 +505,8 @@ namespace PlainSequencer.SequenceItemActions
             if (!IsItemSuccess)
                 await addToFailHoleAsync(this, MakeScribanModel(), cancelToken);
 
-            if (IsItemSuccess || sequenceItem.is_continue_on_failure)
-                return await CascadeNextActionAsync(addToFailHoleAsync, cancelToken, nextModel);
+            if (IsCarryingOn)
+                return await CascadeNextActionAsync(addToFailHoleAsync, cancelToken, IsModelKept ? model : nextModel);
 
             return nextModel;
         }

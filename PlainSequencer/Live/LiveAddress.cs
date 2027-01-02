@@ -42,6 +42,9 @@ namespace PlainSequencer.Live
             if (string.IsNullOrWhiteSpace(options.Live))
                 return options.IsLiveNoOpen ? "--live-no-open needs --live too, such as --live 8080" : null;
 
+            if (options.IsShape)
+                return "--live can't be used with --shape, as there is no run to watch. Use --html-file or --graph-file instead";
+
             if (Parse(options.Live) is null)
                 return $"--live can't use {options.Live}. It can be a port, such as 8080, or a whole address, such as http://localhost:8080/my-run. It is only for this computer, so the address has to start with http://localhost";
 

@@ -7,24 +7,25 @@ namespace PlainSequencer.SequenceItemSupport
 {
     /// <summary>
     /// Where a step is in the run's tree. It goes by the lists' order, so it's the same whatever order the steps really ran in.
-    /// A fail hole's steps come just after the step that failed, before any that carried on from it
+    /// A fail hole's steps come just after the step that failed, before any that carried on from it. The steps of a side run come just after the one that ran it, before both
     /// </summary>
     public class PlaceInRun : IComparable<PlaceInRun>
     {
-        /// <summary>Two numbers for each step from the first to this one. Whether it starts a fail hole (0) or not (1), then its peer index</summary>
+        /// <summary>Two numbers for each step from the first to this one. Whether it starts a side run (-1), a fail hole (0) or neither (1), then its peer index</summary>
         private readonly int[] steps;
 
-        public PlaceInRun(SequenceItemAbstract step)
+        /// <param name="sideRunOf">For a step in a side run, the place of the step that ran it. Otherwise null</param>
+        public PlaceInRun(SequenceItemAbstract step, PlaceInRun sideRunOf = null)
         {
             var backwards = new List<int>();
             for (var current = step; current is not null; current = current.CameFrom)
             {
                 backwards.Add(current.PeerIndex);
-                backwards.Add(current.CausedBy is null ? 1 : 0);
+                backwards.Add(current.CausedBy is not null ? 0 : current.Parent is null && sideRunOf is not null ? -1 : 1);
             }
 
             backwards.Reverse();
-            steps = backwards.ToArray();
+            steps = (sideRunOf?.steps ?? Array.Empty<int>()).Concat(backwards).ToArray();
             FanOutNo = string.Join("-", steps.Where((number, i) => IsPeerIndex(i) && number > 0));
         }
 
