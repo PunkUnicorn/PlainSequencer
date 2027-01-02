@@ -39,6 +39,9 @@ namespace PlainSequencer.SequenceItemActions
 
         public byte[] BytesResponse { get; protected set; }
 
+        /// <summary>The exact bytes of the result, if they came from outside and may not be text. Otherwise null</summary>
+        internal virtual byte[] ResultBytes => null;
+
         [JsonProperty]
         public string TextResponse { get; protected set; }
 

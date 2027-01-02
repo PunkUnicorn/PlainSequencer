@@ -209,8 +209,10 @@ namespace PlainSequencer.Logging
         {
             var finished = DateTime.Now;
             var result = isResultKept ? item as ISequenceItemResult : null;
-            var data = result is null ? null : DataSnapshot.TryOf(result.ActionResult);
-            var variables = result?.NewVariables.Select(variable => (variable.Key, Value: DataSnapshot.TryOf(variable.Value))).ToArray();
+            // A step that only passes on what it was given, such as a save, would show the same image again
+            var isImageKept = isPictureKept && !ReferenceEquals(result?.ActionResult, item.Model);
+            var data = result is null ? null : DataSnapshot.TryOf(result.ActionResult, isImageKept, (item as SequenceItemAbstract)?.ResultBytes);
+            var variables = result?.NewVariables.Select(variable => (variable.Key, Value: DataSnapshot.TryOf(variable.Value, isPictureKept))).ToArray();
 
             Change(item, step =>
             {

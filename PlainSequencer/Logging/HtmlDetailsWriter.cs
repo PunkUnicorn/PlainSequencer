@@ -228,7 +228,36 @@ namespace PlainSequencer.Logging
                 html.Append("<p>There is no result, because the run failed. To have whatever it got to, set is_output_after_failure in the recipe</p>");
         }
 
-        private void WriteData(string heading, DataSnapshot data) => WriteText(heading, data.Text);
+        private void WriteData(string heading, DataSnapshot data)
+        {
+            if (data.Image is null)
+            {
+                WriteText(heading, data.Text);
+                return;
+            }
+
+            var encodedHeading = Encode(Hide(heading));
+            html.Append($"<h3>{encodedHeading}</h3>");
+            WriteImage(encodedHeading, data.Image);
+
+            // The text of an svg is worth having too, but for the others it only says that it's binary
+            if (data.Image.IsSvg && !data.IsBinary)
+                WriteText(null, data.Text);
+        }
+
+        private void WriteImage(string encodedName, ImageData image)
+        {
+            var about = $"{(image.IsSvg ? "svg" : image.Format)}, {image.Length.ToString("N0", CultureInfo.InvariantCulture)} bytes";
+            if (image.Bytes is null)
+            {
+                html.Append($"<p class=\"cut\">An image ({about}), which is too big to show here. Use a save in the recipe to get it</p>");
+                return;
+            }
+
+            // Anything that an svg has in it can be seen in the page's source, as well as in the image
+            var bytes = image.IsSvg ? Encoding.UTF8.GetBytes(Hide(Encoding.UTF8.GetString(image.Bytes))) : image.Bytes;
+            html.Append($"<p>An image ({about})</p><img alt=\"{encodedName}\" src=\"data:image/{image.Format};base64,{Convert.ToBase64String(bytes)}\">");
+        }
 
         private void WriteText(string heading, string text, string cssClass = "")
         {
