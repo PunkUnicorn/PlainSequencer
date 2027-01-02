@@ -29,10 +29,21 @@ namespace PlainSequencer.Logging
 
         public static string Write(RunRecord run, SecretHider secrets) => new HtmlWriter(run, secrets).Write();
 
+        /// <summary>What the page says until the run ends. If it's killed, nothing can write any more, so this is what is left</summary>
+        public static string WriteUnfinished(string name, string runId, SecretHider secrets)
+            => new HtmlWriter(new RunRecord { Name = name, RunId = runId, Started = DateTime.Now }, secrets).WriteUnfinished();
+
+        private string WriteUnfinished()
+        {
+            WriteTitle();
+            html.Append("<p class=\"outcome\">This run didn't finish</p>");
+            WriteWhen();
+            html.Append("<p>PlainSequencer writes what happened here when a run ends. Either it's still going, or something ended PlainSequencer before it could, such as Task Manager or a power cut</p>");
+            return FillPage();
+        }
+
         private string Write()
         {
-            var page = ReadResource("PlainSequencer.Logging.HtmlPage.html").Split(new[] { "<!--title-->", "<!--body-->" }, StringSplitOptions.None);
-
             WriteHeading();
             WriteTools();
             WriteLines(nextSteps[null].Where(step => !step.IsInFailHole).ToArray(), isMain: true);
@@ -46,6 +57,12 @@ namespace PlainSequencer.Logging
                     WriteLines(first.ToArray(), isMain: false);
             }
 
+            return FillPage();
+        }
+
+        private string FillPage()
+        {
+            var page = ReadResource("PlainSequencer.Logging.HtmlPage.html").Split(new[] { "<!--title-->", "<!--body-->" }, StringSplitOptions.None);
             return page[0] + Encode(Hide(Title)) + page[1] + html + page[2];
         }
 
@@ -134,8 +151,8 @@ namespace PlainSequencer.Logging
 
             var side = step.SideRun is null ? "" : $", {Encode(DataSnapshot.Shorten(Hide(SideRunSummary(step.SideRun))))}";
 
-            html.Append($"<li class=\"stop{(DrawnSteps.IsBesideLine(step) ? " fork" : "")}{(step.IsFail ? " failed" : step.IsSkipped ? " skipped" : "")}\"><details><summary>");
-            html.Append($"<span class=\"name\"><b>{EncodedName(step)}</b><span>{NameIfTitled(step)}{Encode(step.Kind)}{side}{Conditions(step)}{GoesAndTries(step)}</span>{fail}</span>");
+            html.Append($"<li class=\"stop{(DrawnSteps.IsBesideLine(step) ? " fork" : "")}{(step.IsFail ? " failed" : step.IsSkipped ? " skipped" : step.IsStopped ? " stopped" : "")}\"><details><summary>");
+            html.Append($"<span class=\"name\"><b>{EncodedName(step)}</b><span>{NameIfTitled(step)}{Encode(step.Kind)}{side}{Conditions(step)}{GoesAndTries(step)}{(step.IsStopped ? ", stopped" : "")}</span>{fail}</span>");
             html.Append(run.IsShape ? "<span></span><span></span></summary><div class=\"inside\">"
                 : $"<span class=\"time\">{(step.IsSkipped ? "Skipped" : Duration(stepFinished - step.Started))}</span>{TimeSpanBar(step.Started, stepFinished)}</summary><div class=\"inside\">");
 
@@ -146,8 +163,8 @@ namespace PlainSequencer.Logging
 
         private void WriteResult()
         {
-            var isFail = !run.IsSuccess;
-            html.Append($"<li class=\"stop end{(isFail ? " failed" : "")}\"><details open><summary><span class=\"name\"><b>Result</b></span></summary><div class=\"inside\">");
+            var isFail = !run.IsSuccess && !run.IsStopped;
+            html.Append($"<li class=\"stop end{(isFail ? " failed" : run.IsStopped ? " stopped" : "")}\"><details open><summary><span class=\"name\"><b>Result</b></span></summary><div class=\"inside\">");
 
             WriteResultDetails();
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PlainSequencer.SequenceItemActions
@@ -15,7 +16,9 @@ namespace PlainSequencer.SequenceItemActions
         /// <param name="startInfo">The program and its arguments</param>
         /// <param name="directory">Where to run it, which is made if it doesn't exist</param>
         /// <param name="isUtf8Console">True for programs that use their console's encoding, which on Windows isn't utf-8 otherwise. It takes a little longer</param>
-        public static async Task<Result> ExecuteAsync(ProcessStartInfo startInfo, string input, string directory, bool isUtf8Console = false)
+        /// <param name="started">Gets its process id</param>
+        /// <param name="cancelToken">Ends the program, and everything that it started</param>
+        public static async Task<Result> ExecuteAsync(ProcessStartInfo startInfo, string input, string directory, bool isUtf8Console = false, Action<int> started = null, CancellationToken cancelToken = default)
         {
             var outputLines = new List<string>();
             var errorOutputLines = new List<string>();
@@ -45,10 +48,41 @@ namespace PlainSequencer.SequenceItemActions
             process.ErrorDataReceived += (sender, e) => { if (e.Data != null) errorOutputLines.Add(e.Data); };
 
             process.Start();
+            using var job = WindowsJob.TryMake(process);
+            started?.Invoke(process.Id);
 
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
+            try
+            {
+                await GiveInputAndWaitAsync(process, input).WaitAsync(cancelToken);
+
+                // In a terminal, Ctrl+C can end the program just before it's known about here
+                if (process.ExitCode == EndedByCtrlC && !OperatingSystem.IsWindows())
+                    await Task.Delay(200, cancelToken);
+            }
+            catch (OperationCanceledException)
+            {
+                await StopAsync(process);
+                throw;
+            }
+
+            job?.LetGo();
+            process.CancelOutputRead();
+            process.CancelErrorRead();
+
+            var error = string.Join(Environment.NewLine, errorOutputLines);
+            if (failMark is not null)
+                Utf8Console.ThrowIfNotStarted(error, failMark);
+
+            return new Result(process.ExitCode, string.Join(Environment.NewLine, outputLines), error);
+        }
+
+        private const int EndedByCtrlC = 130;
+
+        private static async Task GiveInputAndWaitAsync(Process process, string input)
+        {
             try
             {
                 await using var standardInput = process.StandardInput;
@@ -61,14 +95,22 @@ namespace PlainSequencer.SequenceItemActions
 
             // This also waits for the last of its output
             await process.WaitForExitAsync();
-            process.CancelOutputRead();
-            process.CancelErrorRead();
+        }
 
-            var error = string.Join(Environment.NewLine, errorOutputLines);
-            if (failMark is not null)
-                Utf8Console.ThrowIfNotStarted(error, failMark);
+        private static async Task StopAsync(Process process)
+        {
+            try
+            {
+                // In a terminal, Ctrl+C goes to the program as well, which may have something to tidy up. On Windows it's in a console of its own, so has no idea
+                if (!OperatingSystem.IsWindows())
+                    await Task.WhenAny(process.WaitForExitAsync(), Task.Delay(TimeSpan.FromSeconds(1)));
 
-            return new Result(process.ExitCode, string.Join(Environment.NewLine, outputLines), error);
+                process.Kill(entireProcessTree: true);
+            }
+            catch (Exception)
+            {
+                // It has already finished
+            }
         }
     }
 }

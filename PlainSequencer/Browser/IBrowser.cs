@@ -17,7 +17,8 @@ namespace PlainSequencer.Browser
     /// <param name="ExecutablePath">The program of a browser based on Chromium, or null to find the Channel's</param>
     /// <param name="Session">From <see cref="IBrowserPage.GetSessionAsync"/>, or null to start without one</param>
     /// <param name="MaxWait">How long to wait for each thing, before it fails</param>
-    public record BrowserPageOptions(string Channel, string ExecutablePath, bool IsVisible, string Session, TimeSpan MaxWait);
+    /// <param name="Started">Gets the browser's process id, if this page is what started it and the id can be found. Can be null</param>
+    public record BrowserPageOptions(string Channel, string ExecutablePath, bool IsVisible, string Session, TimeSpan MaxWait, Action<int> Started = null);
 
     /// <summary>Every one of these waits for what it needs to be there, and throws if it never is</summary>
     public interface IBrowserPage : IAsyncDisposable

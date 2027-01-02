@@ -42,7 +42,7 @@ namespace PlainSequencer.SequenceItemActions
 				? JsonConvert.SerializeObject(model)
 				: "";
 
-			TextResponse = await ProcessExecuteAsync(sequenceItem.run, workingExec, workingArgs, itsStandardInput);
+			TextResponse = await ProcessExecuteAsync(sequenceItem.run, workingExec, workingArgs, itsStandardInput, cancelToken);
 			BytesResponse = GetBytes(TextResponse);
 			ActionResult = GetResponseItems(logProgress, this, TextResponse);
 
@@ -58,9 +58,9 @@ namespace PlainSequencer.SequenceItemActions
 		/// <param name="workingArgs">The executables command arguments</param>
 		/// <param name="inputmodel">Data to pass through to the running program as its stdin</param>
 		/// <returns>The contents of the executables stdout</returns>
-		private async Task<string> ProcessExecuteAsync(Run run, string workingExec, string workingArgs, string inputmodel)
+		private async Task<string> ProcessExecuteAsync(Run run, string workingExec, string workingArgs, string inputmodel, CancellationToken cancelToken)
 		{
-			var (exitCode, output, errorDetail) = await ProcessRunner.ExecuteAsync(new ProcessStartInfo(workingExec, workingArgs), inputmodel, session.CommandDirectory, isUtf8Console: true);
+			var (exitCode, output, errorDetail) = await ProcessRunner.ExecuteAsync(new ProcessStartInfo(workingExec, workingArgs), inputmodel, session.CommandDirectory, isUtf8Console: true, id => ShowProcess(workingExec, id), cancelToken);
 			var hasErrorDetail = errorDetail.Length > 0;
 
 			if (exitCode != 0 && !run.is_ignore_exitcode)

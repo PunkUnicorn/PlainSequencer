@@ -42,6 +42,9 @@ namespace PlainSequencer.SequenceItemActions
         public string Success => Line(item.success_breadcrumb, new SequenceItem().success_breadcrumb);
         public string Skipped => Line(item.skip_breadcrumb, new SequenceItem().skip_breadcrumb);
 
+        /// <summary>Not a setting, as it's only for when the whole run is stopped</summary>
+        public string Stopped => Line(null, "{{run_id}} - {{breadcrumb}} - Stopped");
+
         public StepTitles MakeTitles() => new StepTitles(ParseTitle(item.display_title), ParseTitle(item.display_model_title));
 
         /// <summary>Left as it was written, because changing its spaces could stop a secret in it from being found and hidden</summary>

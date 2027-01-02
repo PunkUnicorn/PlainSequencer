@@ -80,6 +80,9 @@ namespace PlainSequencer.Graphs
         /// <summary>Whether it is the interactive web page, which shows the most about each step</summary>
         internal static bool IsPage(string filename) => Format(filename) == pageFormat;
 
+        /// <summary>Whether it is DOT notation</summary>
+        internal static bool IsNotation(string filename) => textFormats.Contains(Format(filename));
+
         private static bool IsImage(string filename) => imageFormats.Contains(Format(filename));
 
         private static string Format(string filename) => Path.GetExtension(filename).TrimStart('.').ToLowerInvariant();

@@ -5,6 +5,7 @@ using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace PlainSequencer.Asking
@@ -67,13 +68,15 @@ namespace PlainSequencer.Asking
                 .Where(step => step?.ask is not null);
 
         /// <summary>Asks it everywhere, and waits for the first answer. The time to answer starts once it's in front of someone</summary>
-        public async Task<Answer> AskAsync(Question question)
+        public async Task<Answer> AskAsync(Question question, CancellationToken cancelToken = default)
         {
             lock (changeLock)
             {
                 asked.Add(question);
                 Changed(question);
             }
+
+            using var stopping = cancelToken.Register(() => TryAnswer(question, new Answer(null, AnsweredBy.Stopped)));
 
             if (isPage)
                 question.SetShown();

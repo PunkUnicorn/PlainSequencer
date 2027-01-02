@@ -513,6 +513,31 @@ fail_hole:
         }
 
         [Fact]
+        public async Task StoppingTheRun_StopsWaiting_AndClosesTheBrowser()
+        {
+            var stopper = new PlainSequencer.Stuff.RunStopper();
+            var picture = Path.Combine(folder, "ready.png");
+            var filename = Path.Combine(folder, "stop.yaml");
+            File.WriteAllText(filename, $"working_directory: '{folder}'\nsequence:\n  - name: look\n    browser:\n      url: '{shop.Url}/basket'\n      max_wait_seconds: 600\n      actions:\n        - screenshot: ready.png\n        - wait_for: '#not-there'\n");
+
+            var stopping = Task.Run(async () =>
+            {
+                while (!File.Exists(picture))
+                    await Task.Delay(20);
+                stopper.TryStop();
+            });
+            var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = filename }, jitBrowserStep: new JitBrowserStep(BuiltFolder), stopper: stopper);
+            await stopping;
+
+            result.IsSuccess.Should().BeFalse();
+            result.Progress.Should().Contain("- Stopped");
+            Directory.GetFiles(folder, "failed*").Should().BeEmpty();
+
+            var id = int.Parse(Regex.Match(result.Progress, @"look - Running (msedge|chrome) as process (\d+)").Groups[2].Value);
+            System.Threading.SpinWait.SpinUntil(() => !System.Diagnostics.Process.GetProcesses().Any(process => process.Id == id && !process.HasExited), TimeSpan.FromSeconds(30)).Should().BeTrue();
+        }
+
+        [Fact]
         public async Task PagesOpenedAtOnce_ShareABrowser()
         {
             var jitBrowserStep = new JitBrowserStep(BuiltFolder);

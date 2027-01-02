@@ -715,7 +715,7 @@ sequence:
 
             exitCode.Should().Be(0);
             stdErr.Should().BeEmpty();
-            stdOut.Should().StartWith("my run - first").And.Contain("title my journey").And.Contain("first->second:one").And.Contain("second->Result:two");
+            stdOut.Should().MatchRegex(@"^PlainSequencer is process \d+\r?\nmy run - first").And.Contain("title my journey").And.Contain("first->second:one").And.Contain("second->Result:two");
             stdOut.TrimEnd().Should().EndWith("\"two\"");
         }
 
@@ -739,7 +739,7 @@ sequence:
             exitCode.Should().Be(0);
             stdErr.Should().BeEmpty();
             stdOut.Trim().Should().Be("\"two\"");
-            File.ReadAllText(progressFile).Should().StartWith("my run - first").And.Contain("second->Result:two");
+            File.ReadAllText(progressFile).Should().MatchRegex(@"^PlainSequencer is process \d+\r?\nmy run - first").And.Contain("second->Result:two");
         }
 
         [Theory]
@@ -762,7 +762,8 @@ sequence:
                 lines.Where(line => line.StartsWith("my run - ")).Should().Equal(
                     "my run - first - Started", "my run - first - Success", "my run - second - Started", "my run - second - Success");
                 lines.Contains("Transforming model...").Should().Be(isDetailExpected);
-                (lines.Length > 4).Should().Be(isDetailExpected);
+                lines[0].Should().StartWith("PlainSequencer is process ");
+                (lines.Length > 5).Should().Be(isDetailExpected);
                 progress.Substring(diagramStart).Should().Contain("Transforming model...");
             }
         }

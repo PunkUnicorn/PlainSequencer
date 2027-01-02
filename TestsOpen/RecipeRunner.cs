@@ -31,9 +31,9 @@ namespace TestsOpen
             public string Notation;
         }
 
-        public static Result Run(CommandLineOptions options, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null, IKeyboard keyboard = null, TypingLine typingLine = null)
+        public static Result Run(CommandLineOptions options, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null, IKeyboard keyboard = null, TypingLine typingLine = null, RunStopper stopper = null)
         {
-            using var container = AutofacTestSession.ConfigureTestSession(options, httpClientProvider, jitBrowserStep, graphDrawer, livePage, keyboard, typingLine);
+            using var container = AutofacTestSession.ConfigureTestSession(options, httpClientProvider, jitBrowserStep, graphDrawer, livePage, keyboard, typingLine, stopper);
             var app = container.Resolve<IApplication>();
 
             // Task.Run keeps this off xUnit's own few threads. Waiting on one while needing another makes tests that run together hold each other up

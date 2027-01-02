@@ -22,7 +22,7 @@ namespace TestsShared
         private static ConsoleOutputterTest testOutput => new ConsoleOutputterTest();
         public static string TestOutput => testOutput.Output;
 
-        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null, IKeyboard keyboard = null, TypingLine typingLine = null)
+        public static IContainer ConfigureTestSession(CommandLineOptions testOptions, IHttpClientProvider httpClientProvider = null, JitBrowserStep jitBrowserStep = null, GraphDrawer graphDrawer = null, LivePage livePage = null, IKeyboard keyboard = null, TypingLine typingLine = null, RunStopper stopper = null)
         {
             var builder = new ContainerBuilder();
 
@@ -76,6 +76,9 @@ namespace TestsShared
 
             if (livePage != null)
                 builder.RegisterInstance(livePage);
+
+            if (stopper != null)
+                builder.RegisterInstance(stopper);
 
             return builder.Build();
         }

@@ -51,17 +51,24 @@ namespace PlainSequencer.Logging
             var fails = steps.Count(step => step.IsFail);
             var took = Duration(finished - run.Started);
 
-            html.Append($"<h1>{Encode(Hide(Title))}</h1>");
+            WriteTitle();
             html.Append(run.IsRunning
                 ? $"<p class=\"outcome\">{RunningSummary(steps)}</p>"
+                : run.IsStopped
+                ? $"<p class=\"outcome\">{StoppedSummary(steps, took)}</p>"
                 : run.IsSuccess
                 ? $"<p class=\"outcome\">Succeeded in {took}, after {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}</p>"
                 : $"<p class=\"outcome\"><span class=\"fail-text\">Failed</span> after {took}. {fails} of {Count(steps.Length, "step")} failed{DrawnSteps.CountLeftOut(steps)}</p>");
-            html.Append($"<p class=\"when\">Run {Encode(Hide(run.RunId))}, started {run.Started.ToString("d MMMM yyyy 'at' HH:mm:ss", CultureInfo.InvariantCulture)}</p>");
+            WriteWhen();
 
             if (run.Error is not null)
                 WriteText("What stopped it", run.Error, "error");
         }
+
+        protected void WriteTitle() => html.Append($"<h1>{Encode(Hide(Title))}</h1>");
+
+        protected void WriteWhen()
+            => html.Append($"<p class=\"when\">Run {Encode(Hide(run.RunId))}, started {run.Started.ToString("d MMMM yyyy 'at' HH:mm:ss", CultureInfo.InvariantCulture)}</p>");
 
         protected void WriteStepDetails(StepRecord step)
         {
@@ -74,6 +81,9 @@ namespace PlainSequencer.Logging
 
             if (step.IsFail)
                 WriteText("Why it failed", step.FailMessage, "error");
+
+            if (step.IsStopped)
+                html.Append("<p>The run was stopped while this was partway through</p>");
 
             if (step.IsSkipped)
                 html.Append("<p>Skipped, because its skip_if was true. The next step gets what this one was given</p>");
@@ -165,6 +175,12 @@ namespace PlainSequencer.Logging
             return $"Running. {Count(steps.Length, "step")} so far{(fails > 0 ? $", {fails} failed" : "")}{DrawnSteps.CountLeftOut(steps)}";
         }
 
+        internal static string StoppedSummary(StepRecord[] steps, string took)
+        {
+            var fails = steps.Count(step => step.IsFail);
+            return $"Stopped partway, after {took}. {Count(steps.Length, "step")} started{(fails > 0 ? $", {fails} failed" : "")}{DrawnSteps.CountLeftOut(steps)}";
+        }
+
         /// <summary>What a step is doing now, or null if it or the whole run has finished. The same goes for how long it has taken</summary>
         internal static string Doing(RunRecord run, StepRecord step)
         {
@@ -208,7 +224,8 @@ namespace PlainSequencer.Logging
 
         private void WriteTries(StepRecord step)
         {
-            if (step.Attempts.Count < 2)
+            // One that was waiting to retry still has to say why
+            if (step.Attempts.Count < 2 && !(step.IsStopped && step.Attempts.Any(attempt => attempt.FailMessage != "Stopped")))
                 return;
 
             html.Append("<h3>Tries</h3><ol class=\"tries\">");
@@ -232,6 +249,8 @@ namespace PlainSequencer.Logging
                 html.Append("<p>The recipe hasn't been run, so there is no result</p>");
             else if (run.IsRunning)
                 html.Append("<p>There is no result yet</p>");
+            else if (run.IsStopped)
+                html.Append("<p>There is no result, because the run was stopped partway</p>");
             else
                 html.Append("<p>There is no result, because the run failed. To have whatever it got to, set is_output_after_failure in the recipe</p>");
         }

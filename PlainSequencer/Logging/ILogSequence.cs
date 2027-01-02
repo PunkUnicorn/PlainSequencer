@@ -16,9 +16,12 @@ namespace PlainSequencer.Logging
 
         /// <summary>The whole run is over, including its fail hole</summary>
         /// <param name="error">What stopped it, rather than failing a step, or null</param>
-        void EndRun(bool isSuccess, string error);
+        /// <param name="isStopped">Someone stopped it partway</param>
+        void EndRun(bool isSuccess, string error, bool isStopped = false);
 
         void StartItem(ISequenceItemAction item);
+        /// <summary>The run is stopping, and this step was partway through. It still needs to be finished</summary>
+        void StopItem(ISequenceItemAction item);
         /// <summary>The fail hole is about to run for this step. It only runs for one at a time, so its steps are for this one until the next call</summary>
         void StartFailHole(ISequenceItemAction failedStep);
         /// <summary>Shows where the run has got to in the progress output. It isn't part of the diagram</summary>

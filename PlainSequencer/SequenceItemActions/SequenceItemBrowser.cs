@@ -58,7 +58,7 @@ namespace PlainSequencer.SequenceItemActions
                 channel = OperatingSystem.IsWindows() ? "msedge" : "chrome";
 
             var isPath = executablePath.Length > 0;
-            options = new BrowserPageOptions(isPath ? null : channel, isPath ? executablePath : null, browser.is_visible, FindSession(Fill(browser.session)), TimeSpan.FromSeconds(browser.max_wait_seconds ?? DefaultMaxWaitSeconds));
+            options = new BrowserPageOptions(isPath ? null : channel, isPath ? executablePath : null, browser.is_visible, FindSession(Fill(browser.session)), TimeSpan.FromSeconds(browser.max_wait_seconds ?? DefaultMaxWaitSeconds), id => ShowProcess(isPath ? executablePath : channel, id));
         }
 
         /// <summary>Finds mistakes before any of the actions are done</summary>
@@ -149,14 +149,14 @@ namespace PlainSequencer.SequenceItemActions
             // Each attempt has a new page, so that whatever was wrong with the last one isn't still there.
             // What it reads is also there for the templates of its later actions
             scribanModel["read"] = read = new Dictionary<string, object>();
-            await using var page = await JitBrowserStep.Get().OpenPageAsync(options);
+            await using var page = await JitBrowserStep.Get().OpenPageAsync(options).WaitAsync(cancelToken);
             try
             {
-                await GoToAsync(page);
+                await GoToAsync(page).WaitAsync(cancelToken);
                 foreach (var action in sequenceItem.browser.actions ?? new())
-                    await DoActionAsync(page, action);
+                    await DoActionAsync(page, action).WaitAsync(cancelToken);
             }
-            catch (Exception e) when (!IsRetryLeft || NoRetryException.IsIn(e))
+            catch (Exception e) when (!cancelToken.IsCancellationRequested && (!IsRetryLeft || NoRetryException.IsIn(e)))
             {
                 await TryScreenshotFailAsync(page);
                 throw;

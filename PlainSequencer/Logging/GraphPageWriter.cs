@@ -146,7 +146,7 @@ namespace PlainSequencer.Logging
             var item = step.PeerIndex > 0 ? $"{step.PeerIndex} of {step.PeerCount}, " : "";
             var took = step.IsSkipped ? "skipped" : Duration((step.Finished ?? finished) - step.Started);
             var about = run.IsShape ? (step.Shape.ForEach is string forEach ? $", for each of {Encode(DataSnapshot.Shorten(Hide(forEach)))}" : "") + Conditions(step)
-                : Doing(run, step) is string doing ? $", {doing}" : $"{GoesAndTries(step)}, {took}";
+                : Doing(run, step) is string doing ? $", {doing}" : $"{GoesAndTries(step)}{(step.IsStopped ? ", stopped after" : ",")} {took}";
             var cssClass = step.IsFail ? "failed" : DoingClass(run, step);
             var side = step.SideRun is null ? "" : $", {Encode(DataSnapshot.Shorten(Hide(SideRunSummary(step.SideRun))))}";
             var failHole = step.IsInFailHole ? ", in the fail hole" : "";
