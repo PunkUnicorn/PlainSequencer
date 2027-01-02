@@ -263,6 +263,7 @@ sequence:
         [InlineData("test5.yaml")]
         [InlineData("test5-acts.yaml")]
         [InlineData("test5-heckler.yaml")]
+        [InlineData("test6.yaml")]
         public void OurOwnRecipes_HaveNoHints(string name)
         {
             var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = Path.Combine(AppContext.BaseDirectory, name), IsCheckRecipe = true, Args = Array.Empty<string>() }, new CannedApis());

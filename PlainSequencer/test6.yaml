@@ -1,0 +1,172 @@
+name: the long weekend planner
+
+# This works out every long weekend that's coming up, and which days to book off work to get it. Then it asks whether the boss's
+# country is on holiday that day too, as nobody will notice then. The free APIs need no key:
+#
+#   time.now (what the date is) -> randomapi.dev (the next public holidays)
+#   -> randomapi.dev again, for each long weekend (whether the boss is off too)
+#
+# It also shows:
+#   date.parse       turns text into a date. JSON has no dates of its own, so an API's are always text. Scriban's date functions
+#                    can take the text, but comparing it or taking it away from another date needs a real date
+#   date.add_days    counts forwards and backwards through the calendar
+#   date.to_string   writes a date, such as "%F" for 2027-03-26, or "%A %d %B" for Friday 26 March
+#   { a - b }.days   how many days are between two dates
+#
+# For another country: --args country=US zone=America/New_York boss=GB
+
+working_directory: "{{args.output ?? 'runoutput'}}/{{run_id}}"
+client_timeout_seconds: 30
+
+sequence:
+  # It could be tomorrow there already, so this doesn't use the computer's own date
+  - name: ask what day it is
+    display_icon: 🕰️
+    display_title: 'what day is it in {{args.zone ?? "Europe/London"}}'
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://time.now/developer/api/time
+      query:
+        - key: timezone
+          value: '{{args.zone ?? "Europe/London"}}'
+    # { "datetime": "2027-01-02T09:44:28.727806+00:00", "timezone": "Europe/London", "week_number": 53, ... }
+    new_variables:
+      # Only the date. Parsing all of it would change it to this computer's time zone, which can be a different day
+      - key: today
+        value: '{{this_model.datetime | string.slice 0 10}}'
+
+  - name: find the holidays
+    display_icon: 🎉
+    display_title: 'holidays in {{args.country ?? "GB"}}'
+    display_model_title: '{{today | date.to_string "%A %d %B %Y"}}'
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://randomapi.dev/api/holidays/next
+      query:
+        - key: country
+          value: '{{args.country ?? "GB"}}'
+        - key: from
+          value: '{{today}}'
+        - key: count
+          value: 8
+    # { "data": [ { "date": "2026-12-26", "name": "Boxing Day", "weekday": "Saturday", "observed": "2026-12-28", ... }, ... ], ... }
+    # observed is the day off instead, when the holiday is at a weekend. Otherwise it's null
+
+  # A holiday on a Tuesday needs the Monday off, and one on a Thursday needs the Friday. Then it looks backwards and forwards from
+  # the holiday for as long as there is no work, which finds both ends, and joins up Good Friday and Easter Monday
+  - name: plan the long weekends
+    display_icon: 🗓️
+    display_model_title: '{{model.data.size}} holidays'
+    transform:
+      new_model_template: |
+        {{
+        holidays = []
+        for holiday in model.data
+          holidays = holidays | array.add (holiday.observed ?? holiday.date)
+        end
+
+        # Whether there is no work on a date. %u is 1 for a Monday, up to 7 for a Sunday
+        func is_off(day)
+          text = day | date.to_string "%F"
+          ret (day | date.to_string "%u" | string.to_int) > 5 || (holidays | array.contains text) || (leave | array.contains text)
+        end
+
+        weekends = []
+        last_back = today | date.parse
+        for holiday in model.data
+          day = holidays[for.index] | date.parse
+          # The one before can have this holiday in it too
+          if day < last_back
+            continue
+          end
+
+          gaps = []
+          case (day | date.to_string "%u" | string.to_int)
+            when 2
+              gaps = [-1]
+            when 3
+              gaps = [1, 2]
+            when 4
+              gaps = [1]
+          end
+          leave = []
+          for gap in gaps
+            text = day | date.add_days gap | date.to_string "%F"
+            if !(holidays | array.contains text)
+              leave = leave | array.add text
+            end
+          end
+
+          first = day
+          while is_off (first | date.add_days (-1))
+            first = first | date.add_days (-1)
+          end
+          back = day
+          while is_off back
+            back = back | date.add_days 1
+          end
+          last_back = back
+
+          day_text = day | date.to_string "%F"
+          first_text = first | date.to_string "%F"
+          back_text = back | date.to_string "%F"
+          weekends = weekends | array.add {
+            holiday: holiday.name,
+            on: day_text,
+            starts: first_text,
+            work_on: back_text,
+            days_off: (back - first).days,
+            days_to_go: (first - (today | date.parse)).days,
+            book: leave
+          }
+        end
+        }}
+        {{ weekends | object.to_json }}
+
+  # Everything from here on happens once for each long weekend
+  - name: ask about the boss
+    display_icon: 🕵️
+    display_title: 'is {{args.boss ?? "US"}} off on {{model.on | date.to_string "%d %B"}}'
+    display_model_title: '{{model.holiday}}'
+    is_fan_out: true
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://randomapi.dev/api/holidays/check
+      query:
+        - key: country
+          value: '{{args.boss ?? "US"}}'
+        - key: date
+          value: '{{model.on}}'
+    # { "data": { "countryName": "Germany", "date": "2026-12-25", "isPublicHoliday": true, "holiday": { "name": "Christmas Day", ... } }, ... }
+    new_variables:
+      - key: weekend
+        value: '{{model}}'
+
+  - name: write the leave request
+    display_icon: 🏖️
+    display_title: '{{weekend.days_off}} days for {{weekend.holiday}}'
+    display_model_title: '{{model.data.holiday.name ?? "no holiday"}}'
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: |
+        {{weekend.holiday | string.upcase}}, {{if weekend.days_to_go > 0}}in {{weekend.days_to_go}} days{{else}}right now{{end}}
+        {{weekend.days_off}} days off, from {{weekend.starts | date.to_string "%A %d %B %Y"}}
+        Back at work on {{weekend.work_on | date.to_string "%A %d %B %Y"}}
+        {{~ if weekend.book.size == 0 ~}}
+        No leave needed
+        {{~ else ~}}
+        Please may I have {{for day in weekend.book}}{{if !for.first}} and {{end}}{{day | date.to_string "%A %d %B"}}{{end}} off?
+        {{~ end ~}}
+        {{~ if model.data.isPublicHoliday ~}}
+        The boss is off for {{model.data.holiday.name}}, so nobody will notice
+        {{~ else ~}}
+        The boss has to work that day ({{model.data.countryName}}), so look sorry
+        {{~ end ~}}
+      save:
+        filename: '{{weekend.on}} leave request.txt'
