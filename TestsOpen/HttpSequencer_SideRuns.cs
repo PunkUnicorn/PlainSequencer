@@ -162,6 +162,16 @@ sequence:
         }
 
         [Fact]
+        public void RunId_SaysWhichRunItIsPartOf_AndCanEndAFilename()
+        {
+            Write("side.yaml", "sequence:\n  - name: one\n    transform: { new_model_template: '\"{{run_id}}\"' }\n");
+            var run = Output(Run("run_id: '12345678'\nsequence:\n  - name: aside\n    recipe: { file: side.yaml }\n"));
+
+            ((string)run).Should().MatchRegex("^12345678-[0-9]+$");
+            Path.GetExtension((string)run).Should().BeEmpty();
+        }
+
+        [Fact]
         public void Cookies_AreSharedWithTheMainRecipe_SoThatItCanSignInForIt()
         {
             using var server = new HttpListener();
