@@ -159,7 +159,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb`, `display_title` and `display_model_title` | The same as a `breadcrumb`, and the `breadcrumb` itself |
 | `fan_out_model` | The usual, but from before the fan out, so `model` is the whole list |
 | `python_exec`, `browser_channel` and `browser_executable_path`, at the top of the recipe | The usual, from the step that uses them |
-| `working_directory` and `command_directory`, at the top of the recipe | Only a few things, as no step has started yet |
+| `run_id`, `working_directory` and `command_directory`, at the top of the recipe | Only a few things, as no step has started yet |
 | `stderr_template`, in the `fail_hole` | The usual, from the step that failed |
 
 <details>
@@ -219,9 +219,9 @@ They have the usual, with these differences:
 </details>
 
 <details>
-<summary><b>Folders at the top of the recipe:</b> the few things they can use</summary>
+<summary><b>The run ID and folders at the top of the recipe:</b> the few things they can use</summary>
 
-`working_directory` and `command_directory` can use `args`, `command_args`, `run_id`, `start_directory`, `is_windows` and `now`. `command_directory` can use `working_directory` too.
+`run_id`, `working_directory` and `command_directory` can use `args`, `command_args`, `start_directory`, `is_windows` and `now`. The two folders can use `run_id` too, and `command_directory` can use `working_directory`.
 
 </details>
 
@@ -231,7 +231,7 @@ They have the usual, with these differences:
 - Names: a step's `name`, a load's `variable_name`, and the names of `header`, `query` and `read` values.
 - `display_icon`, and an `http` step's `method` and `content_type`.
 - The `code` of a `python` step, and the contents of its `file`. They get their values [as data](#python) instead.
-- The recipe's own `name` and `run_id`.
+- The recipe's own `name`.
 - Numbers, true or false settings, and `retry_type`.
 
 </details>
@@ -270,7 +270,13 @@ The progress has a line when each step starts, and another when it succeeds or f
       url: https://pokeapi.co/api/v2/pokemon-form/{{model.pokemon_id}}
 ```
 
-The run ID is the recipe's `run_id`. Without one, each run gets a new one of 8 random letters and numbers.
+The run ID is the recipe's `run_id`. Without one, each run gets a new one of 8 random letters and numbers. To choose it on the command line, use `--args`:
+
+```yaml
+run_id: '{{args.run}}'
+```
+
+Then `--args run=nightly-42` makes the run ID `nightly-42`. If `run` isn't given, or is blank, the run gets a random one as usual.
 
 The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a group below, and each step's notes are in a group too. They all start collapsed, so click one to open it. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the recipe has its own `stderr_template`.
 

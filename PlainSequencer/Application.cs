@@ -86,6 +86,9 @@ namespace PlainSequencer
                 return false;
             }
 
+            if (!TryFindRunId())
+                return false;
+
             var htmlFile = string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile) ? null : Path.GetFullPath(commandLineOptions.HtmlFile);
             graphFiles = graphFiles.Select(Path.GetFullPath).ToArray();
 
@@ -93,7 +96,6 @@ namespace PlainSequencer
             foreach (var filename in graphFiles.Append(htmlFile).Where(filename => filename is not null))
                 File.WriteAllText(filename, "");
 
-            RunId = string.IsNullOrWhiteSpace(recipe.run_id) ? Guid.NewGuid().ToString("N").Substring(0, 8) : recipe.run_id;
             var record = logSequence.Record;
             record.Name = recipe.name;
             record.RunId = RunId;
@@ -165,15 +167,8 @@ namespace PlainSequencer
             httpClientProvider.Client.Timeout = TimeSpan.FromSeconds(recipe.client_timeout_seconds ?? defaultClientTimeoutSeconds);
 
             Recipe = this.recipe;
-            var directoryModel = new Dictionary<string, object>
-            {
-                ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
-                ["run_id"] = RunId,
-                ["command_args"] = commandLineOptions,
-                ["args"] = SequenceItemStatic.GetArgs(commandLineOptions),
-                ["start_directory"] = StartDirectory,
-                ["is_windows"] = OperatingSystem.IsWindows()
-            };
+            var directoryModel = MakeRecipeModel();
+            directoryModel["run_id"] = RunId;
             WorkingDirectory = FindDirectory(recipe.working_directory, directoryModel, "");
 
             directoryModel["working_directory"] = WorkingDirectory;
@@ -213,6 +208,33 @@ namespace PlainSequencer
                 }
             }
             return !runItem.IsFail;
+        }
+
+        /// <summary>What templates at the top of the recipe can see, as no step has started yet</summary>
+        private Dictionary<string, object> MakeRecipeModel() => new Dictionary<string, object>
+        {
+            ["now"] = $"{DateTime.Now.ToShortDateString()} {DateTime.Now.ToShortTimeString()}",
+            ["command_args"] = commandLineOptions,
+            ["args"] = SequenceItemStatic.GetArgs(commandLineOptions),
+            ["start_directory"] = StartDirectory,
+            ["is_windows"] = OperatingSystem.IsWindows()
+        };
+
+        /// <summary>A blank one is the same as leaving it out, such as from an --args that wasn't given</summary>
+        /// <returns>False if its template is broken</returns>
+        private bool TryFindRunId()
+        {
+            try
+            {
+                var runId = Scriban.ScribanUtil.ScribanParse(recipe.run_id ?? "", MakeRecipeModel()).Trim();
+                RunId = runId.Length == 0 ? Guid.NewGuid().ToString("N").Substring(0, 8) : runId;
+                return true;
+            }
+            catch (InvalidOperationException e)
+            {
+                outputter.ErrorLine($"Couldn't fill in the recipe's run_id. {e.Message}");
+                return false;
+            }
         }
 
         private string FindDirectory(string template, object scribanModel, string defaultDirectory)
