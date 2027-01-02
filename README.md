@@ -594,6 +594,7 @@ There are hints for:
 - A template with a brace missing at the start, such as `{model.name}}`.
 - A mistake in a breadcrumb, [title](#choosing-what-the-pictures-show) or `display_image`.
 - `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`.
+- `is_fail_to_sequence: false` beside a `sequence` in the `fail_hole`.
 - A [`repeat_until`](#repeating-a-step) that only uses `model`, so its answer never changes, or a `transform` that gives the same result every go.
 - An `http` step with a `body`, `body_file` or `form`, but no `method`.
 - A variable with the same name as something of Scriban's own, such as `date`.
@@ -764,6 +765,8 @@ Mistakes in the recipe:
 
 An `http` can only send one thing, so more than one of `body`, `body_file` and [`form`](docs/steps.md#uploading-files) is a mistake too.
 
+A [`fail_hole`](docs/steps.md#the-fail-hole) with steps in its `sequence` needs `is_fail_to_sequence: true`, or they would never run. To turn them off on purpose, make it `false`.
+
 To save a step's result, put the `save` inside its `http`, `run` or other section, not next to it.
 
 <!-- example: wrong -->
@@ -848,7 +851,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | An `ask` with a [`picture`](docs/steps.md#ask) that can't be shown | The question is still asked, with a note to say why |
 | An `ask` with a `default_answer`, when there's nowhere to ask, such as in a build | The default is used straight away. The step's notes say so |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
-| A [`fail_hole`](docs/steps.md#the-fail-hole) with a `sequence`, but no `is_fail_to_sequence: true` | Its steps never run |
+| `is_fail_to_sequence: false` beside the `sequence` of a [`fail_hole`](docs/steps.md#the-fail-hole) | Its steps never run |
 | A `save` with no `filename` | Nothing is saved |
 | A fan out with an empty list | The step and everything after it are skipped |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
@@ -1952,7 +1955,7 @@ An `http` step fails if its reply's status isn't a success, such as a 404. What 
 
 A `run` step fails if its program's exit code isn't zero. Whatever the program wrote to stderr is in the error. [Two settings](docs/steps.md#run) change that.
 
-To do something about any step that fails, give the recipe a `fail_hole` with steps of its own. In the first of them, `model` is everything that the failed step's templates could use. They only run with `is_fail_to_sequence: true`:
+To do something about any step that fails, give the recipe a `fail_hole` with steps of its own. In the first of them, `model` is everything that the failed step's templates could use. They need `is_fail_to_sequence: true`, and leaving it out is a [mistake](#mistakes-in-recipes):
 
 ```yaml
 fail_hole:

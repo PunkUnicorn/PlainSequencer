@@ -10,7 +10,7 @@ using System.Linq;
 namespace PlainSequencer.SequenceRecipeLoader
 {
     /// <summary>
-    /// Finds settings that can't be used together, steps with nothing to do, variables with a built-in name, and broken templates, before any of the recipe runs. Otherwise some of the recipe would be ignored
+    /// Finds settings that can't be used together, steps with nothing to do, a fail hole that never runs, variables with a built-in name, and broken templates, before any of the recipe runs. Otherwise some of the recipe would be ignored
     /// </summary>
     public static class RecipeChecker
     {
@@ -42,6 +42,10 @@ namespace PlainSequencer.SequenceRecipeLoader
 
             if (recipe.client_timeout_seconds is < 1 or > MostTimeoutSeconds)
                 yield return $"The recipe has a client_timeout_seconds of {recipe.client_timeout_seconds}. It must be from 1 to {MostTimeoutSeconds}";
+
+            // With is_fail_to_sequence: false it's a choice, as is_fan_out: false is
+            if (recipe.fail_hole is { sequence.Count: > 0 } hole && hole.IsFailToSequenceLeftOut())
+                yield return "The fail_hole has a sequence, but not is_fail_to_sequence: true";
 
             foreach (var problem in FindTemplateProblems(recipe))
                 yield return $"The recipe {problem}";

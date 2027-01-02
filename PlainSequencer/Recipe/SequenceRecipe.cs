@@ -66,9 +66,12 @@ namespace PlainSequencer.Recipe
 {{end}}{{step.sequence_diagram_notation}}{{if !command_args.is_no_expandable}}
 end{{end}}";
 			/// <summary>
-			/// True to run the sequence below for each step that fails
+			/// True to run the sequence below for each step that fails. Having the sequence without this is a mistake, but false turns it off
 			/// </summary>
-			public bool is_fail_to_sequence { get; set; }
+			public bool is_fail_to_sequence { get => isFailToSequence ?? false; set => isFailToSequence = value; }
+			private bool? isFailToSequence;
+			/// <summary>Only to tell a mistake from a choice. A method, because a property would be a setting</summary>
+			public bool IsFailToSequenceLeftOut() => isFailToSequence is null;
 			public List<SequenceItem> sequence { get; set; }
         }
 		public FailHole fail_hole { get; set; }

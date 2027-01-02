@@ -128,6 +128,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `skip_if` is a setting for any step, rather than a kind of step, so that the condition is beside what it's for. A blank one runs the step, so that it can come from an `--args` that wasn't given.
 - A skipped step passes on its model, because the steps after it have to be given something. It doesn't skip those too, as an empty fan-out does.
 - `is_fan_out` is the only switch for a fan-out, so that a recipe reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `RecipeChecker.cs` finds. With `is_fan_out: false` they're ignored.
+- A `fail_hole` with a `sequence` but no `is_fail_to_sequence` is a mistake for the same reason, as its steps would never run. With `false` they're ignored, and `--check-recipe` has a hint.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
 - `fan_out_no` is text even when it's only `3`, so that a template doesn't break when a second fan-out is added. It isn't called an id, because it's the item's place in the list, and changes if the list does.
 - A side run is inside this program, not another PlainSequencer. A new one takes about half a second each time, and its `--args` can be seen in the computer's list of programs. `docs/new-steps.md` has the rest of the decisions for these steps.

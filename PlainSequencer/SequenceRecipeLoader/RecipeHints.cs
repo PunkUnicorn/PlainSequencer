@@ -54,8 +54,15 @@ namespace PlainSequencer.SequenceRecipeLoader
 
         private IEnumerable<string> Find()
             => FindInTemplates(recipe, item: null).Select(hint => $"The recipe {hint}")
+                .Concat(FindInFailHole(recipe.fail_hole))
                 .Concat(RecipeChecker.FindInSteps(recipe.sequence, "", FindInStep))
                 .Concat(RecipeChecker.FindInSteps(recipe.fail_hole?.sequence, RecipeChecker.InTheFailHole, FindInStep));
+
+        private static IEnumerable<string> FindInFailHole(SequenceRecipe.FailHole hole)
+        {
+            if (hole is { sequence.Count: > 0, is_fail_to_sequence: false } && !hole.IsFailToSequenceLeftOut())
+                yield return "The fail_hole has is_fail_to_sequence: false, so its sequence is ignored";
+        }
 
         private IEnumerable<string> FindInStep(SequenceItem item)
         {
