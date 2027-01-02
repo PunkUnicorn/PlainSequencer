@@ -167,13 +167,13 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceRecipe.cs` is mentioned. The comments there explain many of the settings, so start from those, but not most of the `http` ones, which need working out from `SequenceItemHttp.cs`.
    - Observation: some settings work on every kind of step, such as the retries, fan-out, breadcrumbs and `display_` ones. Explain those once, in a section of their own. The README's "Choosing what the pictures show" is already like that.
-   - Observation: start with `http`. It's the main kind of step, but the README has no example that sends a `header` or `query`.
-   - Observation: cover the settings at the top of a recipe and in the `fail_hole` too, not only the steps. The README doesn't mention `client_timeout_seconds`, `is_output_after_failure`, `is_silent_on_stderr` or `take_only_n` at all.
-   - Observation: of the README's 43 YAML examples, 38 load once any steps by themselves are put in a `sequence`. Another 4 are only part of a step, and 1 is wrong on purpose, so the test needs a way to mark those.
+   - Observation: start with `http`. It's the main kind of step, but the README has nothing that lists all of its settings together. Its examples of a `header` and a `query` are in the sections on other recipes, skipping and methods.
+   - Observation: cover the settings at the top of a recipe and in the `fail_hole` too, not only the steps. The README doesn't mention `client_timeout_seconds`, `is_silent_on_stderr` or `take_only_n` at all, and only mentions `is_output_after_failure` for `recipe` and `fork` steps.
+   - Observation: most of the README's YAML examples, over 60 so far, are either whole recipes or steps that only need putting in a `sequence`. Some are only part of a step or recipe, 1 is wrong on purpose, and some use another recipe's file, so the test needs a way to mark those.
    - Observation: loading an example doesn't check its templates, so `{{modle.x}}` and an unclosed `{{model.x` both pass. The test should also run the examples that need nothing from outside, such as an API.
    - Observation: the test should look for each setting in the section it belongs to, as words such as `name` and `check` are everywhere.
    - Observation: GitHub skips the tests for pushes that only change `.md` files, so `tests.yml` needs an exception for the files that the test reads.
-   - Observation: moving the Python and browser sections out of the README takes about 320 of its 1,205 lines. Leave a short example and a link for each.
+   - Observation: moving the Python and browser sections out of the README takes out about 320 of its lines, which is nearly a fifth of it. Leave a short example and a link for each.
 4. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
