@@ -197,6 +197,22 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `is_windows` | Whether this computer runs Windows. See [Commands for both Windows and Linux](#commands-for-both-windows-and-linux) |
 | `start_directory`, `working_directory`, `command_directory` | See [Settings for longer sequences](#settings-for-longer-sequences) |
 
+### Putting data into JSON
+
+An object or a list is written as JSON, so it can go straight into the `body` of an `http` step, or any other JSON:
+
+```yaml
+body: '{ "customer": {{model}}, "tags": {{model.tags}} }'
+```
+
+Text, numbers, and true or false are written just as they are, so that they can be part of something else, such as a url. Text inside JSON needs quotes around it, and perhaps some of its letters escaped, which `object.to_json` does:
+
+```yaml
+body: '{ "id": {{model.id}}, "name": {{model.name | object.to_json}} }'
+```
+
+`object.to_json` works on anything, so use it if you don't know what something will be. A null is blank without it, but `null` with it.
+
 ### What each setting can use
 
 Most settings can use the same things, called "the usual" here. Expand the lists below for everything in them.
@@ -711,7 +727,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A `repeat_until` with no `repeat_model` | Every go has the same model, so nothing builds up from one to the next |
 | A file that is saved by a step that [repeats](#repeating-a-step), or by a recipe it runs | Each go replaces the last one's, unless the filename has `{{repeat_no}}` in it, or the save has `is_append` |
 | `{{args.name}}` in another recipe, when its step doesn't [pass that one in](#what-the-other-recipe-gets) | It's blank, even if the main recipe has it |
-| `{{csv}}` in a `transform`, to pass its rows on as the model | Each row is a list of `key` and `value`, so `{{model.name}}` is blank. Use `fan_out_model: '{{csv}}'` instead, or `load` it in the other recipe |
+| Text put into JSON without its quotes, such as `{ "name": {{model.name}} }` | It isn't JSON, so the result is text. Use [`{{model.name \| object.to_json}}`](#putting-data-into-json) |
 | A `load` in another recipe, when the main one has a `working_directory` | It looks in the main one's folder, unless the other recipe has its own. Use `{{start_directory}}/in.json` for a file that was there [before the run](#saving-in-the-same-folder) |
 | `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a `run_id` of its own. Leave `working_directory` out there to [save in the same folder](#saving-in-the-same-folder) |
 | A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
@@ -1195,7 +1211,7 @@ sequence:
       file: one-page.yml
   - name: only the orders
     transform:
-      new_model_template: '{{model.orders | object.to_json}}'
+      new_model_template: '{{model.orders}}'
 ```
 
 ```yaml
@@ -1216,7 +1232,7 @@ sequence:
       new_model_template: |
         {
           "page": {{model.next_page ?? "null"}},
-          "orders": {{array.concat so_far model.orders | object.to_json}}
+          "orders": {{array.concat so_far model.orders}}
         }
 ```
 

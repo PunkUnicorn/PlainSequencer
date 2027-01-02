@@ -859,6 +859,63 @@ sequence:
             => RunYaml($"sequence:\n  - name: a\n    transform: {{ new_model_template: '{Event}' }}\n").Output
                 .Should().Contain("\"2024-01-02T03:04:05Z\"").And.Contain("\"2024-01-02T03:04:05.120+05:00\"");
 
+        private const string Customer = "{ \"id\": 7, \"name\": \"Zoë \\\"Zo\\\" Ng\", \"place\": { \"city\": \"Rome\", \"tags\": [1, \"b\", null] }, \"none\": null }";
+
+        /// <summary>It used to be Scriban's own way, such as [{key: "city", value: "Rome"}], which looks like json but isn't</summary>
+        [Theory]
+        [InlineData("{{model.place}}", "{\"city\":\"Rome\",\"tags\":[1,\"b\",null]}")]
+        [InlineData("{{model.place.tags}}", "[1,\"b\",null]")]
+        [InlineData("{{ { a: [1, { b: model.place.city }] } }}", "{\"a\":[1,{\"b\":\"Rome\"}]}")]
+        [InlineData("{{1..3}} {{[]}}", "[1,2,3] []")]
+        [InlineData("https://a.test/{{model.id}}?city={{model.place.city}}", "https://a.test/7?city=Rome")]
+        [InlineData("{{model.place.tags | array.join \"-\"}} {{for tag in model.place.tags}}<{{tag}}>{{end}}", "1-b- <1><b><>")]
+        [InlineData("[{{model.none}}] {{model.none | object.to_json}}", "[] null")]
+        public void ObjectsAndLists_AreWrittenAsJson_AndNothingElseIs(string template, string expected)
+        {
+            var result = RunYaml($"sequence:\n  - name: a\n    transform: {{ new_model_template: '{Customer}' }}\n  - name: b\n    transform:\n      is_new_model_plain_text: true\n      new_model_template: '{template}'\n");
+
+            result.Error.Should().BeEmpty();
+            JsonConvert.DeserializeObject<string>(result.Output).Should().Be(expected);
+        }
+
+        [Fact]
+        public void DataPutIntoJson_ComesBackAsTheSameData()
+        {
+            var result = RunYaml($"sequence:\n  - name: a\n    transform: {{ new_model_template: '{Customer}' }}\n  - name: b\n    transform:\n      new_model_template: '{{ \"all\": {{{{model}}}}, \"name\": {{{{model.name | object.to_json}}}} }}'\n");
+
+            result.Error.Should().BeEmpty();
+            var output = JObject.Parse(result.Output);
+            JToken.DeepEquals(output["all"], JObject.Parse(Customer)).Should().BeTrue();
+            output["name"].Value<string>().Should().Be("Zoë \"Zo\" Ng");
+        }
+
+        [Fact]
+        public void CsvInATransform_PassesOnItsRows()
+        {
+            WriteFile("people.csv", "name,age\nAnn,30\nBob,40\n");
+            var result = RunYaml($"working_directory: '{folder}'\nsequence:\n  - name: a\n    load: {{ csv: people.csv, variable_name: rows }}\n  - name: b\n    transform: {{ new_model_template: '{{{{rows}}}}' }}\n  - name: c\n    is_fan_out: true\n    transform: {{ new_model_template: '{{{{model.name}}}}' }}\n");
+
+            result.Error.Should().BeEmpty();
+            JArray.Parse(result.Output).Values<string>().Should().Equal("Ann", "Bob");
+        }
+
+        /// <summary>Each value used to be an object with Scriban's own workings in it, such as { "Value": 1, "IsReadOnly": false }</summary>
+        [Fact]
+        public void ObjectMadeInATemplate_IsPassedOnWithoutScribansWorkings()
+        {
+            var result = RunYaml("sequence:\n  - name: a\n    is_fan_out: true\n    fan_out_model: '{{ [{ page: 1, more: [{ c: 2 }] }] }}'\n    check: { pass_template: 'true' }\n");
+
+            result.Error.Should().BeEmpty();
+            JToken.DeepEquals(JArray.Parse(result.Output), JArray.Parse("[{ \"page\": 1, \"more\": [{ \"c\": 2 }] }]")).Should().BeTrue();
+        }
+
+        /// <summary>An endless loop here would crash the whole program, which can't be caught</summary>
+        [Theory]
+        [InlineData("transform: { new_model_template: 'x{{ y = { a: 1 }; y.self = y; y }}' }")]
+        [InlineData("is_fan_out: true\n    fan_out_model: '{{ y = [1]; y[0] = y; y }}'\n    transform: { new_model_template: '1' }")]
+        public void ObjectInsideItself_FailsTheStep(string step)
+            => RunYaml($"sequence:\n  - name: a\n    {step}\n").IsSuccess.Should().BeFalse();
+
         [Theory]
         [InlineData("007")]
         [InlineData("010")]
