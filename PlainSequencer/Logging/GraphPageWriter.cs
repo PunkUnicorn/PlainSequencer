@@ -78,7 +78,10 @@ namespace PlainSequencer.Logging
                 html.Append($"<p class=\"when\">{Encode(Hide(wait))}</p>");
             html.Append("<p class=\"fail-text\" role=\"alert\"></p>");
 
-            // Last, so that a tall one doesn't push the buttons out of view
+            // After the buttons, so that something tall doesn't push them out of view
+            if (!string.IsNullOrWhiteSpace(question.Details))
+                WriteText(null, question.Details);
+
             foreach (var picture in question.Pictures)
                 WritePicture(new PictureRecord(picture.Name, picture.Image, picture.Problem));
             html.Append("</form>");

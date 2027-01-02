@@ -194,6 +194,24 @@ namespace TestsOpen
         }
 
         [Fact]
+        public void LongText_IsShownAfterTheButtons_WithoutItsSecrets()
+        {
+            string html = null;
+
+            var result = Ask("sequence:\n  - name: look\n    ask: { question: a, choices: [b], text: '<i> {{args.api_key}}' }\n", async question =>
+            {
+                if ((bool)question["IsAnswered"])
+                    return;
+                html = (string)question["Html"];
+                await SendAsync(Choose(question, 0));
+            }, out var watched);
+
+            result.Error.Should().BeEmpty();
+            html.Should().MatchRegex("(?s)</button>.*<pre[^>]*>\n&lt;i&gt; \\(hidden\\)</pre>");
+            watched.Should().NotContain("s3cretvalue");
+        }
+
+        [Fact]
         public void EveryItemInAnotherRecipe_IsAskedInTheMainPage_AndInItsOwn()
         {
             File.WriteAllText(Path.Combine(folder, "side.yaml"), "sequence:\n  - name: inside\n    ask: { question: 'What is {{model}}?' }\n");

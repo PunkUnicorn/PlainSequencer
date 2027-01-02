@@ -36,6 +36,9 @@ namespace PlainSequencer.Asking
         public string Who { get; init; }
         public string Text { get; init; }
 
+        /// <summary>More to show with it, or blank. None once it's answered, as it can be long</summary>
+        public string Details { get; set; }
+
         /// <summary>None if the answer can be any text</summary>
         public IReadOnlyList<string> Choices { get; init; } = Array.Empty<string>();
         /// <summary>None once it's answered, as they can be big</summary>
@@ -68,6 +71,7 @@ namespace PlainSequencer.Asking
                 return false;
 
             Pictures = Array.Empty<FoundPicture>();
+            Details = null;
             closed.Cancel();
             return true;
         }

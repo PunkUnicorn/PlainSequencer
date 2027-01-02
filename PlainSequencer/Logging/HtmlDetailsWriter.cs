@@ -268,7 +268,7 @@ namespace PlainSequencer.Logging
             html.Append($"<p>An image ({about})</p><img alt=\"{encodedName}\" src=\"data:image/{image.Format};base64,{Convert.ToBase64String(bytes)}\">");
         }
 
-        private void WriteText(string heading, string text, string cssClass = "")
+        protected void WriteText(string heading, string text, string cssClass = "")
         {
             // Hidden first, as cutting it short could leave part of a secret
             text = Hide(text ?? "");

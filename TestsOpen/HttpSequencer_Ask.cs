@@ -124,6 +124,21 @@ namespace TestsOpen
         }
 
         [Fact]
+        public void Text_IsShownAboveTheChoices_AndKeptInTheNotes()
+        {
+            var result = Run(Ask("choices: [Yes, No], text: \"\\n  a   1\\nbb  {{1 + 1}}\\n\""), new Typist("1\r"));
+
+            result.Progress.Replace("\r", "").Should().Contain("\nIs it right?\n\n  a   1\nbb  2\n\n  1. Yes\n");
+            result.Notation.Should().Contain("With the text:");
+        }
+
+        [Theory]
+        [InlineData("'{{[1, 2]}}'", "\n\n[\n  1,\n  2\n]\n\n")]
+        [InlineData("'{{args.nope}}'", "Is it right?\nType your answer")]
+        public void Text_ThatIsData_IsLaidOutAsJson_AndBlankIsLeftOut(string text, string expected)
+            => Run(Ask($"text: {text}"), new Typist("a\r")).Progress.Replace("\r", "").Should().Contain(expected);
+
+        [Fact]
         public void WhatIsntAnAnswer_IsAskedForAgain()
         {
             var result = Run(Ask("choices: [Yes, No]"), new Typist("\r", "maybe\r", "3\r", "0\r", "2\r"));

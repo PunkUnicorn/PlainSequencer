@@ -117,7 +117,7 @@ namespace PlainSequencer.Asking
 
         private static string Describe(Question question)
         {
-            var text = new StringBuilder($"\n{question.Who}\n{question.Text}\n");
+            var text = new StringBuilder($"\n{question.Who}\n{question.Text}\n{(string.IsNullOrWhiteSpace(question.Details) ? "" : $"\n{question.Details}\n\n")}");
             foreach (var picture in question.Pictures)
                 text.Append($"Picture: {picture.Problem ?? picture.Path}\n");
 

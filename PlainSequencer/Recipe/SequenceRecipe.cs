@@ -380,6 +380,11 @@ end{{end}}";
 		[TextIs(TextKind.OnlyForShow)]
 		public OneOrMore picture { get; set; }
 		/// <summary>
+		/// Text to show with the question, such as a table or an API's reply. In the page it's in a box that scrolls, and every letter has the same width, so columns line up.
+		/// A single expression that gives data, such as {{model}}, is laid out as json
+		/// </summary>
+		public string text { get; set; }
+		/// <summary>
 		/// The answer if nobody gives one within max_wait_seconds, or if there is nowhere to ask, such as in a build. It's also what an Enter by itself gives in the console.
 		/// It has to be one of the choices, if there are any. If it's left out or blank, the step fails instead
 		/// </summary>

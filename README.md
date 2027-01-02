@@ -1251,12 +1251,13 @@ With `--live` it's asked in the web page too, at the top. It's one question in b
 |---|---|---|
 | `question` | What to ask | It's needed |
 | `choices` | What the answer can be, as a list. They're buttons in the web page. In the console, type a choice's number or name | The answer can be any text, apart from blank |
+| `text` | More to show with the question, such as a table or an API's reply. See [Asking about some text](#asking-about-some-text) | No text |
 | `picture` | The filename of an image to show with the question, or a list of them. They're relative to the recipe's `working_directory` | No picture |
 | `default_answer` | The answer if nobody gives one. In the console, pressing only Enter gives it too | The step fails if nobody answers |
 | `max_wait_seconds` | How long to wait for an answer, from when it's shown | It waits for as long as it takes |
 
 - **The result is the answer**, which is always text. So `{{model == "Yes"}}` works in the next step's `check` or `skip_if`. To keep it for later, use `new_variables` with `{{this_model}}`.
-- **It doesn't pass on what it was given.** If later steps need that, keep it in `new_variables` in an earlier step.
+- **It doesn't pass on what it was given.** If later steps need that, keep it in the `ask`'s own `new_variables`, where `{{model}}` is still what it was given.
 - **The answer is in the pictures**, along with the question and where it was answered. So don't ask for passwords.
 - **Choices can come from data**, such as `choices: '{{model.names}}'`. They have to be text or numbers. If any are whole numbers then the console doesn't number them, as it wouldn't be clear which was meant.
 
@@ -1280,6 +1281,24 @@ sequence:
 ```
 
 A picture that is missing, or isn't an image, has a note in its place. It never fails the step.
+
+### Asking about some text
+
+A `question` can have several lines, but anything long is better in `text`. In the web page it's in a box that scrolls, below the buttons. In the console it's above the choices. Its columns line up in both:
+
+```yaml
+  - name: check the order
+    ask:
+      question: Does this order add up?
+      choices: [Yes, No]
+      text: |
+        Customer: {{model.customer}}
+
+        {{for item in model.items}}{{item.name | string.pad_right 20}}{{item.price | string.pad_left 6}}
+        {{end}}{{"Total" | string.pad_right 20}}{{model.total | string.pad_left 6}}
+```
+
+`text: '{{model}}'` by itself lays out all of the data as JSON. It can be used with a `picture` too, such as to compare an API's reply with a web page.
 
 ### Where it can ask
 

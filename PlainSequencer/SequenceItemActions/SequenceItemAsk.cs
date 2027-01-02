@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using PlainSequencer.Asking;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
@@ -41,16 +42,26 @@ namespace PlainSequencer.SequenceItemActions
             foreach (var picture in pictures)
                 LogPicture(picture);
 
+            var details = FindDetails(ask, scribanModel);
+
             // Each retry asks again, so it needs one of its own
             makeQuestion = () => new Question
             {
                 Who = Breadcrumb.Position(this, session.SideRunOf) + (Titles?.Title?.Trim() ?? Name),
                 Text = text,
+                Details = details,
                 Choices = choices,
                 Pictures = pictures,
                 DefaultAnswer = defaultAnswer.Length == 0 ? null : defaultAnswer,
                 MaxWaitSeconds = ask.max_wait_seconds
             };
+        }
+
+        private static string FindDetails(Ask ask, object scribanModel)
+        {
+            var found = ScribanUtil.ScribanEvaluate(ask.text ?? "", scribanModel) ?? "";
+            // Spaces at the start could be there to line it up
+            return (found as string ?? JsonConvert.SerializeObject(found, Formatting.Indented)).Trim('\r', '\n');
         }
 
         private string[] FindChoices(Ask ask, object scribanModel)
@@ -81,6 +92,8 @@ namespace PlainSequencer.SequenceItemActions
         {
             var question = makeQuestion();
             logProgress.Progress(this, $"Asked: {question.Text}{(question.Choices.Any() ? $"\nChoices: {string.Join(", ", question.Choices)}" : "")}", SequenceProgressLogLevel.Brief);
+            if (!string.IsNullOrWhiteSpace(question.Details))
+                logProgress.Progress(this, $"With the text:\n{question.Details}", SequenceProgressLogLevel.Diagnostic);
 
             var answer = await FindAnswerAsync(question);
 

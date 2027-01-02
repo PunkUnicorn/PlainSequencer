@@ -139,6 +139,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - Time to answer starts when the question is shown, as in the console it can have to wait for others. Keys typed before that are thrown away.
 - An `ask` is never in the console with `--quiet` or `--progress-file`, as stdout is then only the result, and stderr is only for errors.
 - An `ask`'s `picture` is a setting of its own, as `display_image` is only worked out once a step has finished. Nothing wrong with either fails the step.
+- In the `--live` page, an `ask`'s `text` and `picture` come after its buttons, so that something tall can't push them out of view.
 - A `--live` step is sent with all of its details, rather than when it's clicked, because the program has gone by the end of the run.
 - While a run is going on, its graph doesn't say how long a step has taken so far. Otherwise it would change all the time, and be redrawn.
 - The `--live` page turns off `tweenPaths` in d3-graphviz, which took 5 seconds for each redraw of 100 items.
