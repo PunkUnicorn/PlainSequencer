@@ -246,10 +246,49 @@ namespace TestsOpen
             Run("method: get").Error.Should().Contain("says that it's compressed with gzip, but it can't be expanded");
         }
 
+        [Theory]
+        [InlineData("gzip")]
+        [InlineData("deflate")]
+        [InlineData("br")]
+        public void CompressedReply_ThatIsCutShort_FailsTheStep_RatherThanLosingTheEnd(string encoding)
+        {
+            server.Compression = encoding;
+            server.IsCompressionCutShort = true;
+
+            Run("method: get").Error.Should().Contain($"says that it's compressed with {encoding}, but it can't be expanded");
+        }
+
+        [Fact]
+        public void HeaderWithAnyLetters_CanBeSent()
+        {
+            Run("header: [ { key: x-name, value: '{{args.city}}' } ]").Error.Should().BeEmpty();
+
+            // The server reads its bytes as letters, and ë is two of them
+            server.Requests.Should().ContainSingle().Which.Headers["X-Name"].Should().Be("Zo\u00c3\u00ab");
+        }
+
+        [Theory]
+        [InlineData("Zo\u00c3\u00ab")] // In utf-8
+        [InlineData("Zo\u00eb")] // As older servers have it
+        public void HeaderWithAnyLetters_CanBeRead(string bytes)
+        {
+            server.RawReply = Encoding.Latin1.GetBytes($"HTTP/1.1 200 OK\r\nX-Name: {bytes}\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+
+            Run("repeat_until: '{{response.headers[\"x-name\"] == \"Zoë\"}}'", "max_repeats: 1").Error.Should().BeEmpty();
+        }
+
+        [Fact]
+        public void DroppedConnection_SaysWhatWentWrong()
+        {
+            server.RawReply = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nabc");
+
+            Run("method: get").Error.Should().Contain("ended prematurely");
+        }
+
         /// <summary>Settings of the step go beside http, and the rest inside it</summary>
         private RecipeRunner.Result Run(params string[] settings)
         {
-            var isStepSetting = settings.ToLookup(setting => new[] { "max_retries", "success_breadcrumb", "fail_breadcrumb" }.Contains(setting.Split(':')[0]));
+            var isStepSetting = settings.ToLookup(setting => new[] { "max_retries", "repeat_until", "max_repeats", "success_breadcrumb", "fail_breadcrumb" }.Contains(setting.Split(':')[0]));
             var yaml = string.Join("\n", new[] { "sequence:", "  - name: ask" }
                 .Concat(isStepSetting[true].Select(setting => $"    {setting}"))
                 .Append("    http:")
@@ -287,6 +326,9 @@ namespace TestsOpen
             /// <summary>How to compress the reply, whatever was asked for, or null</summary>
             public string Compression { get; set; }
             public bool IsCompressionALie { get; set; }
+            public bool IsCompressionCutShort { get; set; }
+            /// <summary>Sent as it is, or null for the usual one</summary>
+            public byte[] RawReply { get; set; }
             public RawRequest[] Requests { get { lock (requests) return requests.ToArray(); } }
 
             public RawServer()
@@ -323,7 +365,7 @@ namespace TestsOpen
                     head.Add(next[0]);
                 }
 
-                var lines = Encoding.ASCII.GetString(head.ToArray()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+                var lines = Encoding.Latin1.GetString(head.ToArray()).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
                 var request = new RawRequest
                 {
                     Method = lines[0].Split(' ')[0],
@@ -343,10 +385,18 @@ namespace TestsOpen
                 }
 
                 var reply = request.Method == "HEAD" ? "" : "{}";
+                if (RawReply is not null)
+                {
+                    await stream.WriteAsync(RawReply);
+                    return;
+                }
+
                 if (Compression is not null)
                 {
                     const string city = "{\"city\":\"Zoë\"}";
                     var compressed = IsCompressionALie ? Encoding.UTF8.GetBytes(city) : Compress(city, Compression);
+                    if (IsCompressionCutShort)
+                        compressed = compressed[..^6];
                     await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Encoding: {Compression}\r\nContent-Length: {compressed.Length}\r\nConnection: close\r\n\r\n"));
                     await stream.WriteAsync(compressed);
                     return;

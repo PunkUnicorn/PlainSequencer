@@ -1,4 +1,5 @@
 ﻿using Newtonsoft.Json;
+using PlainSequencer.SequenceItemActions;
 using Scriban;
 using Scriban.Parsing;
 using Scriban.Runtime;
@@ -138,7 +139,7 @@ namespace PlainSequencer.Scriban
 			{
 				byte[] => false,
 				ScriptObject => value.GetType() == typeof(ScriptObject),
-				IDictionary or IDictionary<string, object> or IList or ScriptRange => true,
+				IDictionary or IDictionary<string, object> or IList or ScriptRange or HttpReply => true,
 				_ => false
 			};
 		}

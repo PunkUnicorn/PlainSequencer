@@ -16,8 +16,8 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// challenge1.yaml to challenge5.yaml, which are for finding what PlainSequencer can't cope with, using APIs that are made for testing.
-    /// Those APIs are needed for most of them, so only the last two have canned replies as well. The live tests are skipped, as in HttpSequencer_FreeApis
+    /// challenge1.yaml to challenge7.yaml, which are for finding what PlainSequencer can't cope with, using APIs that are made for testing.
+    /// Those APIs are needed for most of them, so only challenge4.yaml and challenge5.yaml have canned replies as well. The live tests are skipped, as in HttpSequencer_FreeApis
     /// </summary>
     public class HttpSequencer_Challenges : IDisposable
     {
@@ -48,6 +48,8 @@ namespace TestsOpen
         [InlineData(3)]
         [InlineData(4)]
         [InlineData(5)]
+        [InlineData(6)]
+        [InlineData(7)]
         public void EveryChallenge_HasNoMistakesOrHints(int challenge)
         {
             var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = Path.Combine(AppContext.BaseDirectory, $"challenge{challenge}.yaml"), IsCheckRecipe = true, Args = Array.Empty<string>() });
@@ -102,6 +104,20 @@ namespace TestsOpen
         [HttpSequencer_FreeApis.LiveFact]
         [Trait("Category", "Live")]
         public void Challenge5_WithTheRealApi_KeepsHoldOfTheBaton() => ShouldPass(Run(5));
+
+        [HttpSequencer_FreeApis.LiveFact]
+        [Trait("Category", "Live")]
+        public void Challenge6_WithTheRealApi_LeavesNobodyBehind() => ShouldPass(Run(6));
+
+        [HttpSequencer_FreeApis.LiveFact]
+        [Trait("Category", "Live")]
+        public void Challenge7_WithTheRealApi_OpensEveryLock()
+        {
+            var result = Run(7);
+
+            ShouldPass(result);
+            JArray.Parse(result.Output).Should().HaveCount(13);
+        }
 
         /// <summary>An API whose replies depend on the request</summary>
         private abstract class CannedApi : HttpMessageHandler, IHttpClientProvider

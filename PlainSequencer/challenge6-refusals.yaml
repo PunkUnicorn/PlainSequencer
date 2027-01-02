@@ -1,0 +1,42 @@
+name: refusals
+
+# Everything that the shop in challenge6.yaml, and httpbin.org, should refuse. By itself it needs the id and email of
+# somebody in a shop, and they have to be in the same one
+
+client_timeout_seconds: 30
+
+sequence:
+  - name: list the cheek
+    display_icon: 📋
+    transform:
+      new_model_template: |
+        [
+          { "cheek": "not an email",          "method": "post",   "url": "https://demo.totalshiftleft.ai/api/v1/users", "body": "{ \"name\": \"Copy\", \"email\": \"nowhere\" }", "expect": [ 400, 422 ] },
+          { "cheek": "no name",               "method": "post",   "url": "https://demo.totalshiftleft.ai/api/v1/users", "body": "{ \"email\": \"a.{{args.email}}\" }", "expect": "4xx" },
+          { "cheek": "far too old",           "method": "patch",  "url": "https://demo.totalshiftleft.ai/api/v1/users/{{args.id}}", "body": "{ \"age\": 1000 }", "expect": 400 },
+          { "cheek": "an unknown setting",    "method": "patch",  "url": "https://demo.totalshiftleft.ai/api/v1/users/{{args.id}}", "body": "{ \"shoe_size\": 9 }", "expect": 400 },
+          { "cheek": "JSON with a bit gone",  "method": "patch",  "url": "https://demo.totalshiftleft.ai/api/v1/users/{{args.id}}", "body": "{ \"age\": ", "expect": 400 },
+          { "cheek": "nobody",                "method": "delete", "url": "https://demo.totalshiftleft.ai/api/v1/users/00000000-0000-4000-8000-000000000000", "expect": 404 },
+          { "cheek": "a broken shop",         "method": "get",    "url": "https://demo.totalshiftleft.ai/api/v1/users?error=503", "expect": "5xx" },
+          { "cheek": "the wrong method",      "method": "patch",  "url": "https://httpbin.org/get", "expect": 405 },
+          { "cheek": "nothing new",           "method": "get",    "url": "https://httpbin.org/etag/abc", "header": "if-none-match", "value": "abc", "expect": 304 },
+          { "cheek": "the wrong version",     "method": "get",    "url": "https://httpbin.org/etag/abc", "header": "if-match", "value": "xyz", "expect": 412 }
+        ]
+
+  - name: try it
+    display_icon: 🙈
+    display_title: '{{model.cheek}}'
+    display_model_title: '{{model.cheek}}'
+    is_fan_out: true
+    fan_out_max_at_once: 3
+    max_retries: 3
+    http:
+      method: '{{model.method}}'
+      url: '{{model.url}}'
+      content_type: application/json
+      header:
+        # Every request needs a name for it
+        - key: '{{model.header ?? "x-cheek"}}'
+          value: '{{model.value ?? "yes"}}'
+      body: '{{model.body}}'
+      expect_status: '{{model.expect}}'

@@ -200,6 +200,22 @@ sequence:
             result.Output.Should().Contain("404 NotFound false http://canned/new said 404");
         }
 
+        [Fact]
+        public void WholeResponse_IsWrittenAsJson()
+        {
+            var result = Run(@"
+sequence:
+  - name: ask
+    http: { url: 'http://canned/404', expect_status: 404 }
+    new_variables: [ { key: reply, value: '{{response}}' } ]
+  - name: tell
+    transform: { new_model_template: '{{reply}}' }
+");
+
+            result.Error.Should().BeEmpty();
+            result.Output.Should().Contain("\"status\": 404").And.Contain("\"status_code\": \"NotFound\"").And.NotContain("HttpReply");
+        }
+
         /// <summary>Replies with the status that the url ends with, or 404, apart from any in First</summary>
         private class StatusApi : HttpMessageHandler, IHttpClientProvider
         {

@@ -4,6 +4,8 @@ using PlainSequencer.SequenceItemActions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Security;
 using System.Text.Encodings.Web;
 
 namespace PlainSequencer.Logging
@@ -31,8 +33,8 @@ namespace PlainSequencer.Logging
                 .Where(arg => IsSecret(arg.Key) || (options.Hide?.Contains(arg.Key) ?? false))
                 .Select(arg => arg.Value)
                 .Where(value => !string.IsNullOrWhiteSpace(value))
-                // How it looks in a url, and in json, which can itself be inside json
-                .SelectMany(value => new[] { value, Uri.EscapeDataString(value), UrlEncoder.Default.Encode(value), InJson(value), InJson(InJson(value)) })
+                // How it looks in a url, in a form, in xml, and in json, which can itself be inside json
+                .SelectMany(value => new[] { value, Uri.EscapeDataString(value), UrlEncoder.Default.Encode(value), PutInUrl(value), WebUtility.UrlEncode(value), SecurityElement.Escape(value), InJson(value), InJson(InJson(value)) })
                 .ToArray();
 
             lock (addLock)
@@ -49,6 +51,9 @@ namespace PlainSequencer.Logging
         public string Hide(string text) => secrets.Aggregate(text, (hidden, secret) => hidden?.Replace(secret, Hidden));
 
         private static bool IsSecret(string name) => secretEndings.Any(ending => name.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>As dotnet sends it if a template puts it straight in a url, which only escapes some of it. So an &lt; is, but an &amp; isn't</summary>
+        private static string PutInUrl(string text) => Uri.TryCreate($"http://a/?{text}", UriKind.Absolute, out var url) ? $"{url.Query}{url.Fragment}"[1..] : text;
 
         private static string InJson(string text) => JsonConvert.ToString(text)[1..^1];
     }

@@ -1,0 +1,104 @@
+name: a short life, {{args.people ?? 4}} times over
+
+# The sixth challenge: somebody is added to a shop, changed, looked for and removed, and after that the shop has to say
+# that there's nobody there. On the way it has to refuse everything it should. Several people do this at once, in the same
+# shop, which is made for testing and forgets everything after half an hour.
+#
+#   demo.totalshiftleft.ai and httpbin.org (need no key)
+#
+# It also shows:
+#   expect_status  a refusal that is a success, as a status, a list, 4xx, or from a template
+#   response       a reply's status and headers, in new_variables and repeat_until
+#   fork           the refusals are in a recipe of their own, challenge6-refusals.yaml
+
+client_timeout_seconds: 30
+
+sequence:
+  # Before anyone else, as the cookie in its reply is what puts them all in the same shop
+  - name: open the shop
+    display_icon: 🔔
+    max_retries: 3
+    http:
+      url: https://demo.totalshiftleft.ai/api/v1/users
+      query: [ { key: limit, value: 1 } ]
+    new_variables:
+      - key: shop
+        value: '{{response.headers["x-session-id"]}}'
+
+  - name: list the people
+    display_icon: 📋
+    transform:
+      new_model_template: '{{1..(args.people ?? 4 | string.to_int)}}'
+
+  - name: arrive
+    display_icon: 👶
+    display_title: 'person {{fan_out_no}} arrives'
+    display_model_title: 'person {{fan_out_no}}'
+    is_fan_out: true
+    fan_out_max_at_once: 4
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/api/v1/users
+      content_type: application/json
+      body: '{ "name": "Person {{model}}", "email": "{{run_id}}.{{model}}@example.com", "age": {{model}} }'
+      expect_status: 201
+    new_variables:
+      - key: person
+        value: '{{this_model.data}}'
+      - key: same_shop
+        value: '{{response.headers["x-session-id"] == shop}}'
+
+  - name: try what isn't allowed
+    display_icon: ⛔
+    fork:
+      file: challenge6-refusals.yaml
+      args:
+        - key: id
+          value: '{{person.id}}'
+        - key: email
+          value: '{{person.email}}'
+
+  - name: have a birthday
+    display_icon: 🎂
+    http:
+      method: patch
+      url: https://demo.totalshiftleft.ai/api/v1/users/{{person.id}}
+      content_type: application/json
+      body: '{ "age": {{person.age + 1}} }'
+
+  - name: change everything
+    display_icon: 🎭
+    http:
+      method: put
+      url: https://demo.totalshiftleft.ai/api/v1/users/{{person.id}}
+      content_type: application/json
+      body: '{ "name": "Dr {{person.name}}", "email": "{{person.email}}", "age": {{model.data.age + 1}} }'
+
+  - name: is it still them
+    display_icon: ✅
+    check:
+      pass_template: '{{same_shop && model.data.id == person.id && model.data.name == "Dr " + person.name && model.data.age == person.age + 2}}'
+      fail_info_template: '{{person}} became {{model}}, in the same shop: {{same_shop}}'
+
+  - name: leave
+    display_icon: 👋
+    http:
+      method: delete
+      url: https://demo.totalshiftleft.ai/api/v1/users/{{person.id}}
+      expect_status: 2xx
+
+  # It's there or it isn't, and either way is a reply. It stops at the first one that says it isn't
+  - name: look for them
+    display_icon: 🔭
+    repeat_until: '{{response.status == 404}}'
+    max_repeats: 3
+    repeat_wait_seconds: 1
+    http:
+      url: https://demo.totalshiftleft.ai/api/v1/users/{{person.id}}
+      expect_status: [ 200, 404 ]
+
+  - name: remember them
+    display_icon: 🕯️
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{person.name}} was here'
