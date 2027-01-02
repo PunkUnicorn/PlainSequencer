@@ -163,23 +163,32 @@ namespace PlainSequencer.Live
             listener.Close();
         }
 
-        private async Task ListenAsync()
+        private Task ListenAsync() => ListenAsync(() => listener.IsListening, listener.GetContextAsync, context =>
         {
-            while (listener.IsListening)
+            // Kept until it's done, as closing the listener cuts off any that aren't
+            var reply = replies[context] = Task.Run(() => ReplyAsync(context));
+            _ = reply.ContinueWith(_ => replies.TryRemove(context, out Task _), TaskScheduler.Default);
+        });
+
+        /// <summary>Keeps going after an error, until the listener is closed. On Windows, getting the next request can fail because of that one request, such as when a browser has gone away.
+        /// The listener would still be open, so without this every later request would be taken but never answered</summary>
+        public static async Task ListenAsync<T>(Func<bool> isListening, Func<Task<T>> next, Action<T> reply)
+        {
+            while (isListening())
             {
-                HttpListenerContext context;
+                T request;
                 try
                 {
-                    context = await listener.GetContextAsync();
+                    request = await next();
                 }
-                catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+                catch (Exception)
                 {
-                    return;
+                    // In case it fails every time
+                    if (isListening())
+                        await Task.Delay(50);
+                    continue;
                 }
-
-                // Kept until it's done, as closing the listener cuts off any that aren't
-                var reply = replies[context] = Task.Run(() => ReplyAsync(context));
-                _ = reply.ContinueWith(_ => replies.TryRemove(context, out Task _), TaskScheduler.Default);
+                reply(request);
             }
         }
 
