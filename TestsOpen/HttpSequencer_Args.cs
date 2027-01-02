@@ -11,7 +11,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// The files and stdin in --args. Those about how they work together start the real program, because it is the one that reads them
+    /// --args and --args-file, which can be stdin. Those about how they work together start the real program, because it is the one that reads them
     /// </summary>
     public class HttpSequencer_Args : IDisposable
     {
@@ -89,7 +89,7 @@ namespace TestsOpen
         {
             var file = WriteFile("args.txt", "a=file\nb=file\nc=caf\u00e9\n");
 
-            var (exitCode, stdOut, stdErr) = RunProgram("{{args.a}} {{args.b}} {{args.c}} {{args.d}}", $"--args a=args \"{file}\" {stdInName}", "b=\u03c0,d=stdin\n");
+            var (exitCode, stdOut, stdErr) = RunProgram("{{args.a}} {{args.b}} {{args.c}} {{args.d}}", $"--args a=args --args-file \"{file}\" {stdInName}", "b=\u03c0,d=stdin\n");
 
             stdErr.Should().BeEmpty();
             exitCode.Should().Be(0);
@@ -102,15 +102,16 @@ namespace TestsOpen
             var file = WriteFile("args.txt", "api_key=hunter2\nuser=paul1234\n");
             var page = Path.Combine(folder, "run.html");
 
-            RunProgram("{{args.api_key}} {{args.user}}", $"--args \"{file}\" --hide user --html-file \"{page}\"").ExitCode.Should().Be(0);
+            RunProgram("{{args.api_key}} {{args.user}}", $"--args-file \"{file}\" --hide user --html-file \"{page}\"").ExitCode.Should().Be(0);
 
             File.ReadAllText(page).Should().Contain("(hidden)").And.NotContain("hunter2").And.NotContain("paul1234");
         }
 
         [Theory]
-        [InlineData("--args a=New York", "'York' isn't name=value, or a file that exists")]
-        [InlineData("--args stdin", "stdin line 1 isn't name=value")]
-        [InlineData("--args stdin --stdin-model", "only one of")]
+        [InlineData("--args a=New York", "'York' in --args isn't name=value")]
+        [InlineData("--args-file missing-file.txt", "missing-file.txt")]
+        [InlineData("--args-file stdin", "stdin line 1 isn't name=value")]
+        [InlineData("--args-file stdin --stdin-model", "only one of")]
         [InlineData("--args a=1 a=2", "--args has more than one value for: a")]
         public void WrongOptions_AreErrors(string options, string expectedError)
         {
