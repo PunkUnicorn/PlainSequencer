@@ -59,6 +59,10 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - A test's own server must run in a `Task.Run`. Otherwise it's stuck on xUnit's few threads, and can't answer while other tests are blocking them all. That used to make every `browser` step test time out when run with the rest.
 - Get ports from `FreePort`. Asking for any free port can give one that something else has taken before it's used.
 - If one of them times out, find out what is stuck before giving it longer.
+- On Windows, `LinkToAnotherRecipe_OpensItsOwnPage_ThenBecomesAFrame` sometimes times out opening `/my-run/side/1`, about once in 28 runs. If it fails that way, run it again.
+  - `LivePage` answers, but Edge only gets part of the 1 MB page, and the write never finishes. A second request for the same page works.
+  - It isn't a lost request, a lack of threads, or `LivePage` being stuck. Loading the page in a new Edge each time stalled 2 times in 123, but never in 229 from a plain socket server, or in about 3,600 from `LivePage` without Edge. So it seems to need both Edge and Windows' `HttpListener`, but that isn't proven.
+  - Sending the page in 64 KB pieces added pauses of its own. Serving it without `HttpListener` hasn't been tried, and is only worth it if people using `--live` are bothered by it.
 
 ## How it works
 
