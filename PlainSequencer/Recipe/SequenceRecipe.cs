@@ -109,7 +109,7 @@ end{{end}}";
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.step.fail_message
             this_model = this step's result, which the next step gets as its model. Only in new_variables, repeat_until and repeat_model, and in the save and saves
-                of an http, run, load, check, transform, python, browser or recipe, as the other templates are used before there is a result
+                of an http, run, load, check, transform, python, browser, recipe or ask, as the other templates are used before there is a result
             response = the http response. Only in the save and saves of an http, see there
             settings = this step's settings, as they are in the recipe, such as .name or .http.url
             step = what happened in this step, such as
@@ -227,7 +227,7 @@ end{{end}}";
 		/// A scriban template. The step runs again and again until this gives true, such as {{this_model.status == "ready"}}. False or blank is another go, and anything else is a fail.
 		/// It's worked out after each go, so there is always at least one. In it, this_model is that go's result, and repeat_no is which go it was. The last go's result is the step's.
 		/// Each go does all of the step, including its saves, and has its own retries. If one still fails after those then the step fails, without another go.
-		/// Only for an http, run, python, browser, transform or recipe, as the others would do the same thing each time, or have no result
+		/// Only for an http, run, python, browser, transform, recipe or ask, as the others would do the same thing each time, or have no result
 		/// </summary>
 		public string repeat_until { get; set; }
 		/// <summary>
@@ -286,6 +286,7 @@ end{{end}}";
 		public Browser browser { get; set; }
 		public RecipeStep recipe { get; set; }
 		public Fork fork { get; set; }
+		public Ask ask { get; set; }
 		/* End of the kinds of step */
 
 		/// <summary>The other recipe that this step runs, or null. A method, because a property would be a setting</summary>
@@ -357,6 +358,45 @@ end{{end}}";
 	{
 		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.fork.file}}";
+	}
+
+	/// <summary>
+	/// Waits for a person to answer a question, such as a check that only they can do. Its result is the answer, as text.
+	/// It's asked in the --live page and in the console, whichever there are, and the first answer is used.
+	/// If there is neither, then the recipe doesn't start, unless there is a default_answer
+	/// </summary>
+	public class Ask : IStepSettingsWithSaves
+	{
+		public string question { get; set; }
+		/// <summary>
+		/// What the answer can be, as a list. A single expression can give a list too, such as {{model.names}}. They are text or numbers, and the same one twice is only there once.
+		/// Leave it out for an answer that can be any text. A blank answer isn't one
+		/// </summary>
+		public OneOrMore choices { get; set; }
+		/// <summary>
+		/// The filename of an image to show beside the question, such as an earlier step's screenshot, or a list of them. Relative to the recipe's working_directory.
+		/// In the console it's only the full path. One that can't be shown has a note instead, and never fails the step
+		/// </summary>
+		[TextIs(TextKind.OnlyForShow)]
+		public OneOrMore picture { get; set; }
+		/// <summary>
+		/// Text to show with the question, such as a table or an API's reply. In the page it's in a box that scrolls, and every letter has the same width, so columns line up.
+		/// A single expression that gives data, such as {{model}}, is laid out as json
+		/// </summary>
+		public string text { get; set; }
+		/// <summary>
+		/// The answer if nobody gives one within max_wait_seconds, or if there is nowhere to ask, such as in a build. It's also what an Enter by itself gives in the console.
+		/// It has to be one of the choices, if there are any. If it's left out or blank, the step fails instead
+		/// </summary>
+		public string default_answer { get; set; }
+		/// <summary>
+		/// How long to wait for an answer, from when it's shown. If left out it waits for as long as it takes
+		/// </summary>
+		public int? max_wait_seconds { get; set; }
+		[TextIs(TextKind.OnlyForShow)]
+		public string breadcrumb { get; set; } = "{{settings.name}}";
+		public Save save { get; set; }
+		public List<Save> saves { get; set; }
 	}
 
 	public class Save : IStepSettings

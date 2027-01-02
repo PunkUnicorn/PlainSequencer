@@ -316,7 +316,7 @@ sequence:
         [InlineData("recipe: { file: side.yaml }\n    repeat_until: '{{true}}'\n    repeat_wait_seconds: -1", "has a repeat_wait_seconds of -1")]
         [InlineData("recipe: { file: side.yaml }\n    repeat_model: '{{model}}'\n    max_repeats: 5\n    repeat_wait_seconds: 1", "has a repeat_model, max_repeats and repeat_wait_seconds, but no repeat_until")]
         [InlineData("recipe: { file: side.yaml }\n    repeat_until: '{{true'", "has a broken template in repeat_until")]
-        [InlineData("fork: { file: side.yaml }\n    repeat_until: '{{true}}'", "is a fork with a repeat_until. Only http, run, transform, python, browser and recipe steps can repeat")]
+        [InlineData("fork: { file: side.yaml }\n    repeat_until: '{{true}}'", "is a fork with a repeat_until. Only http, run, transform, python, browser, recipe and ask steps can repeat")]
         [InlineData("check: { pass_template: true }\n    repeat_until: '{{true}}'", "is a check with a repeat_until")]
         public void Mistakes_StopTheRecipeBeforeItRuns(string step, string expected)
         {

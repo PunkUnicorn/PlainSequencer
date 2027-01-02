@@ -35,6 +35,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_SideRuns.cs` covers the `recipe` and `fork` steps, and `HttpSequencer_Shape.cs` covers `--draw-recipe`.
 - `HttpSequencer_RepeatUntil.cs` covers `repeat_until`, `repeat_model`, `max_repeats`, `repeat_wait_seconds` and `repeat_no`.
 - `HttpSequencer_UnfinishedRun.cs` covers how a run is drawn before it ends, and `HttpSequencer_LivePage.cs` covers `--live`, with `HttpSequencer_BrowserLivePage.cs` for its page in a real browser, including links to side runs and their frames. Give tests their own `LivePage`, as the usual one opens the real browser.
+- `HttpSequencer_Ask.cs` covers the `ask` step in the console, and with nobody to ask, and `HttpSequencer_AskInPage.cs` covers it in the `--live` page. `Typist` stands in for someone at the console, and a test without one has no keyboard, however the tests were started. One test on Linux uses a real terminal.
 - New tests should run recipes with `RecipeRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
 - To test that items run at the same time, have them wait for each other, as `MeetingApi` does in `HttpSequencer_FanOut.cs`.
 - Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
@@ -75,6 +76,9 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - `SideRuns/` is for `recipe` and `fork` steps. `SideRecipes.cs` loads and checks their files before anything runs. `SideRunner.cs` runs one as a side run, which is a complete run of its own inside this program, with its own `Application`, `LogSequence` and options. What it shares with the main run is in `MainRun`, and is passed on explicitly. So is its `PlaceInRun`, which starts from the step that runs it, and that is how `fan_out_no`, file clashes and `is_append` work across runs.
 - A side run is one step in the main `RunRecord`, with its own record in `SideRun`. The web pages draw that as a whole page, inside a frame's `srcdoc`. `LivePage` serves each side run at `/side/` and a number after the main address.
 - `RepeatAsync` in `SequenceItemAbstract` does `repeat_until`, outside the retries. Each go calls `Prepare` again and changes `model`, so a step mustn't keep anything from `Prepare` that depends on the last go. `CanRepeat` in `StepType.cs` says which kinds can. The record's `Go` is the count, and it only keeps the notes, pictures and side runs of the last 3 goes. `PlaceInRun.InGo` puts the go in a step's place, so that `is_append` keeps them all in order.
+- `Asking/` is for `ask` steps. `Questions.cs` has every waiting question of the whole run, including its side runs, and is the only place that decides which answer is first. `ConsoleAsker.cs` and `LivePage` only show a question and offer an answer, so another place to ask would be one more of those.
+- `ConsoleAsker.cs` checks for keys, rather than waiting for a line, as that can't be stopped when the page answers, and would swallow the next question's answer. `TypingLine.cs` is the line being typed on. Everything else that writes to the console goes around it, through `ConsoleOutputter`.
+- The page is sent each question's HTML once when it's asked, and again when it's answered, going by its own `Version`. It isn't part of the `RunRecord`, which only has `IsAsking` and the step's notes.
 - A `fork` is beside the line, not on it. `DrawnSteps.IsBesideLine` and `Nearest` work that out for every writer.
 - `Logging/ShapeMaker.cs` makes the `RunRecord` for `--draw-recipe`, from a recipe that hasn't run. `IsShape` is set on the record, and each step has a `Shape` but no `Model` or `Result`, so the writers must cope without those.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result. Anything new that templates can use must be in `BuiltInNames.cs` too, which has the names that variables can't have.
@@ -112,7 +116,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
 - `fan_out_no` is text even when it's only `3`, so that a template doesn't break when a second fan-out is added. It isn't called an id, because it's the item's place in the list, and changes if the list does.
 - A side run is inside this program, not another PlainSequencer. A new one takes about half a second each time, and its `--args` can be seen in the computer's list of programs. `docs/new-steps.md` has the rest of the decisions for these steps.
-- `repeat_until` is a setting, like `max_retries`, rather than a kind of step. A retry is for a step that failed, and a repeat is for one that worked but hasn't got what's wanted yet. `check`, `load`, `save` and `fork` can't have it, as they would do the same thing each time, or have no result.
+- `repeat_until` is a setting, like `max_retries`, rather than a kind of step. A retry is for a step that failed, and a repeat is for one that worked but hasn't got what's wanted yet. An `ask` can have it, to ask until the answer will do. `check`, `load`, `save` and `fork` can't, as they would do the same thing each time, or have no result.
 - `repeat_model` is a template, like `fan_out_model`, rather than a true or false to carry on from the last result. It shows what it does, and can keep part of the model. It's `{{model}}` if left out for every kind of step, even `recipe`, so that there's only one rule.
 - Nothing can tell for certain that a loop will never end, so `max_repeats` only decides when to give up. That's why running out of goes is never retried. There's no time limit, as `max_repeats` with `repeat_wait_seconds` is nearly the same.
 - A blank `repeat_until` answer is another go, as an API may leave something out until it's ready. It costs a typo 100 goes, but the error then shows the last model.
@@ -128,7 +132,14 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - Items that save to the same file fail, unless `is_append` is set. They used to replace each other's without an error. A step can still replace what earlier steps of its own item saved.
 - `is_append` starts the file again each run, keeps to the lists' order, and allows binary files, as MP3s can be joined. It adds nothing between the pieces.
 - A step can't be started in the background while the rest carries on. Something later would have to wait for it, and nothing in a run joins up again. So a `fork` step waits for its recipe to end, even though it takes nothing from it.
-- The `--live` page can only be looked at, and only from this computer. It checks the request's `Host`, as a website can point its own name at localhost, and a port gets a random code in its address. Trouble with the page never changes how a run goes.
+- The `--live` page can only be looked at, apart from answering questions, and only from this computer. It checks the request's `Host`, as a website can point its own name at localhost, and a port gets a random code in its address. Trouble with the page never changes how a run goes.
+- An answer changes the run, so it has to come from the page itself. `LivePage` checks the `Origin`, which another website can't fake, and that it's JSON, and the question's random id. A choice is sent as its place in the list, as its text can have a secret hidden in it there.
+- An `ask` with nowhere to ask stops the recipe before it runs, unless it has a `default_answer`. One with a `skip_if` is left until it runs, so that `skip_if: '{{args.is_build}}'` works.
+- An `ask`'s result is only the answer, as text, even `12` or `true`. A blank answer isn't one, as an Enter by mistake would be.
+- Time to answer starts when the question is shown, as in the console it can have to wait for others. Keys typed before that are thrown away.
+- An `ask` is never in the console with `--quiet` or `--progress-file`, as stdout is then only the result, and stderr is only for errors.
+- An `ask`'s `picture` is a setting of its own, as `display_image` is only worked out once a step has finished. Nothing wrong with either fails the step.
+- In the `--live` page, an `ask`'s `text` and `picture` come after its buttons, so that something tall can't push them out of view.
 - A `--live` step is sent with all of its details, rather than when it's clicked, because the program has gone by the end of the run.
 - While a run is going on, its graph doesn't say how long a step has taken so far. Otherwise it would change all the time, and be redrawn.
 - The `--live` page turns off `tweenPaths` in d3-graphviz, which took 5 seconds for each redraw of 100 items.
@@ -176,19 +187,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only recipes that use PlainSequencer so far are in this project.
 
-1. Add an `ask` step, which pauses the run for a person to answer a question
-   - Thought: it came from a daydream of making a Pokémon game with PokéAPI, where each game ends as a sequence diagram of your adventure. `ask` is your move, and `repeat_until`, which is built, is the battle. The game is only the inspiration, so build these for testers.
-   - Observation: for a tester it's a manual check in an automated run, such as "Does this page look right?", with the answer recorded in the pictures. The step's result would be the answer, so a `check` or `skip_if` after it can use it.
-   - Observation: it could have a `question`, a list of `choices`, and a `picture`, such as an earlier step's screenshot. Without `choices` it would be a text box.
-   - Thought: ask in both the `--live` page and the console. It's one question in two places, and the first answer from either will do.
-   - Observation: so there should be one waiting question, kept apart from both places, which accepts one answer and ignores any later one. Each place only shows it and offers an answer. The other then says what was answered and where, so that nobody is left looking at a dead question.
-   - Observation: the console is the tricky half, as `Console.ReadLine` can't be cancelled. Left waiting after the page has answered, it would swallow the next question's answer. Checking `Console.KeyAvailable` and reading a key at a time can be stopped, but then things like backspace are ours to do, and a half-typed answer has to be thrown away.
-   - Observation: the `--live` page can only be looked at, on purpose. An answer changes the run, so this needs that decision changed, and a check that the answer came from the page and not another website.
-   - Observation: only ask where someone could answer. That's the page if there is `--live`, and the console unless its input is piped, as with `--stdin-model`, or its output has to stay clean, as with `--quiet`.
-   - Observation: if that leaves nowhere, such as in a build, it should fail before the first step runs rather than hang. A `max_wait_seconds` and a default answer would help too, for when nobody is there.
-   - Observation: with `fan_out_max_at_once` several items can be asking at once, so each question has to say which item it's for. The console can only ask one at a time, while the page could show them all.
-   - Observation: an answer is shown in the pictures, so it isn't for passwords, unless it can be hidden as `--hide` does.
-2. Create Markdown or HTML documentation of the steps, with examples
+1. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a recipe. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceRecipe.cs` is mentioned. The comments there explain many of the settings, so start from those, but not most of the `http` ones, which need working out from `SequenceItemHttp.cs`.
@@ -200,22 +199,22 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: the test should look for each setting in the section it belongs to, as words such as `name` and `check` are everywhere.
    - Observation: GitHub skips the tests for pushes that only change `.md` files, so `tests.yml` needs an exception for the files that the test reads.
    - Observation: moving the Python and browser sections out of the README takes out about 320 of its lines, which is nearly a fifth of it. Leave a short example and a link for each.
-3. Add to the `--live` page
+2. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
-   - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. `ShapeMaker.cs` can already make the steps that haven't run. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
+   - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. `ShapeMaker.cs` can already make the steps that haven't run. Those buttons would change the run, so they need the same checks as an answer to an `ask`.
    - Observation: a server that stays running and starts recipes from the page is a different and much bigger idea, as recipes can run any command.
-4. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+3. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
    - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
    - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
    - Observation: some kinds of step add members of their own, such as `working_uri`, `working_method` and `working_body` for `http`.
    - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.headers` and `response.request_message` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `http_client_provider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
-5. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
+4. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
    - Observation: it would join up a fan-out without needing a second file. `SideRecipe` would have a `sequence`, which `SideRecipes.cs` uses in place of loading one. Wait until a real recipe has a second file that is annoyingly small.
-6. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+5. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.

@@ -44,7 +44,8 @@ namespace PlainSequencer.Scriban
 		public static object ScribanEvaluate(string template, object model)
 		{
 			var parsed = Template.Parse(template.Trim());
-			if (parsed.HasErrors)
+			// A blank one has no body
+			if (parsed.HasErrors || parsed.Page.Body == null)
 				return ScribanParse(template, model);
 
 			// The {{ and }} are statements too

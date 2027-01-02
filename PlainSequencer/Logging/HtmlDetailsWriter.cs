@@ -89,20 +89,23 @@ namespace PlainSequencer.Logging
                 WriteText("What it did", string.Join("\n", step.Notes.Select(note => note.Text.Trim('\r', '\n'))));
 
             foreach (var picture in step.Pictures)
-            {
-                var name = Encode(Hide(picture.Name));
-                html.Append($"<h3>{name}</h3>");
-                if (picture.Image is null)
-                    html.Append($"<p class=\"cut\">{Encode(Hide(picture.Problem))}</p>");
-                else
-                    WriteImage(name, picture.Image);
-            }
+                WritePicture(picture);
 
             if (step.Result is not null && !step.IsSkipped)
                 WriteData("Result", step.Result);
 
             foreach (var variable in step.NewVariables)
                 WriteData($"New variable {variable.Key}", variable.Value);
+        }
+
+        protected void WritePicture(PictureRecord picture)
+        {
+            var name = Encode(Hide(picture.Name));
+            html.Append($"<h3>{name}</h3>");
+            if (picture.Image is null)
+                html.Append($"<p class=\"cut\">{Encode(Hide(picture.Problem))}</p>");
+            else
+                WriteImage(name, picture.Image);
         }
 
         /// <summary>The run that the step is on, or for a repeat that has finished, its last few goes</summary>
@@ -172,13 +175,14 @@ namespace PlainSequencer.Logging
             var go = step.Go > 0 ? $"go {step.Go}, " : "";
             return go + (step.RetryAt is not null
                 ? $"waiting to retry, {(tries == 1 ? "1 try" : $"{tries} tries")} so far"
+                : step.IsAsking ? "waiting for an answer"
                 // Between goes, the last try has finished and isn't being tried again
                 : tries > 0 && step.Attempts[^1].FailMessage is not null ? $"running, try {tries + 1}" : "running");
         }
 
         /// <summary>The class for what a step is doing now, for the page's styles, or null if it or the whole run has finished</summary>
         internal static string DoingClass(RunRecord run, StepRecord step)
-            => Doing(run, step) is null ? null : step.RetryAt is not null ? "waiting" : "running";
+            => Doing(run, step) is null ? null : step.RetryAt is not null || step.IsAsking ? "waiting" : "running";
 
         /// <summary>What to call a step. It still needs its secrets hidden, then shortening if it has a title</summary>
         internal static string ShownName(StepRecord step) => step.Icon is null ? step.Title ?? step.Name : $"{step.Icon} {step.Title ?? step.Name}";
@@ -264,7 +268,7 @@ namespace PlainSequencer.Logging
             html.Append($"<p>An image ({about})</p><img alt=\"{encodedName}\" src=\"data:image/{image.Format};base64,{Convert.ToBase64String(bytes)}\">");
         }
 
-        private void WriteText(string heading, string text, string cssClass = "")
+        protected void WriteText(string heading, string text, string cssClass = "")
         {
             // Hidden first, as cutting it short could leave part of a secret
             text = Hide(text ?? "");

@@ -148,7 +148,7 @@ sequence:
 
             InAStep(found.Where(template => template.IsOnlyForShow).Select(template => template.Setting))
                 .Where(setting => !setting.EndsWith(".breadcrumb"))
-                .Should().BeEquivalentTo("display_title", "display_model_title", "display_image[0]", "start_breadcrumb", "fail_breadcrumb", "success_breadcrumb", "skip_breadcrumb");
+                .Should().BeEquivalentTo("display_title", "display_model_title", "display_image[0]", "ask.picture[0]", "start_breadcrumb", "fail_breadcrumb", "success_breadcrumb", "skip_breadcrumb");
         }
 
         private static object Fill(Type type, string path, List<string> all)

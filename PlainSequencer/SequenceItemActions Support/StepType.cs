@@ -23,7 +23,8 @@ namespace PlainSequencer.SequenceItemSupport
             Make<Python, SequenceItemPython>(nameof(SequenceItem.python), item => item.python, canRepeat: true),
             Make<Recipe.Browser, SequenceItemBrowser>(nameof(SequenceItem.browser), item => item.browser, canRepeat: true),
             Make<RecipeStep, SequenceItemRecipe>(nameof(SequenceItem.recipe), item => item.recipe, canRepeat: true),
-            Make<Fork, SequenceItemFork>(nameof(SequenceItem.fork), item => item.fork)
+            Make<Fork, SequenceItemFork>(nameof(SequenceItem.fork), item => item.fork),
+            Make<Ask, SequenceItemAsk>(nameof(SequenceItem.ask), item => item.ask, canRepeat: true)
         };
 
         private readonly Func<SequenceItem, IStepSettings> getSettings;

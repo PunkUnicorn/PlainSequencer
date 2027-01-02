@@ -108,7 +108,7 @@ sequence:
         }
 
         private const string NameIsTaken = "which is the name of something that templates already have. Call it something else";
-        private const string Kinds = "http, run, check, load, transform, save, python, browser, recipe, fork";
+        private const string Kinds = "http, run, check, load, transform, save, python, browser, recipe, fork, ask";
 
         [Theory]
         [InlineData("  - name: a\n    http: { url: x }\n    load: { csv: x }", "'a' has http and load. A step can only be one kind, so make each a step of its own")]

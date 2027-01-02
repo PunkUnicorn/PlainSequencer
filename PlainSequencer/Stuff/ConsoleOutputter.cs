@@ -1,4 +1,5 @@
-﻿using PlainSequencer.Options;
+﻿using PlainSequencer.Asking;
+using PlainSequencer.Options;
 using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.IO;
@@ -10,9 +11,11 @@ namespace PlainSequencer.Stuff
         private readonly bool isQuiet;
         private readonly bool isVerbose;
         private readonly TextWriter progressFile;
+        private readonly TypingLine typingLine;
 
-        public ConsoleOutputter(ICommandLineOptions options = null)
+        public ConsoleOutputter(ICommandLineOptions options = null, TypingLine typingLine = null)
         {
+            this.typingLine = typingLine ?? new TypingLine();
             isQuiet = options?.IsQuiet ?? false;
             isVerbose = options?.IsVerbose ?? false;
 
@@ -27,7 +30,7 @@ namespace PlainSequencer.Stuff
             if (progressFile is not null)
                 progressFile.WriteLine(message);
             else if (!isQuiet)
-                Console.WriteLine(message);
+                typingLine.WriteAround(() => Console.WriteLine(message));
         }
 
         public void VerboseLine(string message)
@@ -40,12 +43,12 @@ namespace PlainSequencer.Stuff
 
         public void WriteLine(string message)
         {
-            Console.WriteLine(message);
+            typingLine.WriteAround(() => Console.WriteLine(message));
         }
 
         public void ErrorLine(string message)
         {
-            Console.Error.WriteLine(message);
+            typingLine.WriteAround(() => Console.Error.WriteLine(message));
         }
     }
 }

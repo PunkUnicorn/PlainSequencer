@@ -1,4 +1,5 @@
 ﻿using Newtonsoft.Json;
+using PlainSequencer.Asking;
 using PlainSequencer.Browser;
 using PlainSequencer.Graphs;
 using PlainSequencer.Live;
@@ -32,6 +33,7 @@ namespace PlainSequencer
         private readonly GraphDrawer graphDrawer;
         private readonly LivePage livePage;
         private readonly SecretHider secrets;
+        private readonly Questions questions;
         private SequenceRecipe recipe;
         private MainRun mainRun;
 
@@ -44,7 +46,8 @@ namespace PlainSequencer
             JitBrowserStep jitBrowserStep,
             GraphDrawer graphDrawer,
             LivePage livePage,
-            SecretHider secrets)
+            SecretHider secrets,
+            Questions questions)
         {
             this.commandLineOptions = commandLineOptions;
             this.recipeLoader = recipeLoader;
@@ -56,6 +59,7 @@ namespace PlainSequencer
             this.graphDrawer = graphDrawer;
             this.livePage = livePage;
             this.secrets = secrets;
+            this.questions = questions;
         }
 
         private readonly SemaphoreSlim failHoleTurn = new SemaphoreSlim(1);
@@ -97,7 +101,7 @@ namespace PlainSequencer
 
             // Rather than getting halfway through the recipe first
             var graphFiles = commandLineOptions.GraphFiles?.ToArray() ?? Array.Empty<string>();
-            if ((FindRecipeProblems() ?? FindBrowserProblem() ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions)) is string problem)
+            if ((FindRecipeProblems() ?? FindBrowserProblem() ?? graphDrawer.FindProblem(graphFiles) ?? LiveAddress.FindProblem(commandLineOptions) ?? FindAskProblem()) is string problem)
             {
                 outputter.ErrorLine(problem);
                 return false;
@@ -125,7 +129,7 @@ namespace PlainSequencer
             record.RunId = RunId;
             record.Started = DateTime.Now;
 
-            if (livePage.Start(commandLineOptions, logSequence, secrets) is string liveProblem)
+            if (livePage.Start(commandLineOptions, logSequence, secrets, questions) is string liveProblem)
             {
                 outputter.ErrorLine(liveProblem);
                 return false;
@@ -136,7 +140,7 @@ namespace PlainSequencer
             string error = null;
             try
             {
-                await livePage.OpenAsync(commandLineOptions, outputter);
+                await livePage.OpenAsync(commandLineOptions, outputter, questions.IsPageNeeded(recipe));
                 isSuccess = await RunRecipeAsync(startModel);
             }
             catch (Exception e)
@@ -190,6 +194,9 @@ namespace PlainSequencer
         /// <summary>Only once <see cref="FindRecipeProblems"/> has loaded the side recipes. Drawing a recipe doesn't need the browser</summary>
         private string FindBrowserProblem()
             => commandLineOptions.IsDrawRecipe ? null : SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null);
+
+        /// <summary>Rather than waiting for an answer that can't come, such as in a build</summary>
+        private string FindAskProblem() => commandLineOptions.IsDrawRecipe ? null : questions.FindProblem(recipe);
 
         private async Task<bool> TryWritePicturesAsync(RunRecord record, string htmlFile, string[] graphFiles)
         {

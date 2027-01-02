@@ -1,3 +1,4 @@
+using PlainSequencer.Asking;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,6 +39,56 @@ namespace PlainSequencer.Logging
 
             return new Update(run.Version, writer.Take(writer.WriteHeading), DotWriter.Write(run, secrets, isNumbered: true), details, !run.IsRunning);
         }
+
+        /// <param name="Id">The same one again replaces the last, once it's answered</param>
+        /// <param name="IsAnswered">There's nothing left to do about it, so it's only to say what the answer was</param>
+        public record QuestionCard(string Id, string Html, bool IsAnswered);
+
+        /// <summary>For the top of the --live page, where they can be answered</summary>
+        public static IReadOnlyList<QuestionCard> WriteQuestions(RunRecord run, SecretHider secrets, IReadOnlyList<Question> questions)
+        {
+            var writer = new GraphPageWriter(run, secrets);
+            return questions.Select(question =>
+            {
+                // Only looked at once, as it can be answered at any time
+                var answer = question.Answered.IsCompletedSuccessfully ? question.Answered.Result : null;
+                return new QuestionCard(question.Id, writer.Take(() => writer.WriteQuestion(question, answer)), answer is not null);
+            }).ToArray();
+        }
+
+        private void WriteQuestion(Question question, Answer answer)
+        {
+            var who = Encode(DataSnapshot.Shorten(Hide(question.Who)));
+            if (answer is not null)
+            {
+                html.Append($"<div class=\"question\" id=\"ask-{question.Id}\"><h2>{who}</h2><p class=\"when\">{Encode(DataSnapshot.Shorten(Hide(question.DescribeAnswer(answer))))}</p></div>");
+                return;
+            }
+
+            html.Append($"<form class=\"question\" id=\"ask-{question.Id}\" data-question=\"{question.Id}\"><h2>{who}</h2><p class=\"asked\" id=\"asked-{question.Id}\">{Encode(Hide(question.Text))}</p>");
+            html.Append("<div class=\"tools\">");
+            if (question.Choices.Any())
+                for (var index = 0; index < question.Choices.Count; index++)
+                    html.Append($"<button value=\"{index}\">{Encode(Hide(question.Choices[index]))}</button>");
+            else
+                html.Append($"<input name=\"answer\" aria-labelledby=\"asked-{question.Id}\" autocomplete=\"off\" required value=\"{Encode(StartingAnswer(question))}\"><button>Answer</button>");
+            html.Append("</div>");
+
+            if (question.DescribeWait() is string wait)
+                html.Append($"<p class=\"when\">{Encode(Hide(wait))}</p>");
+            html.Append("<p class=\"fail-text\" role=\"alert\"></p>");
+
+            // After the buttons, so that something tall doesn't push them out of view
+            if (!string.IsNullOrWhiteSpace(question.Details))
+                WriteText(null, question.Details);
+
+            foreach (var picture in question.Pictures)
+                WritePicture(new PictureRecord(picture.Name, picture.Image, picture.Problem));
+            html.Append("</form>");
+        }
+
+        /// <summary>It's there to be sent back, so not if it would be without its secrets</summary>
+        private string StartingAnswer(Question question) => Hide(question.DefaultAnswer) == question.DefaultAnswer ? question.DefaultAnswer : null;
 
         private string Take(Action write)
         {

@@ -34,6 +34,19 @@ button { font: inherit; color: inherit; background: var(--well); border: 1px sol
 button:hover { border-color: currentColor; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
+/* What ask steps want to know. They're above the graph, as the run is waiting for them */
+#questions { max-height: 60%; overflow: auto; padding: 0 1.5rem; border-bottom: 1px solid var(--rule); background: var(--busy-well); }
+.question { margin: 0; padding: 1rem 0 1.25rem; }
+.question + .question { margin: 0; border-top: 1px solid var(--rule); }
+.question h2 { padding: 0; font-size: 1rem; }
+.asked { font-size: 1.25rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.question button { min-width: 4rem; border-color: var(--busy); background: var(--paper); overflow-wrap: anywhere; }
+.question button:hover { border-color: currentColor; }
+.question button:disabled, .question input:disabled { opacity: .5; cursor: default; }
+.question input { flex: 1; min-width: 0; max-width: 34rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--busy); border-radius: .25rem; padding: .25rem .625rem; }
+.question pre { margin-top: .75rem; max-height: 16rem; background: var(--paper); border: 1px solid var(--rule); }
+.question .fail-text:empty { display: none; }
+
 main { flex: 1; min-height: 0; display: flex; }
 #graph { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 #graph > svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
@@ -84,6 +97,7 @@ a { color: var(--step); }
 <p id="live" class="when" role="status" hidden></p>
 <div class="tools"><button type="button" id="whole">Whole graph</button><button type="button" id="in">Zoom in</button><button type="button" id="out">Zoom out</button><button type="button" id="fail" hidden>Show next fail</button></div>
 </header>
+<section id="questions" aria-label="Questions" aria-live="polite" hidden></section>
 <main>
 <div id="graph"><div id="message">Drawing the graph. It needs JavaScript</div></div>
 <aside id="about" aria-label="About the chosen step" hidden><button type="button" id="close">Close</button>
@@ -272,6 +286,36 @@ const drawLive = address => {
     renderer.renderDot(latest);
   };
   afterMovement = () => setTimeout(draw);
+  const questions = byId("questions"), title = document.title;
+  // Its title says how many are waiting, for when another tab is being looked at
+  const countQuestions = () => {
+    const waiting = questions.querySelectorAll("form").length;
+    questions.hidden = !questions.childElementCount;
+    document.title = waiting ? `(${waiting}) ${title}` : title;
+  };
+  // Long enough to read what was answered, and where
+  const keepAnswered = 10000;
+  const showQuestion = ({ Id, Html, IsAnswered }) => {
+    const old = byId(`ask-${Id}`);
+    if (old) old.outerHTML = Html; else if (!IsAnswered) questions.insertAdjacentHTML("beforeend", Html); else return;
+    if (IsAnswered) setTimeout(() => { byId(`ask-${Id}`)?.remove(); countQuestions(); }, keepAnswered);
+  };
+  questions.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.target, text = form.elements.answer?.value, choice = text === undefined ? Number(event.submitter.value) : undefined;
+    const controls = [...form.elements], say = form.querySelector(".fail-text");
+    controls.forEach(control => control.disabled = true);
+    say.textContent = "";
+    let status = 0;
+    try {
+      status = (await fetch(`${address}/answer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: form.dataset.question, choice, text }) })).status;
+    } catch { }
+    // The next update shows that it's answered, even if somewhere else was first
+    if (status === 204 || status === 409) return;
+    controls.forEach(control => control.disabled = false);
+    say.textContent = status === 400 ? "That isn't an answer. It can't be blank" : "The answer couldn't be sent";
+  });
+
   // A big graph can take longer to draw than the next update takes to come. Resting for as long keeps the page usable, and skips to the latest one
   // The browser paints it between the frame and its timeout
   const finished = () => requestAnimationFrame(() => setTimeout(() =>
@@ -300,6 +344,8 @@ const drawLive = address => {
       section.hidden = id !== chosen;
       if (isFocused) section.querySelector("h2").focus({ preventScroll: true });
     }
+    update.Questions.forEach(showQuestion);
+    countQuestions();
     latest = update.Dot;
     draw();
     if (!update.IsFinished) return;
@@ -310,6 +356,8 @@ const drawLive = address => {
   // Not tried again, as another run could be using the same address by then
   source.onerror = () => {
     source.close();
+    questions.replaceChildren();
+    countQuestions();
     say("Lost touch with the run, so this is only how far it had got");
   };
 };
