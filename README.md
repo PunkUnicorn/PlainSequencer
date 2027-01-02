@@ -573,7 +573,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | `{{args.name}}` in another recipe, when its step doesn't [pass that one in](#what-the-other-recipe-gets) | It's blank, even if the main recipe has it |
 | `{{csv}}` in a `transform`, to pass its rows on as the model | Each row is a list of `key` and `value`, so `{{model.name}}` is blank. Use `fan_out_model: '{{csv}}'` instead, or `load` it in the other recipe |
 | A `save` in another recipe, when the main one has a `working_directory` | It's saved in the folder PlainSequencer was started in, unless the other recipe has one too. Pass in the main one's `run_id`, or its whole folder, to [save in the same place](#saving-in-the-same-folder) |
-| `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07s4`, as the other recipe has a [`run_id` of its own](#saving-in-the-same-folder) |
+| `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a [`run_id` of its own](#saving-in-the-same-folder) |
 | `working_directory: 'runoutput/{{args.run}}'`, when `run` wasn't given | Every run saves straight into `runoutput`, over the last one's files. Use `{{args.run ?? run_id}}` instead |
 | A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
 | `new_variables` on a step that is skipped | They aren't set, so later steps have any older value, or blank |
@@ -882,14 +882,14 @@ This is what it gets from the main recipe, and what it doesn't:
 | Cookies from `http` steps | Shared, both ways |
 | A browser's saved `session` | Not shared. Sign in again there |
 | `working_directory` | Not shared. [Pass it in](#saving-in-the-same-folder) |
-| `{{run_id}}` | Its own, such as `3f9a1c07s4`. Pass in the main one's if it needs that |
+| `{{run_id}}` | Its own, such as `3f9a1c07-4`. Pass in the main one's if it needs that |
 | `{{fan_out_no}}` | Carries on, so `2-1` is the first item there, inside the main recipe's second |
 | Names of saved files | Shared, so items [can't replace each other's](#names-that-items-share) |
 | The `fail_hole` | Not shared. It uses its own, and then the main recipe's runs too if the step fails |
 
 Nothing else comes back from it, such as its own variables, apart from the result of a `recipe` step.
 
-The `file` is relative to the folder of the recipe that uses it. It can't be a template, so that all of the files are checked before anything runs. The other recipe is a complete one, with its own `fail_hole`, `working_directory` and other settings. Its `working_directory` is relative to the folder that PlainSequencer was started in, the same as the main recipe's. Its `run_id` is the main run's with an `s` and a number on the end, such as `3f9a1c07s4`, unless it sets its own.
+The `file` is relative to the folder of the recipe that uses it. It can't be a template, so that all of the files are checked before anything runs. The other recipe is a complete one, with its own `fail_hole`, `working_directory` and other settings. Its `working_directory` is relative to the folder that PlainSequencer was started in, the same as the main recipe's. Its `run_id` is the main run's with a dash and a number on the end, such as `3f9a1c07-4`, unless it sets its own.
 
 ### Trying one by itself
 
@@ -1108,7 +1108,7 @@ With either of them, look out for these:
 - **Loads use the same folder as saves.** A `load: { json: in.json }` in the other recipe now looks in the run's new folder, and fails. Use `{{start_directory}}/in.json` for files that were there before the run.
 - **A fan out runs the other recipe once for each item, all in one folder.** Put `{{fan_out_no}}` in its filenames, or use `is_append`. Otherwise the first item keeps the file, and the rest [fail](#names-that-items-share).
 - **Every level has to pass it on.** If the other recipe uses a third one, its own `{{run_id}}` is no longer the main one's. So give that one `{{args.run}}`, not `{{run_id}}`.
-- **Setting `run_id: '{{args.run}}'` in the other recipe also works, but hides which is which.** Its lines in the progress then start with the same ID as the main recipe's. With only the folder set, they start with `3f9a1c07s4`, so you can still tell them apart.
+- **Setting `run_id: '{{args.run}}'` in the other recipe also works, but hides which is which.** Its lines in the progress then start with the same ID as the main recipe's. With only the folder set, they start with `3f9a1c07-4`, so you can still tell them apart.
 
 ### Going off on another trail
 
