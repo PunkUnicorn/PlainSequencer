@@ -15,7 +15,7 @@ namespace PlainSequencer.Scriban
         {
             // Every step's templates have these, from MakeScribanModel in SequenceItemAbstract
             "now", "run_id", "working_directory", "command_directory", "start_directory", "is_windows", "command_args", "args",
-            "model", "settings", "step", "peer_index", "fan_out_no", "prev_settings", "prev_step", "next_settings", "unique_no"
+            "model", "settings", "step", "peer_index", "fan_out_no", "repeat_no", "prev_settings", "prev_step", "next_settings", "unique_no"
         };
 
         /// <returns>What is wrong with a variable's name, or null if it's fine</returns>

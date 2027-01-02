@@ -104,8 +104,12 @@ namespace PlainSequencer.Logging
 
                 if (DrawnSteps.Parent(step) is StepRecord from)
                     yield return $"{CleanName(from.Name)}{(DrawnSteps.IsBesideLine(step) ? "->>" : "->")}{name}:";
+                if (step.Shape.RepeatUntil is string repeatUntil)
+                    yield return $"loop repeated until {DataSnapshot.Shorten(repeatUntil)}";
                 yield return $"note over {name}:{step.Kind}{(step.SideRun is null ? "" : $" {HtmlDetailsWriter.SideRunSummary(step.SideRun)}")}";
 
+                if (step.Shape.RepeatUntil is not null)
+                    yield return "end";
                 if (step.Shape.SkipIf is not null)
                     yield return "end";
             }
@@ -117,6 +121,8 @@ namespace PlainSequencer.Logging
         private static Arrow MakeArrow(StepRecord step)
         {
             var notes = new List<NoteRecord>(step.Notes);
+            if (step.Go > 0)
+                notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Brief, HtmlDetailsWriter.CountGoes(step.Go)));
             if (step.Title is not null)
                 notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Diagnostic, DataSnapshot.Shorten(step.Title)));
             if (step.IsSkipped)

@@ -270,6 +270,33 @@ sequence:
         }
 
         [Fact]
+        public async Task RepeatedRecipe_LinksToTheGoItsOn_AndDropsThePagesOfEarlyOnes()
+        {
+            File.WriteAllText(Path.Combine(folder, "side.yaml"), Side);
+            Task<List<JObject>> main = null;
+            var go = 0;
+            string details = null;
+            HttpStatusCode first = 0, third = 0;
+
+            Run(_ => main = WatchAsync(address), async () =>
+            {
+                if (++go != 5)
+                    return;
+
+                details = Details((await WatchAsync(address, 1)).Single()).Single(html => html.Contains("<h2 tabindex=\"-1\">aside</h2>"));
+                first = (await client.GetAsync($"{address}/side/1")).StatusCode;
+                third = (await client.GetAsync($"{address}/side/3")).StatusCode;
+            }, yaml: "sequence:\n  - name: aside\n    repeat_until: '{{repeat_no == 5}}'\n    recipe: { file: side.yaml }\n").Error.Should().BeEmpty();
+
+            details.Should().Contain("<p class=\"when\">recipe, side.yaml, go 5, running</p>").And.Contain("href=\"/my-run/side/5\"").And.NotContain("<iframe");
+            first.Should().Be(HttpStatusCode.NotFound);
+            third.Should().Be(HttpStatusCode.OK);
+
+            var end = (await main).SelectMany(Details).Last(html => html.Contains("aside</h2>"));
+            Regex.Matches(end, "<iframe").Should().HaveCount(3);
+        }
+
+        [Fact]
         public void AnotherRecipe_WithoutLive_HasNoLink()
         {
             File.WriteAllText(Path.Combine(folder, "side.yaml"), Side);

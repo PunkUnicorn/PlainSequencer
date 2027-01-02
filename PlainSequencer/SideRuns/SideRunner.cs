@@ -79,7 +79,8 @@ namespace PlainSequencer.SideRuns
             });
 
             var livePath = livePage.AddSideRun(sideLog);
-            log.StartSideRun(step, new SideRunRecord(side.file.Trim(), sideLog.Record, livePath));
+            var dropped = log.StartSideRun(step, new SideRunRecord(side.file.Trim(), sideLog.Record, livePath, step.Go));
+            livePage.DropSideRun(dropped?.LivePath);
             try
             {
                 return await sideScope.Resolve<Application>().RunSideAsync(side, model, new MainRun(session, step));
@@ -118,7 +119,7 @@ namespace PlainSequencer.SideRuns
             RunId = $"{session.RunId}-{step.UniqueNo}";
         }
 
-        /// <summary>Where the step that runs it is</summary>
+        /// <summary>Where the step that runs it is, and which go of it this is if it's repeated</summary>
         public PlaceInRun Place { get; }
         /// <summary>For a recipe that doesn't have a run_id of its own</summary>
         public string RunId { get; }

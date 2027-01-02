@@ -128,7 +128,7 @@ namespace PlainSequencer.Logging
 
         public void Progress(ISequenceItemAction item, string message, SequenceProgressLogLevel level)
         {
-            Change(item, step => step.Notes.Add(new NoteRecord(level, message)));
+            Change(item, step => step.Notes.Add(new NoteRecord(level, message, step.Go)));
 
             outputter?.VerboseLine(message);
         }
@@ -137,8 +137,25 @@ namespace PlainSequencer.Logging
 
         public void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level) => Progress(item, message, level);
 
-        public void StartSideRun(ISequenceItemAction item, SideRunRecord sideRun)
-            => Change(item, step => step.SideRun = sideRun);
+        public SideRunRecord StartSideRun(ISequenceItemAction item, SideRunRecord sideRun)
+        {
+            SideRunRecord dropped = null;
+            Change(item, step =>
+            {
+                // Not when it's a retry of the same go
+                if (sideRun.Go > step.SideRun?.Go)
+                    step.EarlierGoes.Add(step.SideRun);
+
+                if (step.EarlierGoes.Count > StepRecord.MostEarlierGoes)
+                {
+                    dropped = step.EarlierGoes[0];
+                    step.EarlierGoes.RemoveAt(0);
+                }
+
+                step.SideRun = sideRun;
+            });
+            return dropped;
+        }
 
         public void EndSideRun(ISequenceItemAction item)
             => Change(item, step => step.SideRun.IsFinished = true);
@@ -148,7 +165,22 @@ namespace PlainSequencer.Logging
             if (!isPictureKept)
                 return;
 
-            Change(item, step => step.Pictures.Add(new PictureRecord(name, png)));
+            Change(item, step => step.Pictures.Add(new PictureRecord(name, png, step.Go)));
+        }
+
+        public void StartGo(ISequenceItemAction item, int go)
+        {
+            Change(item, step =>
+            {
+                var firstKept = go - StepRecord.MostEarlierGoes;
+                step.Go = go;
+                step.Notes.RemoveAll(note => note.Go < firstKept);
+                step.Pictures.RemoveAll(picture => picture.Go < firstKept);
+                step.Notes.Add(new NoteRecord(SequenceProgressLogLevel.Diagnostic, $"Go {go}", go));
+                step.Attempts.Clear();
+            });
+
+            outputter?.VerboseLine($"Go {go}");
         }
 
         public void StartAttempt(ISequenceItemAction item)

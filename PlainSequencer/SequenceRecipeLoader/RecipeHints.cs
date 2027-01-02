@@ -17,6 +17,9 @@ namespace PlainSequencer.SequenceRecipeLoader
         // At the top of a recipe, before any step has started
         private static readonly string[] atTheStart = { "args", "command_args", "start_directory", "is_windows", "now" };
 
+        /// <summary>Scriban's own functions that don't always give the same</summary>
+        private const string CanChange = @"\b(date|random|uuid)\b";
+
         private readonly SequenceRecipe recipe;
         private readonly HashSet<string> variables;
         /// <summary>A variable's name can be a template, and then there's no telling what it is</summary>
@@ -65,6 +68,16 @@ namespace PlainSequencer.SequenceRecipeLoader
 
             if (!string.IsNullOrWhiteSpace(item.http?.body) && item.http.IsMethodLeftOut())
                 yield return "has an http body but no method, so it's sent as a get. To send it as a post, add method: post";
+
+            // If it has anything else in it, that could be what changes, such as the time
+            var until = item.repeat_until ?? "";
+            if (string.IsNullOrWhiteSpace(item.repeat_model) && ScribanUtil.FindNames(until).Used.Distinct().ToArray() is ["model"] && !Regex.IsMatch(until, CanChange))
+                yield return $"uses only model in repeat_until, which every go has the same of, so the answer is the same after every go. For what each go gives, use this_model";
+
+            var template = item.transform?.new_model_template ?? "";
+            var used = ScribanUtil.FindNames(template).Used.ToArray();
+            if (until.Length > 0 && string.IsNullOrWhiteSpace(item.repeat_model) && used.Any() && !used.Intersect(new[] { "repeat_no", "now", "step" }).Any() && !Regex.IsMatch(template, CanChange))
+                yield return "is a transform with a repeat_until but no repeat_model, so every go gives the same result. For each go to carry on from the last, add repeat_model: '{{this_model}}'";
 
             foreach (var name in FindVariables(item).Where(ScribanUtil.IsScribansOwn).Distinct())
                 yield return $"has a variable called {name}, which replaces Scriban's own {name} in later steps";
@@ -149,7 +162,7 @@ namespace PlainSequencer.SequenceRecipeLoader
             var isForTheLine = Regex.IsMatch(setting, @"^(\w+_breadcrumb|display_title|display_model_title)$");
 
             return Usual
-                .Concat(isSaveInside || setting.StartsWith("new_variables[") ? new[] { "this_model" } : Array.Empty<string>())
+                .Concat(isSaveInside || setting.StartsWith("new_variables[") || setting is nameof(SequenceItem.repeat_until) or nameof(SequenceItem.repeat_model) ? new[] { "this_model" } : Array.Empty<string>())
                 .Concat(isSaveInside && setting.StartsWith("http.") ? new[] { "response" } : Array.Empty<string>())
                 .Concat(setting.StartsWith("browser.actions[") || (isSaveInside && setting.StartsWith("browser.")) ? new[] { "read" } : Array.Empty<string>())
                 .Concat(isForTheLine ? new[] { "breadcrumb" } : Array.Empty<string>());

@@ -174,7 +174,7 @@ Each step has a `name`, and one of these:
 
 If a result is JSON, it becomes data, so later templates can use parts of it, such as `{{model.price}}`.
 
-Any kind of step can also have an icon and titles for the pictures of the run, or be left out of them. See [Choosing what the pictures show](#choosing-what-the-pictures-show). To only run a step some of the time, see [Skipping a step](#skipping-a-step).
+Any kind of step can also have an icon and titles for the pictures of the run, or be left out of them. See [Choosing what the pictures show](#choosing-what-the-pictures-show). To only run a step some of the time, see [Skipping a step](#skipping-a-step), and to run it until something is true, see [Repeating a step](#repeating-a-step).
 
 ## What templates can use
 
@@ -183,7 +183,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | Name | What it is |
 |---|---|
 | `model` | What the step was given, which is the previous step's result |
-| `this_model` | The step's own result. Only in its `new_variables` and saves, as there isn't one before that |
+| `this_model` | The step's own result. Only in its `new_variables`, saves, and [`repeat_until` and `repeat_model`](#repeating-a-step), as there isn't one before that |
 | `args` | The command line's `--args`, such as `{{args.city}}`, and any [from a file](#values-from-a-file) or stdin |
 | Any variable | From the `new_variables` and loads of earlier steps, such as `{{csv}}` or `{{place.latitude}}` |
 | `read` | What earlier actions in the same `browser` step read. Only in its actions and saves |
@@ -203,6 +203,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 |---|---|
 | Most text settings in a step, such as `url`, `args`, `new_model_template`, `pass_template` or `skip_if` | The usual |
 | `new_variables`, and a save inside another kind of step | The usual, and `this_model` |
+| `repeat_until` and `repeat_model` | The usual, and `this_model`, which is the result of the go that has just ended |
 | A save inside an `http` step | The usual, `this_model` and `response` |
 | A `browser` step's actions | The usual, and `read` |
 | A save inside a `browser` step | The usual, `this_model` and `read` |
@@ -229,6 +230,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `command_directory` | The folder that commands run in, as a full path |
 | `fan_out_no` | Which item this is, in every step after a fan out too, such as `2-1`. Blank without a fan out |
 | `peer_index` | Which item this is as a number, only in the step that fans out. 0 in any other |
+| `repeat_no` | Which go this is as a number, in a step that [repeats](#repeating-a-step), and in any recipe that it runs. 0 in any other |
 | `unique_no` | This step's own number |
 | `settings` | This step's settings, as they are in the recipe, such as `{{settings.name}}` |
 | `step` | What happened in this step, such as `.model`, `.started`, `.fail_message`, `.is_skipped`, and `.action_result` once it has one. Also its place in the run, such as `.name`, `.peer_index`, `.peer_count` and `.parent` |
@@ -416,7 +418,7 @@ invite people to each->Result:
 There's no data yet, so the pictures say what the recipe does instead:
 
 - A step that fans out is there once, with where its list comes from, such as `for each of {{model.places}}`.
-- A step with a [`skip_if`](#skipping-a-step) has its condition, such as `skipped if {{model.total == 0}}`.
+- A step with a [`skip_if`](#skipping-a-step) has its condition, such as `skipped if {{model.total == 0}}`. So does one with a [`repeat_until`](#repeating-a-step), such as `repeated until {{this_model.is_ready}}`.
 - A step has its `name`, as its `display_title` could need data.
 - Opening a step shows its settings, as they are in the recipe. What a `browser` step types is only shown if it's a template, such as `{{args.password}}`, but any other secrets that are written in the recipe are there to see.
 - The `fail_hole` is in a group of its own.
@@ -449,6 +451,7 @@ There are hints for:
 - A template with a brace missing at the start, such as `{model.name}}`.
 - A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show).
 - `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`.
+- A [`repeat_until`](#repeating-a-step) that only uses `model`, so its answer never changes, or a `transform` that gives the same result every go.
 - An `http` step with a `body` but no `method`.
 - A variable with the same name as something of Scriban's own, such as `date`.
 - Another recipe that uses `{{args.city}}`, when its step [doesn't give it](#what-the-other-recipe-gets) a `city`. There's no hint if it copes without one, as in `{{args.city ?? 'Rome'}}` or `{{if args.city}}`.
@@ -617,6 +620,9 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
+| A `repeat_until` that is blank, such as from `{{this_model.redy}}` | It counts as not true yet, so the step [runs again](#repeating-a-step) until the limit |
+| A `repeat_until` with no `repeat_model` | Every go has the same model, so nothing builds up from one to the next |
+| A file that is saved by a step that [repeats](#repeating-a-step), or by a recipe it runs | Each go replaces the last one's, unless the filename has `{{repeat_no}}` in it, or the save has `is_append` |
 | `{{args.name}}` in another recipe, when its step doesn't [pass that one in](#what-the-other-recipe-gets) | It's blank, even if the main recipe has it |
 | `{{csv}}` in a `transform`, to pass its rows on as the model | Each row is a list of `key` and `value`, so `{{model.name}}` is blank. Use `fan_out_model: '{{csv}}'` instead, or `load` it in the other recipe |
 | A `load` in another recipe, when the main one has a `working_directory` | It looks in the main one's folder, unless the other recipe has its own. Use `{{start_directory}}/in.json` for a file that was there [before the run](#saving-in-the-same-folder) |
@@ -880,6 +886,306 @@ With `is_fan_out`, `skip_if` is worked out for each item, where `model` is the i
 
 A skipped step has one line in the progress, which is its `skip_breadcrumb`, and is grey in the web page and graph. In the sequence diagram its arrow is dashed, with a note that says `Skipped`.
 
+## Repeating a step
+
+A step with a `repeat_until` runs again and again until that is true. This rolls a dice until it gets a six, and needs nothing but Python, so it's an easy one to try:
+
+```yaml
+# dice.yml
+sequence:
+  - name: roll a dice
+    repeat_until: '{{this_model == 6}}'
+    python:
+      code: |
+        import random
+        result = random.randint(1, 6)
+    new_variables:
+      - key: rolls
+        value: '{{repeat_no}}'
+  - name: say how long it took
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'A six, after {{rolls}} rolls'
+```
+
+| Setting | What it does | If left out |
+|---|---|---|
+| `repeat_until` | After each go, `true` stops, and `false` or blank has another go. Anything else fails the step | It runs once |
+| `repeat_model` | What the next go has as its `{{model}}` | `{{model}}`, so every go has the same |
+| `max_repeats` | The most goes to have, including the first | 100 |
+| `repeat_wait_seconds` | How long to wait before each go after the first | No wait, so set it for an API |
+
+Only `http`, `run`, `python`, `browser`, `transform` and [`recipe`](#using-other-recipes) steps can repeat.
+
+- **There is always at least one go**, as `repeat_until` is only worked out after each one. In it, `{{this_model}}` is the result of the go that has just ended.
+- **The last go's result is the step's**, which the next step gets as usual.
+- **`{{repeat_no}}` is which go it is**, starting at 1. It works anywhere in the step, such as in a `url`. In `new_variables` and `success_breadcrumb` it's how many goes there were.
+
+The pictures have all of the goes as one step, with how many there were, and only have what the last three did.
+
+| To | See |
+|---|---|
+| Wait for something to be ready | [Waiting for something](#waiting-for-something) |
+| Cope with an API that sometimes fails as well | [Repeats and retries](#repeats-and-retries) |
+| Choose what happens if it's never true | [Running out of goes](#running-out-of-goes) |
+| Count up, build something up, or go through pages | [Carrying on from the last go](#carrying-on-from-the-last-go) |
+| Repeat several steps together | [Repeating several steps](#repeating-several-steps) |
+| Wait for each item of a list | [Repeating for each item](#repeating-for-each-item) |
+| Keep what every go saved | [Saving every go](#saving-every-go) |
+
+### Waiting for something
+
+This asks for an order every 5 seconds until it's ready, for up to 5 minutes:
+
+```yaml
+# wait.yml
+sequence:
+  - name: wait for the order
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    max_repeats: 60
+    http:
+      method: get
+      url: 'https://example.com/orders/{{args.id}}'
+  - name: save order
+    save:
+      filename: order.json
+```
+
+The condition can be anything that a template can work out:
+
+| To stop when | Use |
+|---|---|
+| The status is one of several | `'{{["ready", "cancelled"] \| array.contains this_model.status}}'` |
+| A list has something in it | `'{{this_model.orders.size > 0}}'` |
+| There are enough of them | `'{{this_model.orders.size >= args.wanted \| string.to_int}}'` |
+| Something is there at all | `'{{this_model.tracking_number != null}}'` |
+| It has changed from what the step was given | `'{{this_model.version != model.version}}'` |
+
+This waits for another program to write a file:
+
+```yaml
+  - name: wait for the report
+    repeat_until: '{{this_model}}'
+    repeat_wait_seconds: 1
+    python:
+      code: |
+        import os
+        result = os.path.exists("report.csv")
+```
+
+And this looks at a [web page](#web-browser) until it says that the order has been sent. Each go opens the page again:
+
+```yaml
+  - name: wait for the page to say so
+    repeat_until: '{{this_model.status == "Sent"}}'
+    repeat_wait_seconds: 10
+    browser:
+      url: 'https://example.com/orders/{{args.id}}'
+      actions:
+        - read:
+            selector: '#status'
+            name: status
+```
+
+### Repeats and retries
+
+A retry is for a step that failed. A repeat is for one that worked, but hasn't got what you want yet. A step can have both, and then each go has its own retries:
+
+```yaml
+  - name: wait for the order
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    max_retries: 3
+    http:
+      method: get
+      url: 'https://example.com/orders/{{args.id}}'
+```
+
+| What the API says | What happens |
+|---|---|
+| `{ "status": "packing" }` | It worked, so wait 5 seconds and have another go |
+| An error, such as 503 | It failed, so retry the same go, up to 3 times |
+| An error, after 3 retries | The step fails, without another go |
+| `{ "status": "ready" }` | The step is done |
+
+### Running out of goes
+
+If it still isn't true after `max_repeats`, the step fails, with the last result in the error. That's the time to give up, so it isn't retried, even with `max_retries`:
+
+```
+Still not true after 60 goes
+repeat_until: {{this_model.status == "ready"}}
+The last result: {"id":7,"status":"packing"}
+```
+
+To carry on with the last result instead, use `is_continue_on_failure`. The run still counts as failed, so the exit code is 1:
+
+```yaml
+  - name: wait for the order
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    max_repeats: 3
+    is_continue_on_failure: true
+    http:
+      method: get
+      url: 'https://example.com/orders/{{args.id}}'
+  - name: note how far it got
+    save:
+      filename: order.txt
+      content_template: 'It was {{model.status}}'
+```
+
+If giving up isn't a failure, have the condition stop by itself: `'{{this_model.status == "ready" || repeat_no == 3}}'`.
+
+### Carrying on from the last go
+
+Every go has the same `{{model}}`, unless there's a `repeat_model`. With `'{{this_model}}'`, each one gets the last one's result. This doubles a number until it's big enough, and gives `128`:
+
+```yaml
+# double.yml
+sequence:
+  - name: start
+    transform:
+      new_model_template: '1'
+  - name: keep doubling
+    repeat_until: '{{this_model > 100}}'
+    repeat_model: '{{this_model}}'
+    transform:
+      new_model_template: '{{model * 2}}'
+```
+
+| `repeat_model` | The model of each go |
+|---|---|
+| Left out | 1, 1, 1... It never gets there, and fails after 100 goes |
+| `'{{this_model}}'` | 1, 2, 4, 8, 16, 32, 64 |
+
+It can also keep some of the model and change the rest. This goes through an API's pages for the same customer, and saves each one:
+
+```yaml
+  - name: get every page
+    repeat_until: '{{this_model.next_page == null}}'
+    repeat_model: '{{ {id: model.id, page: this_model.next_page} }}'
+    http:
+      method: get
+      url: 'https://example.com/customers/{{model.id}}/orders?page={{model.page ?? 1}}'
+      save:
+        filename: 'page {{repeat_no}}.json'
+```
+
+If the pages are only numbered 1, 2, 3, there's no need for a `repeat_model`, as `{{repeat_no}}` can be the page. This stops at the first empty one:
+
+```yaml
+  - name: get every page
+    repeat_until: '{{this_model.orders.size == 0}}'
+    http:
+      method: get
+      url: 'https://example.com/orders?page={{repeat_no}}'
+      save:
+        filename: 'page {{repeat_no}}.json'
+```
+
+As in [`new_variables`](#settings-for-longer-sequences), a single expression keeps its type, and anything else is text. If it gives null, the step fails.
+
+### Repeating several steps
+
+To repeat several steps together, put them in [another recipe](#using-other-recipes), and repeat the step that runs it. This goes through the pages too, but joins all of their orders into one list. It starts with the first page and an empty list, and each go adds to the list and moves on a page:
+
+```yaml
+# all-orders.yml
+sequence:
+  - name: start
+    transform:
+      new_model_template: '{ "page": 1, "orders": [] }'
+  - name: get every page
+    repeat_until: '{{this_model.page == null}}'
+    repeat_model: '{{this_model}}'
+    recipe:
+      file: one-page.yml
+  - name: only the orders
+    transform:
+      new_model_template: '{{model.orders | object.to_json}}'
+```
+
+```yaml
+# one-page.yml
+sequence:
+  - name: remember the orders so far
+    transform:
+      new_model_template: '{{model.page}}'
+    new_variables:
+      - key: so_far
+        value: '{{model.orders}}'
+  - name: get a page
+    http:
+      method: get
+      url: 'https://example.com/orders?page={{model}}'
+  - name: add its orders
+    transform:
+      new_model_template: |
+        {
+          "page": {{model.next_page ?? "null"}},
+          "orders": {{array.concat so_far model.orders | object.to_json}}
+        }
+```
+
+The `args` of the `recipe` step are worked out again for each go, so they can use `{{repeat_no}}` too. The steps in the other recipe have `{{repeat_no}}` without it being passed in.
+
+### Repeating for each item
+
+With `is_fan_out`, each item repeats by itself. Here each order has its own goes, up to three orders at a time:
+
+```yaml
+# wait-for-all.yml
+sequence:
+  - name: wait for each order
+    is_fan_out: true
+    fan_out_model: '{{[7, 8, 9]}}'
+    fan_out_max_at_once: 3
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    http:
+      method: get
+      url: 'https://example.com/orders/{{model}}'
+  - name: save it
+    save:
+      filename: 'order {{fan_out_no}}.json'
+```
+
+An item goes on to its next step as soon as it's ready, without waiting for the others.
+
+### Saving every go
+
+Each go does the saves inside the step, and replaces the file that the last go saved. To keep more than the last one:
+
+| To have | Use |
+|---|---|
+| A file for each go | `filename: 'go {{repeat_no}}.json'` |
+| A file for each go of each item | `filename: 'item {{fan_out_no}} go {{repeat_no}}.json'` |
+| All of them in one file, in order | `is_append: true` |
+
+This keeps a log of what it was waiting for:
+
+```yaml
+  - name: wait for the order
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    http:
+      method: get
+      url: 'https://example.com/orders/{{args.id}}'
+      save:
+        filename: waiting.txt
+        is_append: true
+        content_template: |
+          {{date.now | date.to_string "%H:%M:%S"}} go {{repeat_no}}: {{this_model.status}}
+```
+
+```
+06:30:00 go 1: new
+06:30:05 go 2: packing
+06:30:10 go 3: ready
+```
+
 ## Using other recipes
 
 A `recipe` step runs another recipe file as one step, then comes back. Its result is the other recipe's result. So recipes can share steps, such as for signing in:
@@ -930,6 +1236,7 @@ This is what it gets from the main recipe, and what it doesn't:
 | `working_directory` and `command_directory` | [The same](#saving-in-the-same-folder), unless it sets its own |
 | `{{run_id}}` | Its own, such as `3f9a1c07-4`. Pass in the main one's if it needs that |
 | `{{fan_out_no}}` | Carries on, so `2-1` is the first item there, inside the main recipe's second |
+| `{{repeat_no}}` | Carries on, and is which go this is if the step that runs it [repeats](#repeating-a-step) |
 | Names of saved files | Shared, so items [can't replace each other's](#names-that-items-share) |
 | The `fail_hole` | Not shared. It uses its own, and then the main recipe's runs too if the step fails |
 
@@ -1249,7 +1556,7 @@ A value that is a single expression, like this one, keeps its type, so lists and
 | True or false | `'{{this_model.age > 17}}'` |
 | Data from text that is JSON | `'{{some_text \| object.from_json}}'` |
 
-`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check`, `transform`, `python` or `browser` step, for the filename, folder and content. The next step gets the same result as its `model`:
+`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check`, `transform`, `python`, `browser` or `recipe` step, for the filename, folder and content. The next step gets the same result as its `model`:
 
 ```yaml
   - name: get cat fact

@@ -25,7 +25,8 @@ namespace PlainSequencer.SequenceItemActions
         // https://stackoverflow.com/questions/49595198/autofac-resolving-through-factory-methods
 
         private readonly ISequenceItemActionBuilderFactory itemActionBuilderFactory;
-        protected readonly object model;
+        /// <summary>What the step was given. With repeat_until, it's what this go was given</summary>
+        protected object model;
         protected readonly ICommandLineOptions commandLineOptions;
         protected readonly IEnumerable<SequenceItem> nextSequenceItems;
         protected readonly ILogSequence logProgress;
@@ -34,6 +35,7 @@ namespace PlainSequencer.SequenceItemActions
         protected readonly int peerIndex;
         private int? uniqueNo;
         private PlaceInRun place;
+        private bool isOutOfGoes;
 
         public byte[] BytesResponse { get; protected set; }
 
@@ -88,6 +90,7 @@ namespace PlainSequencer.SequenceItemActions
                 ["step"] = this,
                 ["peer_index"] = peerIndex,
                 ["fan_out_no"] = Place.FanOutNo,
+                ["repeat_no"] = Place.RepeatNo,
                 ["prev_settings"] = Parent?.SequenceItem,
                 ["prev_step"] = Parent,
                 ["next_settings"] = NextSequenceItems,
@@ -167,18 +170,31 @@ namespace PlainSequencer.SequenceItemActions
 
             try
             {
-                var answer = ScribanUtil.ScribanParse(sequenceItem.skip_if, MakeScribanModel()).Trim();
+                return IsTrue(nameof(sequenceItem.skip_if), sequenceItem.skip_if, MakeScribanModel());
+            }
+            catch (Exception e)
+            {
+                skipException = e;
+                return false;
+            }
+        }
+
+        /// <summary>Works out a setting that is a condition, where blank is false. It throws if the answer is anything else, or there isn't one</summary>
+        protected bool IsTrue(string setting, string template, object scribanModel)
+        {
+            try
+            {
+                var answer = ScribanUtil.ScribanParse(template, scribanModel).Trim();
                 if (answer.Length == 0)
                     return false;
 
-                return bool.TryParse(answer, out var isSkipped)
-                    ? isSkipped
+                return bool.TryParse(answer, out var isTrue)
+                    ? isTrue
                     : throw new InvalidOperationException($"it has to give true, false or blank, but gave '{answer}'");
             }
             catch (Exception e)
             {
-                skipException = new InvalidOperationException($"Couldn't work out the skip_if of '{Name}': {e.Message}\nskip_if: {sequenceItem.skip_if}", e);
-                return false;
+                throw new InvalidOperationException($"Couldn't work out the {setting} of '{Name}': {e.Message}\n{setting}: {template}", e);
             }
         }
 
@@ -209,7 +225,7 @@ namespace PlainSequencer.SequenceItemActions
         }
 
         /// <summary>Adds this_model, for templates that are used once this step has its result</summary>
-        private Dictionary<string, object> WithThisModel(IDictionary<string, object> scribanModel)
+        protected Dictionary<string, object> WithThisModel(IDictionary<string, object> scribanModel)
             => new Dictionary<string, object>(scribanModel) { ["this_model"] = ActionResult };
 
         /// <summary>Does the save and saves inside this step's section. Set the ActionResult first, as it is the templates' this_model</summary>
@@ -287,7 +303,11 @@ namespace PlainSequencer.SequenceItemActions
         /// <summary>The step that led to this one. Unlike <see cref="Parent"/>, it goes from the fail hole back to what failed</summary>
         internal SequenceItemAbstract CameFrom => Parent as SequenceItemAbstract ?? CausedBy;
 
+        /// <summary>With repeat_until, each go has its own</summary>
         internal PlaceInRun Place => place ??= new PlaceInRun(this, session.SideRunOf);
+
+        /// <summary>Which go this is, starting at 1, if the step has repeat_until. Otherwise 0</summary>
+        internal int Go { get; private set; }
 
         public IReadOnlyList<ISequenceItemActionHierarchy> Children { get; private set; } = new List<ISequenceItemActionHierarchy>();
 
@@ -406,6 +426,74 @@ namespace PlainSequencer.SequenceItemActions
         /// </summary>
         protected abstract Task AttemptAsync(CancellationToken cancelToken);
 
+        /// <summary>Everything that the step does, with its retries</summary>
+        private async Task RunGoAsync(AsyncRetryPolicy retryPolicy, CancellationToken cancelToken)
+        {
+            Prepare();
+            await retryPolicy.ExecuteAsync(async () =>
+            {
+                ++ActionExecuteCount;
+                logProgress.StartAttempt(this);
+                var attemptStarted = DateTime.Now;
+                try
+                {
+                    await AttemptAsync(cancelToken);
+                    logProgress.FinishedAttempt(this, attemptStarted, FailMessage);
+                }
+                catch (Exception e)
+                {
+                    logProgress.FinishedAttempt(this, attemptStarted, DescribeFail(e));
+                    throw;
+                }
+            });
+        }
+
+        private const int DefaultMostGoes = 100;
+
+        /// <summary>Runs the step again until its repeat_until is true. Each go has its own retries, but running out of goes is never retried, as that is when to give up</summary>
+        private async Task RepeatAsync(AsyncRetryPolicy retryPolicy, CancellationToken cancelToken)
+        {
+            var mostGoes = sequenceItem.max_repeats ?? DefaultMostGoes;
+            var wait = TimeSpan.FromSeconds(sequenceItem.repeat_wait_seconds ?? 0);
+            var firstPlace = Place;
+
+            while (true)
+            {
+                Go++;
+                place = firstPlace.InGo(Go);
+                ActionExecuteCount = 0;
+                ActionResult = null;
+                logProgress.StartGo(this, Go);
+
+                await RunGoAsync(retryPolicy, cancelToken);
+                if (!IsItemSuccess)
+                    return;
+
+                var scribanModel = WithThisModel(MakeScribanModel());
+                if (IsTrue(nameof(sequenceItem.repeat_until), sequenceItem.repeat_until, scribanModel))
+                    return;
+
+                if (Go >= mostGoes)
+                {
+                    isOutOfGoes = true;
+                    Fail($"Still not true after {HtmlDetailsWriter.CountGoes(Go)}\nrepeat_until: {sequenceItem.repeat_until.Trim()}\nThe last result: {JsonConvert.SerializeObject(ActionResult)}");
+                    return;
+                }
+
+                model = FindNextModel(scribanModel);
+                await Task.Delay(wait, cancelToken);
+            }
+        }
+
+        private object FindNextModel(object scribanModel)
+        {
+            if (string.IsNullOrWhiteSpace(sequenceItem.repeat_model))
+                return model;
+
+            return ScribanUtil.ScribanEvaluate(sequenceItem.repeat_model, scribanModel)
+                ?? throw new InvalidOperationException($"'{Name}' can't have another go, because its repeat_model gave null: {sequenceItem.repeat_model.Trim()}");
+        }
+
         /// <summary>Does this step, but not those after it. It never throws for what goes wrong in the step, only fails</summary>
         /// <returns>The model for the next step</returns>
         private async Task<object> RunStepAsync(CancellationToken cancelToken)
@@ -435,23 +523,10 @@ namespace PlainSequencer.SequenceItemActions
                     throw skipException;
 
                 var retryPolicy = MakeRetryPolicy();
-                Prepare();
-                await retryPolicy.ExecuteAsync(async () =>
-                {
-                    ++ActionExecuteCount;
-                    logProgress.StartAttempt(this);
-                    var attemptStarted = DateTime.Now;
-                    try
-                    {
-                        await AttemptAsync(cancelToken);
-                        logProgress.FinishedAttempt(this, attemptStarted, FailMessage);
-                    }
-                    catch (Exception e)
-                    {
-                        logProgress.FinishedAttempt(this, attemptStarted, DescribeFail(e));
-                        throw;
-                    }
-                });
+                if (string.IsNullOrWhiteSpace(sequenceItem.repeat_until))
+                    await RunGoAsync(retryPolicy, cancelToken);
+                else
+                    await RepeatAsync(retryPolicy, cancelToken);
 
                 AddNewVariables();
                 return ActionResult;
@@ -468,12 +543,18 @@ namespace PlainSequencer.SequenceItemActions
                 Finished = DateTime.Now;
                 // Failed first, so that it never looks like a success to anything watching the run. Its result is logged before a fail clears it
                 if (isFail)
+                {
+                    if (Go > 0 && !isOutOfGoes)
+                        failMessage = $"On go {Go}: {failMessage}";
                     logProgress.Fail(this, FailMessage);
+                }
 
                 logProgress.FinishedItem(this);
                 if (isFail)
                     ClearFailedResult();
 
+                if (Go > 0)
+                    breadcrumb.RepeatNo = Go;
                 logProgress.Breadcrumb(isFail ? breadcrumb.Failed : breadcrumb.Success);
             }
         }

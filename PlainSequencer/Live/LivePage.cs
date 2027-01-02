@@ -33,7 +33,7 @@ namespace PlainSequencer.Live
         private readonly ConcurrentDictionary<int, TaskCompletionSource> seen = new ConcurrentDictionary<int, TaskCompletionSource>();
         private readonly ConcurrentDictionary<HttpListenerContext, Task> replies = new ConcurrentDictionary<HttpListenerContext, Task>();
         private readonly TaskCompletionSource firstViewer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        /// <summary>The run on each page, by the end of its path. The main run's is blank. They're kept until the main run ends, so that a link to one still works just after it has finished</summary>
+        /// <summary>The run on each page, by the end of its path. The main run's is blank. They're kept until the main run ends, so that a link to one still works just after it has finished, apart from the early goes of one that is repeated</summary>
         private readonly ConcurrentDictionary<string, WatchedRun> runs = new ConcurrentDictionary<string, WatchedRun>();
         private int lastViewer;
         private int lastSideRun;
@@ -103,6 +103,14 @@ namespace PlainSequencer.Live
         {
             if (path is not null && runs.TryGetValue(path[address.Path.Length..], out var run))
                 run.Ended.TrySetResult();
+        }
+
+        /// <summary>Takes away the page of a run that has ended, and that nothing links to any more. So a recipe that is repeated hundreds of times doesn't keep all of them</summary>
+        /// <param name="path">From <see cref="AddSideRun"/>, or null</param>
+        public void DropSideRun(string path)
+        {
+            if (path is not null)
+                runs.TryRemove(path[address.Path.Length..], out _);
         }
 
         /// <summary>Opens the page, and waits for it, as a short run would be over before it was ready. With --live-no-open it only says where the page is</summary>

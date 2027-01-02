@@ -108,8 +108,8 @@ end{{end}}";
             args = the command line's --args, with any from --args-file, by name, such as args.output
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.step.fail_message
-            this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
-                of an http, run, load, check, transform, python or browser, as the other templates are used before there is a result
+            this_model = this step's result, which the next step gets as its model. Only in new_variables, repeat_until and repeat_model, and in the save and saves
+                of an http, run, load, check, transform, python, browser or recipe, as the other templates are used before there is a result
             response = the http response. Only in the save and saves of an http, see there
             settings = this step's settings, as they are in the recipe, such as .name or .http.url
             step = what happened in this step, such as
@@ -118,6 +118,7 @@ end{{end}}";
             peer_index = fan out index to separate many instances of the same sequence item. Starts at 1, or is 0 without a fan out
             fan_out_no = which item this is, in every step after a fan out too, such as 3, or 2-1 for the first item inside the second. Blank without a fan out.
                 It's text, and goes by the lists' order, so it's the same every run if they are. In the fail hole, it is the failed step's
+            repeat_no = which go this is, as a number from 1, in a step with repeat_until. If it runs another recipe, every step there has it too, unless it has a repeat_until of its own. 0 anywhere else
             prev_settings = the same as settings, for the step behind us
             prev_step = the same as step, for the step behind us
             next_settings = the settings of each step after this one, as a list
@@ -213,7 +214,28 @@ end{{end}}";
 		/// </summary>
 		[TextIs(TextKind.Plain)]
 		public string retry_type;
-        		
+
+		/// <summary>
+		/// A scriban template. The step runs again and again until this gives true, such as {{this_model.status == "ready"}}. False or blank is another go, and anything else is a fail.
+		/// It's worked out after each go, so there is always at least one. In it, this_model is that go's result, and repeat_no is which go it was. The last go's result is the step's.
+		/// Each go does all of the step, including its saves, and has its own retries. If one still fails after those then the step fails, without another go.
+		/// Only for an http, run, python, browser, transform or recipe, as the others would do the same thing each time, or have no result
+		/// </summary>
+		public string repeat_until { get; set; }
+		/// <summary>
+		/// A scriban template for the next go's model. The default is {{model}}, so every go has the same. Use {{this_model}} for each go to carry on from the last one's result.
+		/// A single expression keeps its type, the same as in new_variables. Null is a fail
+		/// </summary>
+		public string repeat_model { get; set; }
+		/// <summary>
+		/// The most goes that repeat_until can have, including the first. 100 if left out. If it still isn't true after that then the step fails, without a retry
+		/// </summary>
+		public int? max_repeats { get; set; }
+		/// <summary>
+		/// How long to wait before each go after the first, such as to not flood an API. There is no wait if left out
+		/// </summary>
+		public int? repeat_wait_seconds { get; set; }
+
 		/// <summary>
 		/// True to fan out, which runs this step and those after it once for each item of a list, rather than once with the whole list.
 		/// The list is the model, unless there is a <see cref="fan_out_model"/>
