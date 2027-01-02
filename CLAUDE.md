@@ -24,6 +24,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_HttpMethods.cs` covers the `method`, `content_type`, `body`, and `header` and `query` names of `http` steps, by reading the raw request that was sent.
+- `HttpSequencer_Uploads.cs` covers `body_file` and `form`, with the same `RawServer` as those.
 - `HttpSequencer_ExpectStatus.cs` covers `expect_status`, and `response` outside of the saves.
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
 - `HttpSequencer_BrokenTemplates.cs` covers templates that are found to be broken before the recipe runs, and checks that no setting is missed.
@@ -71,6 +72,7 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - `Logging/GraphPageWriter.cs` and `GraphPage.html` make the `--graph-file run.html` page. The page draws `DotWriter`'s notation itself, with the scripts in `Graphs/d3-graphviz`, so writing it needs no Graphviz or browser. It finds a step's details by its id in the notation. `HtmlDetailsWriter.cs` writes those details for both web pages. Only put data in the page as encoded HTML, never inside a script.
 - `Logging/ImageData.cs` recognises an image by its first bytes. `DataSnapshot` keeps it for the web pages, and turns any other binary data into a note for every writer. The bytes come from a step's `ResultBytes`, which only `http` has, as its result is garbled by being read as text. A screenshot or `display_image` is a `PictureRecord` instead, as it isn't the step's result.
 - `Stuff/ExpandingHandler.cs` expands compressed replies. .NET can do that itself, but it adds to the request's `accept-encoding`, even one that the recipe set. It also turns on .NET's strict checks, as otherwise a compressed reply that was cut short loses its end without an error.
+- `SequenceItemActions/FormWriter.cs` writes an `http` step's `form` byte for byte as a browser does. .NET's own `MultipartFormDataContent` puts quotes around the boundary and encodes names that aren't plain English, which some APIs refuse. `Stuff/FileTypes.cs` has the types that files are sent as.
 - `Live/LivePage.cs` serves the `--live` page with .NET's `HttpListener`, and `LiveAddress.cs` reads the option. It's the same `GraphPage.html`, which starts empty and is sent updates as server-sent events. An update has the whole notation, and the details of each step that has changed since the last one, going by its `Version`. Anything new that changes the `RunRecord` must go through `Change` or `Changed` in `LogSequence`, or the page won't be told.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `Breadcrumb.cs` also fills in a step's `display_title` and `display_model_title`, before `StartItem`, so that they are in its `StepRecord` from the start. They are kept as they were written, because tidying their spaces before `Hide` could stop a secret from being found. The writers shorten them after hiding.
@@ -165,6 +167,11 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `expect_status` is what the reply has to have, not what else is allowed. So `404` fails for a 200, as an API that lets someone in when it shouldn't is what a tester is looking for. There's no true or false setting to ignore the status, as `any` does that.
 - An expected status is in the step's notes, as a 404 drawn as a success could look like a mistake.
 - `response.headers` is a plain dictionary in lower case, rather than .NET's own type, so that any header can be found by name and kept in a variable. `response.request_message` is left out when a `response` is written as JSON, as its headers can have a password.
+- An uploaded file's type goes by its name, not its bytes, as browsers and `curl` do. A file that isn't what its name says is a good test of an API.
+- With a `body_file` or `form`, the `accept` is `*/*` rather than the `content_type`, as the reply to a picture is hardly ever a picture.
+- A `form` with a `content_type` beside it is a mistake, even `multipart/form-data`, as the boundary has to be the one that `FormWriter` chose. To send a broken form on purpose, write it out in a `body`, as `challenge3.yaml` does.
+- A `body_file` or `file` whose template gives a blank fails the step, though a blank setting usually means the default. Otherwise a missing `--args` would upload nothing, without an error.
+- An uploaded picture isn't shown in the web pages, as the step didn't get or make it. `display_image` can show it.
 - An `http` step sends its `body` with any `method`, even where that's unusual, as testers may want to see what an API does with it. Only `connect` is a mistake, as .NET can't send it as a request.
 
 ## Easy to trip over
@@ -237,9 +244,6 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
-6. Let an `http` step send a file as its `body`
-   - Observation: a `body` is a template, so it's always text. A photo can't be uploaded, even as part of a form, except by a `python` or `run` step.
-   - Observation: it could be a `body_file`, found in the `working_directory` as a `load` does.
 
 ## Conventions
 

@@ -162,10 +162,13 @@ sequence:
     fan_out_model: '{{model.x}}'
     fan_out_max_at_once: 2
     http: { url: x, body: y, method: get }
+  - name: c
+    http: { url: x, form: [ { key: y, file: z } ] }
 ",
                 "'a' has is_fan_out: false, so its fan_out_model is ignored",
                 "'a' has an http body but no method, so it's sent as a get. To send it as a post, add method: post",
-                "'b' has is_fan_out: false, so its fan_out_model and fan_out_max_at_once are ignored");
+                "'b' has is_fan_out: false, so its fan_out_model and fan_out_max_at_once are ignored",
+                "'c' has an http form but no method, so it's sent as a get. To send it as a post, add method: post");
 
         [Fact]
         public void AVariableNamedAfterScribansOwn()
