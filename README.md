@@ -234,7 +234,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `step` | What happened in this step, such as `.model`, `.started`, `.fail_message`, `.is_skipped`, and `.action_result` once it has one. Also its place in the run, such as `.name`, `.peer_index`, `.peer_count` and `.parent` |
 | `prev_settings`, `prev_step` | The same two for the step before |
 | `next_settings` | The settings of the steps after this one, as a list |
-| `command_args` | The command line's options: `.yaml_file`, `.json_file`, `.is_std_in`, `.is_std_in_model`, `.direct`, `.args`, `.hide`, `.is_quiet`, `.is_verbose`, `.progress_file`, `.is_errors_to_std_out`, `.is_no_expandable`, `.html_file`, `.graph_files` and `.is_shape` |
+| `command_args` | The command line's options: `.yaml_file`, `.json_file`, `.is_std_in`, `.is_std_in_model`, `.direct`, `.args`, `.hide`, `.is_quiet`, `.is_verbose`, `.progress_file`, `.is_errors_to_std_out`, `.is_no_expandable`, `.html_file`, `.graph_files` and `.is_draw_recipe` |
 
 In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is from any earlier fan out, and `unique_no` is the fan out's own, which none of its items has.
 
@@ -393,11 +393,11 @@ If there is nothing to draw an image with, that's an error before the recipe run
 
 ## Drawing a recipe without running it
 
-Use `--shape` to see what a recipe does before running it:
+Use `--draw-recipe` to see what a recipe does before running it:
 
 ```
-PlainSequencer --yaml recipe.yml --shape
-PlainSequencer --yaml recipe.yml --shape --html-file shape.html --graph-file shape.svg
+PlainSequencer --yaml recipe.yml --draw-recipe
+PlainSequencer --yaml recipe.yml --draw-recipe --html-file shape.html --graph-file shape.svg
 ```
 
 It loads and checks the recipe, including any [others that it uses](#using-other-recipes), then draws it. None of its steps run, so nothing is requested, started or saved, apart from the pictures. The output is a sequence diagram, and `--html-file` and `--graph-file` work as usual.
@@ -457,7 +457,7 @@ Mistakes go to stderr and make the exit code 1. Hints go to stdout and never cha
 
 Finding nothing doesn't mean that the recipe works. It can't find a typo inside data, such as `{{model.nmae}}`, as that depends on real replies. It also doesn't look at whether files to load are there, whether an `--args` is missing, or whether Python or a browser is installed. If the recipe's `name` or `run_id` can't be filled in without some `--args`, give those too.
 
-It can't be used with `--shape`, `--live`, `--html-file` or `--graph-file`. A `--progress-file` is left as it was.
+It can't be used with `--draw-recipe`, `--live`, `--html-file` or `--graph-file`. A `--progress-file` is left as it was.
 
 ## Watching a run as it happens
 
@@ -1800,11 +1800,11 @@ The next three use [other recipes](#using-other-recipes), whose files start with
 - `PlainSequencer/test4.yaml` is a very small zoo. It finds a picture of a dog, a fox and a duck, and writes a sign for each. On the way, a `fork` step downloads each picture and puts it in an album.
 - `PlainSequencer/test5.yaml` is a comedy night, with three acts, a heckler and a poster. It has both kinds of step, and a `skip_if` to leave out the heckler, who can be quite rude: `--args is_polite=true`.
 
-They are a good way to try [`--shape`](#drawing-a-recipe-without-running-it), `--live` and `--html-file`:
+They are a good way to try [`--draw-recipe`](#drawing-a-recipe-without-running-it), `--live` and `--html-file`:
 
 ```
 PlainSequencer --yaml test2.yaml
-PlainSequencer --yaml test4.yaml --shape
+PlainSequencer --yaml test4.yaml --draw-recipe
 PlainSequencer --yaml test4.yaml --live 8080 --html-file zoo.html
 ```
 

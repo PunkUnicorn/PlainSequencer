@@ -281,7 +281,7 @@ sequence:
                 result.Error.Should().Contain($"--check-recipe can't be used with {why}");
             }
 
-            ShouldRefuse(options => options.IsShape = true, "--shape");
+            ShouldRefuse(options => options.IsDrawRecipe = true, "--draw-recipe");
             ShouldRefuse(options => options.Live = "18080", "--live");
             ShouldRefuse(options => options.HtmlFile = Path.Combine(folder, "run.html"), "--html-file");
             ShouldRefuse(options => options.GraphFiles = new[] { Path.Combine(folder, "run.svg") }, "--html-file or --graph-file");

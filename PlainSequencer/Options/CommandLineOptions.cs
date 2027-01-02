@@ -111,8 +111,8 @@ namespace PlainSequencer.Options
         [Option("graph-file", Required = false, HelpText = "Also write the run to these files as a graph, whether or not it succeeds. The end of each filename is its format: .html for an interactive web page, .dot or .gv for DOT notation, or .svg or .png for an image, which needs Graphviz, Edge or Chrome. Replaces the files if they exist")]
         public IEnumerable<string> GraphFiles { get; set; }
 
-        [Option("shape", Required = false, HelpText = "Draw the recipe without running it. The sequence diagram goes to stdout, and --html-file and --graph-file work too. Its mistakes are found, the same as in a run")]
-        public bool IsShape { get; set; }
+        [Option("draw-recipe", Required = false, HelpText = "Draw the recipe without running it. The sequence diagram goes to stdout, and --html-file and --graph-file work too. Its mistakes are found, the same as in a run")]
+        public bool IsDrawRecipe { get; set; }
 
         [Option("check-recipe", Required = false, HelpText = "Check the recipe without running it. Its mistakes are found, the same as in a run, and there are hints for things that work but might not be meant. Only mistakes make the exit code 1")]
         public bool IsCheckRecipe { get; set; }

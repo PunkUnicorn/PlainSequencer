@@ -10,7 +10,7 @@ The plan for recipes that can use other recipes, and for drawing a recipe withou
 | Done | `recipe` step | Runs another recipe file and comes back. Its result becomes the next step's model, which also covers join | `file`, `args` to pass in | 🟠 Medium |
 | Done | `fork` step | Runs another recipe file to its end, then the main recipe carries on with the model it already had. If the fork fails, the main recipe still finishes, but counts as failed | `file`, `args` to pass in | 🟢 Low, after `recipe` |
 | Done | Live links | Gives each side run its own `--live` page, with a link from its step | None | 🟠 Low to medium, after `recipe` |
-| Done | `--shape` | Draws a recipe without running it, including its side recipes | None | 🟠 Low to medium |
+| Done | `--draw-recipe` | Draws a recipe without running it, including its side recipes | None | 🟠 Low to medium |
 
 `test3.yaml`, `test4.yaml` and `test5.yaml` show them working with some free public APIs.
 
@@ -18,7 +18,7 @@ The plan for recipes that can use other recipes, and for drawing a recipe withou
 
 🟢 easy, 🟠 some work, 🔴 hard, ➖ doesn't apply. These were estimates from before any of it was built.
 
-| Output | `recipe` | `fork` | `--shape` |
+| Output | `recipe` | `fork` | `--draw-recipe` |
 |---|---|---|---|
 | Progress lines | 🟢 | 🟢 | ➖ |
 | Result (JSON) | 🟢 | 🟢 | ➖ |
@@ -32,7 +32,7 @@ The plan for recipes that can use other recipes, and for drawing a recipe withou
 | `--live`, link to watch the side run | 🟠 | 🟠 | ➖ |
 
 - `fork` is mostly amber because its trail should be seen leaving the main line. Drawn in line like any other step, those rows would be green, apart from the live link.
-- `--shape` is amber where the output is built around times and data, which it doesn't have.
+- `--draw-recipe` is amber where the output is built around times and data, which it doesn't have.
 
 ## What the words mean
 
@@ -47,11 +47,11 @@ The plan for recipes that can use other recipes, and for drawing a recipe withou
 - **The main recipe waits for a fork.** Running both at once would be truer to the name, but the output and saved files would be harder to follow, and nothing in a run joins up again to wait for it.
 - **A fork that fails doesn't stop the main recipe, but the whole run counts as failed.** So a broken trail is never missed. A `recipe` step that fails stops things like any other step.
 - **Each step lists the `args` it passes in.** The side recipe sees them as `{{args.name}}`, so the same file also works by itself from the command line. It gets the step's model too, as it would from `--stdin-model`.
-- **The `file` is plain text, not a template.** So side recipes are loaded and checked before anything runs, and can be drawn by `--shape`.
+- **The `file` is plain text, not a template.** So side recipes are loaded and checked before anything runs, and can be drawn by `--draw-recipe`.
 - **The web pages hold the side run's page in a frame.** It is copied into the main page, which is still one file that needs nothing else. It's the railway page, at about 10 KB, as an interactive graph adds about 1 MB.
 - **`--live` links to a page for each side run.** Drawing a side run inside the main live graph was the only hard part. A page that follows one run is what there is already. The link is for watching, and the frame that replaces it at the end is what you keep.
 - **Images and the sequence diagram show a side run as one step**, because they can't hold a frame.
-- **`--shape` marks a fan-out as "for each of" its list**, because the number of items isn't known yet. Steps show their settings instead of data.
+- **`--draw-recipe` marks a fan-out as "for each of" its list**, because the number of items isn't known yet. Steps show their settings instead of data.
 
 ## What changed while building it
 

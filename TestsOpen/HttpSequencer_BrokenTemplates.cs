@@ -24,11 +24,11 @@ namespace TestsOpen
 
         public void Dispose() => Directory.Delete(folder, true);
 
-        private RecipeRunner.Result Run(string yaml, bool isShape = false)
+        private RecipeRunner.Result Run(string yaml, bool isDrawRecipe = false)
         {
             var filename = Path.Combine(folder, "recipe.yaml");
             File.WriteAllText(filename, yaml);
-            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, IsShape = isShape });
+            return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, IsDrawRecipe = isDrawRecipe });
         }
 
         private const string GoodStep = "sequence:\n  - name: first\n    transform: { new_model_template: 1 }\n";
@@ -91,8 +91,8 @@ sequence:
         }
 
         [Fact]
-        public void BrokenTemplate_IsFoundForShapeToo()
-            => Run(GoodStep + "  - name: last\n    skip_if: '{{model'\n    transform: { new_model_template: 1 }\n", isShape: true)
+        public void BrokenTemplate_IsFoundWhenDrawingToo()
+            => Run(GoodStep + "  - name: last\n    skip_if: '{{model'\n    transform: { new_model_template: 1 }\n", isDrawRecipe: true)
                 .Error.Should().Contain("'last' has a broken template in skip_if");
 
         [Fact]

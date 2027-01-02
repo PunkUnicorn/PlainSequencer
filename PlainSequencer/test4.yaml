@@ -10,7 +10,7 @@ name: a very small zoo
 #               has the same model as the fork did. If a fork fails, the signs are still written, but the exit code is 1
 #   is_append   the fork of every animal adds to the same album.html
 #
-# To see what it does without running it: --shape. To watch each fork on a page of its own: --live 8080
+# To see what it does without running it: --draw-recipe. To watch each fork on a page of its own: --live 8080
 
 working_directory: "{{args.output ?? 'runoutput'}}/{{run_id}}"
 client_timeout_seconds: 30

@@ -22,7 +22,7 @@ namespace PlainSequencer.Logging
     }
 
     /// <summary>
-    /// Makes a record of a recipe that hasn't been run, for --shape. So that the same writers can draw it, each step is there once, in order, and has a <see cref="StepRecord.Shape"/> instead of its data
+    /// Makes a record of a recipe that hasn't been run, for --draw-recipe. So that the same writers can draw it, each step is there once, in order, and has a <see cref="StepRecord.Shape"/> instead of its data
     /// </summary>
     public class ShapeMaker
     {

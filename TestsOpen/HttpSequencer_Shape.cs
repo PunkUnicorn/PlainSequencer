@@ -8,7 +8,7 @@ using Xunit;
 
 namespace TestsOpen
 {
-    /// <summary>--shape, which draws a recipe without running it</summary>
+    /// <summary>--draw-recipe, which draws a recipe without running it</summary>
     public class HttpSequencer_Shape : IDisposable
     {
         private readonly string folder = Path.Combine(Path.GetTempPath(), $"PlainSequencer-{Guid.NewGuid():N}");
@@ -69,7 +69,7 @@ fail_hole:
             var options = new CommandLineOptions
             {
                 YamlFile = InFolder("main.yaml"),
-                IsShape = true,
+                IsDrawRecipe = true,
                 Args = new[] { "city=Leeds" },
                 HtmlFile = InFolder("railway.html"),
                 GraphFiles = new[] { InFolder("run.dot"), InFolder("run.html") }
@@ -177,7 +177,7 @@ fail_hole:
         {
             var result = Shape(Everything, options => options.Live = "18080");
             result.IsSuccess.Should().BeFalse();
-            result.Error.Should().Contain("--live can't be used with --shape");
+            result.Error.Should().Contain("--live can't be used with --draw-recipe");
         }
 
         [Fact]

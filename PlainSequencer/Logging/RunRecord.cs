@@ -24,7 +24,7 @@ namespace PlainSequencer.Logging
         public bool IsRunning => Finished is null;
         public bool IsSuccess { get; set; }
 
-        /// <summary>It hasn't been run, and this is only the recipe's steps, for --shape. Every step then has a <see cref="StepRecord.Shape"/>, but no data</summary>
+        /// <summary>It hasn't been run, and this is only the recipe's steps, for --draw-recipe. Every step then has a <see cref="StepRecord.Shape"/>, but no data</summary>
         public bool IsShape { get; init; }
 
         /// <summary>What stopped the whole run, rather than failing a step, or null</summary>

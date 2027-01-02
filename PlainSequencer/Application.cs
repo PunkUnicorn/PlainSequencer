@@ -113,7 +113,7 @@ namespace PlainSequencer
             foreach (var filename in graphFiles.Append(htmlFile).Where(filename => filename is not null))
                 File.WriteAllText(filename, "");
 
-            if (commandLineOptions.IsShape)
+            if (commandLineOptions.IsDrawRecipe)
             {
                 var shape = ShapeMaker.Make(recipe, recipeName);
                 outputter.WriteLine(SequenceDiagramWriter.Write(shape, recipeName ?? "PlainSequencer recipe", SequenceProgressLogLevel.Diagnostic, isExpandable: false));
@@ -157,14 +157,14 @@ namespace PlainSequencer
         /// <summary>What is wrong with the options beside --check-recipe, or null. Otherwise they would be ignored</summary>
         private string FindCheckRecipeProblem()
         {
-            if (commandLineOptions.IsShape)
-                return "--check-recipe can't be used with --shape, which already finds the same mistakes. Use --check-recipe by itself for the hints";
+            if (commandLineOptions.IsDrawRecipe)
+                return "--check-recipe can't be used with --draw-recipe, which already finds the same mistakes. Use --check-recipe by itself for the hints";
 
             if (!string.IsNullOrWhiteSpace(commandLineOptions.Live) || commandLineOptions.IsLiveNoOpen)
                 return "--check-recipe can't be used with --live, as there is no run to watch";
 
             return !string.IsNullOrWhiteSpace(commandLineOptions.HtmlFile) || (commandLineOptions.GraphFiles?.Any() ?? false)
-                ? "--check-recipe can't be used with --html-file or --graph-file, as there is no run to draw. To draw the recipe without running it, use --shape instead"
+                ? "--check-recipe can't be used with --html-file or --graph-file, as there is no run to draw. To draw the recipe without running it, use --draw-recipe instead"
                 : null;
         }
 
@@ -189,7 +189,7 @@ namespace PlainSequencer
 
         /// <summary>Only once <see cref="FindRecipeProblems"/> has loaded the side recipes. Drawing a recipe doesn't need the browser</summary>
         private string FindBrowserProblem()
-            => commandLineOptions.IsShape ? null : SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null);
+            => commandLineOptions.IsDrawRecipe ? null : SideRecipes.All(recipe).Select(jitBrowserStep.FindProblem).FirstOrDefault(found => found is not null);
 
         private async Task<bool> TryWritePicturesAsync(RunRecord record, string htmlFile, string[] graphFiles)
         {
