@@ -1,0 +1,77 @@
+name: a very small zoo
+
+# This finds a picture of each animal in the zoo, and writes a sign for its cage. On the way, each picture goes off to be
+# put in an album. The free APIs need no key:
+#
+#   dog.ceo, randomfox.ca and random-d.uk (a picture each)
+#
+# It also shows:
+#   fork        a step that runs another recipe file to its end, then carries on here as if it hadn't. The step after it
+#               has the same model as the fork did. If a fork fails, the signs are still written, but the exit code is 1
+#   is_append   the fork of every animal adds to the same album.html
+#
+# To see what it does without running it: --shape. To watch each fork on a page of its own: --live 8080
+
+working_directory: "{{args.output ?? 'runoutput'}}/{{run_id}}"
+client_timeout_seconds: 30
+# Still give the signs if a picture can't be saved
+is_output_after_failure: true
+
+sequence:
+  - name: list the animals
+    display_icon: 📋
+    transform:
+      new_model_template: |
+        [
+          { "animal": "dog",  "url": "https://dog.ceo/api/breeds/image/random", "eats": "slippers" },
+          { "animal": "fox",  "url": "https://randomfox.ca/floof/",             "eats": "whatever is in the bin" },
+          { "animal": "duck", "url": "https://random-d.uk/api/v2/random",       "eats": "peas, but not bread" }
+        ]
+
+  # Everything from here on happens once for each animal
+  - name: find a picture
+    display_icon: 📷
+    display_title: 'find a {{model.animal}}'
+    display_model_title: '{{model.animal}}'
+    is_fan_out: true
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: '{{model.url}}'
+    # Each API has its own name for the address of the picture:
+    #   dog   { "message": "https://images.dog.ceo/breeds/pug/1.jpg", "status": "success" }
+    #   fox   { "image": "https://randomfox.ca/images/1.jpg", "link": "https://randomfox.ca/?i=1" }
+    #   duck  { "message": "Powered by random-d.uk", "url": "http://random-d.uk/api/1.jpg" }
+    new_variables:
+      - key: cage
+        value: '{{model}}'
+      - key: picture
+        value: '{{this_model.image ?? this_model.url ?? this_model.message | string.replace "http:" "https:"}}'
+
+  # The album is a trail of its own. Nothing here waits for anything from it, other than for it to end
+  - name: put it in the album
+    display_icon: 📚
+    display_title: '{{cage.animal}} goes in the album'
+    fork:
+      file: test4-album.yaml
+      args:
+        - key: animal
+          value: '{{cage.animal}}'
+        - key: picture
+          value: '{{picture}}'
+        # So that the album is saved beside the signs
+        - key: output
+          value: '{{working_directory}}'
+
+  - name: write the sign
+    display_icon: 📌
+    display_title: 'sign for the {{cage.animal}}'
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: |
+        {{cage.animal | string.upcase}}
+        Eats {{cage.eats}}. Please do not feed.
+        {{picture}}
+      save:
+        filename: '{{cage.animal}} sign.txt'

@@ -1482,8 +1482,18 @@ These chain several free APIs that need no key.
 
 `PlainSequencer/test2.yaml` visits three cities that Paul wrote letters to. The temperature in each one picks a verse of its letter, which it gets in English and Greek, along with something ancient from a museum. It saves a postcard from each city, and uses `new_variables`, `this_model`, `retry_type` and `working_directory`. Its steps and arrows have their own titles and icons in the pictures.
 
+The next three use [other recipes](#using-other-recipes), whose files start with the same name:
+
+- `PlainSequencer/test3.yaml` asks three colleagues why they missed the company's away day, then writes one letter with all of their excuses. It has a `recipe` step, which joins up after a fan out.
+- `PlainSequencer/test4.yaml` is a very small zoo. It finds a picture of a dog, a fox and a duck, and writes a sign for each. On the way, a `fork` step downloads each picture and puts it in an album.
+- `PlainSequencer/test5.yaml` is a comedy night, with three acts, a heckler and a poster. It has both kinds of step, and a `skip_if` to leave out the heckler, who can be quite rude: `--args is_polite=true`.
+
+They are a good way to try [`--shape`](#drawing-a-recipe-without-running-it), `--live` and `--html-file`:
+
 ```
 PlainSequencer --yaml test2.yaml
+PlainSequencer --yaml test4.yaml --shape
+PlainSequencer --yaml test4.yaml --live 8080 --html-file zoo.html
 ```
 
 The tests in `HttpSequencer_FreeApis.cs` run the same recipes against canned replies. To also run them against the real APIs, set the environment variable `PLAINSEQUENCER_LIVE_TESTS=1`. Those tests are skipped otherwise, because they fail whenever one of the APIs is down.

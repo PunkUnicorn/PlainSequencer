@@ -66,7 +66,7 @@ sequence:
     transform: { new_model_template: '{{model * 10}}' }
 ";
 
-        private static string Main(string kind, string more = "") => $@"
+        private static string MainRecipe(string kind, string more = "") => $@"
 name: mother
 run_id: m1
 sequence:
@@ -89,7 +89,7 @@ sequence:
         public void Recipe_ComesBackWithItsResult_SoItsFanOutIsJoined()
         {
             Write("side.yaml", TimesTen);
-            var result = Run(Main("recipe"));
+            var result = Run(MainRecipe("recipe"));
 
             Output(result).Values<int>().Should().Equal(10, 20, 30);
             Regex.Matches(result.Progress, "m1 - last - Started").Should().ContainSingle("the next step runs once, with the whole list");
@@ -99,7 +99,7 @@ sequence:
         public void Fork_RunsToItsEnd_ThenCarriesOnWithTheModelFromBefore()
         {
             Write("side.yaml", TimesTen);
-            var result = Run(Main("fork"));
+            var result = Run(MainRecipe("fork"));
 
             Output(result).Values<int>().Should().Equal(1, 2, 3);
             result.Progress.IndexOf("[3 of 3] multiply - Success").Should().BeGreaterThan(0).And.BeLessThan(result.Progress.IndexOf("m1 - last - Started"));
@@ -109,7 +109,7 @@ sequence:
         public void Recipe_ThatFails_StopsTheMainOne_AndSaysWhy()
         {
             Write("side.yaml", TimesTen);
-            var result = Run(Main("recipe"), null, "bad=2");
+            var result = Run(MainRecipe("recipe"), null, "bad=2");
 
             result.IsSuccess.Should().BeFalse();
             result.Output.Should().BeEmpty();
@@ -121,7 +121,7 @@ sequence:
         public void Fork_ThatFails_LetsTheMainOneFinish_ButItCountsAsFailed()
         {
             Write("side.yaml", TimesTen);
-            var result = Run("is_output_after_failure: true" + Main("fork"), null, "bad=2");
+            var result = Run("is_output_after_failure: true" + MainRecipe("fork"), null, "bad=2");
 
             result.IsSuccess.Should().BeFalse();
             result.Error.Should().Contain("Error: side.yaml failed. 'each' failed");
@@ -134,7 +134,7 @@ sequence:
         {
             // The check is after the fan out, so that the item fails part way
             Write("side.yaml", "is_output_after_failure: true\n" + TimesTen.Replace("  - name: each\n    is_fan_out: true\n", "  - name: split\n    is_fan_out: true\n    transform: { new_model_template: '{{model}}' }\n  - name: each\n"));
-            var result = Run("is_output_after_failure: true" + Main("recipe", "    is_continue_on_failure: true"), null, "bad=2");
+            var result = Run("is_output_after_failure: true" + MainRecipe("recipe", "    is_continue_on_failure: true"), null, "bad=2");
 
             result.IsSuccess.Should().BeFalse();
             JToken.Parse(result.Output).Values<int>().Should().Equal(10, 30);
@@ -368,7 +368,7 @@ sequence:
         public void Recipe_IsOnTheLine_WithItsRunInAFrame()
         {
             Write("side.yaml", TimesTen);
-            var diagram = Run(Main("recipe")).Progress;
+            var diagram = Run(MainRecipe("recipe")).Progress;
 
             diagram.Should().ContainAll("list->aside:", "aside->last:", "Ran side.yaml, 6 steps");
             Read("run.dot").Should().ContainAll("step1 -> step2 [label=\" 3 items\"]", "step2 -> step3", "side.yaml, 6 steps\"]");
@@ -385,7 +385,7 @@ sequence:
         public void Fork_LeavesTheLine_WhichCarriesOnFromTheStepBefore()
         {
             Write("side.yaml", TimesTen);
-            var diagram = Run(Main("fork")).Progress;
+            var diagram = Run(MainRecipe("fork")).Progress;
 
             diagram.Should().ContainAll("list->>aside:", "list->last:").And.NotContain("aside->");
             Read("run.dot").Should().ContainAll("step1 -> step2 [label=\" 3 items\", arrowhead=vee]", "step1 -> step3", "step3 -> result").And.NotContain("step2 -> ");
@@ -416,7 +416,7 @@ sequence:
         public void Skipped_DoesntRunTheOtherRecipe()
         {
             Write("side.yaml", TimesTen);
-            var result = Run(Main("recipe", "    skip_if: true"));
+            var result = Run(MainRecipe("recipe", "    skip_if: true"));
 
             Output(result).Values<int>().Should().Equal(1, 2, 3);
             result.Progress.Should().Contain("m1 - aside side.yaml - Skipped").And.NotContain("multiply");

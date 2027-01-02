@@ -1,6 +1,6 @@
 # New steps
 
-The plan for recipes that can use other recipes, and for drawing a recipe without running it. All of it is now built, apart from the example recipes. This is a record of what was decided and why. `README.md` explains how to use what is finished.
+The plan for recipes that can use other recipes, and for drawing a recipe without running it. All of it is now built. This is a record of what was decided and why. `README.md` explains how to use what is finished.
 
 ## The ideas
 
@@ -12,7 +12,7 @@ The plan for recipes that can use other recipes, and for drawing a recipe withou
 | Done | Live links | Gives each side run its own `--live` page, with a link from its step | None | 🟠 Low to medium, after `recipe` |
 | Done | `--shape` | Draws a recipe without running it, including its side recipes | None | 🟠 Low to medium |
 
-Last, new `test[n].yaml` recipes will show them working with some public APIs.
+`test3.yaml`, `test4.yaml` and `test5.yaml` show them working with some free public APIs.
 
 ## What each output needs
 

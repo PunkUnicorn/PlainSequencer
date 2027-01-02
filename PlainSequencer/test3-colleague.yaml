@@ -1,0 +1,71 @@
+name: ask colleagues for an excuse
+
+# The other half of test3.yaml, which runs this with its recipe step. The first model is a reply from randomuser.me, so it can
+# also run by itself:
+#
+#   curl "https://randomuser.me/api/?results=3" | PlainSequencer --yaml test3-colleague.yaml --stdin-model
+
+working_directory: "{{args.output ?? 'runoutput'}}"
+client_timeout_seconds: 30
+
+sequence:
+  # Everything in this recipe happens once for each colleague
+  - name: get their project
+    display_icon: 📈
+    display_model_title: '{{model.name.first}}'
+    is_fan_out: true
+    fan_out_model: '{{model.results}}'
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://corporatebs-generator.sameerkumar.website/
+    # { "phrase": "Proactively Scale Client-centric Methodologies" }
+    new_variables:
+      - key: colleague
+        value: '{{model}}'
+      - key: project
+        value: '{{this_model.phrase | string.downcase}}'
+
+  - name: get their excuse
+    display_icon: 🙊
+    display_title: "{{colleague.name.first}}'s excuse"
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://excuser-three.vercel.app/v1/excuse/{{args.excuses ?? 'office'}}
+    # [ { "id": 101, "excuse": "...", "category": "office" } ]
+    new_variables:
+      - key: excuse
+        value: '{{this_model[0].excuse}}'
+
+  # The same name always has the same face
+  - name: draw their portrait
+    display_icon: 🎨
+    display_title: 'portrait of {{colleague.name.first}}'
+    display_model_title: '{{excuse}}'
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: https://api.dicebear.com/11.x/bottts/svg
+      query:
+        - key: seed
+          value: '{{colleague.name.first}} {{colleague.name.last}}'
+      save:
+        # Every colleague has a file each, as fan_out_no is different for each of them
+        filename: 'portrait {{fan_out_no}} {{colleague.name.first}}.svg'
+
+  # These are what test3.yaml gets, in a list
+  - name: put it on file
+    display_icon: 📁
+    display_model_title: a picture
+    transform:
+      new_model_template: |
+        {
+          "name": {{colleague.name.first + " " + colleague.name.last | string.literal}},
+          "city": {{colleague.location.city | string.literal}},
+          "project": {{project | string.literal}},
+          "excuse": {{excuse | string.literal}}
+        }

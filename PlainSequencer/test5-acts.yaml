@@ -1,0 +1,50 @@
+name: book some acts
+
+# Part of test5.yaml, which runs this with its recipe step. It can also run by itself:
+#
+#   PlainSequencer --yaml test5-acts.yaml --args topic=Pun
+
+client_timeout_seconds: 30
+
+sequence:
+  # JokeAPI's topics are Programming, Misc, Pun, Spooky and Christmas
+  - name: list who is free
+    display_icon: 📋
+    transform:
+      new_model_template: |
+        [
+          { "name": "Somebody's Dad", "url": "https://icanhazdadjoke.com/" },
+          { "name": "Chuck Norris",   "url": "https://api.chucknorris.io/jokes/random?category=dev" },
+          { "name": "The Robot",      "url": "https://v2.jokeapi.dev/joke/{{args.topic ?? 'Programming'}}?safe-mode&type=single" }
+        ]
+
+  # All three at once, as they are different APIs. The list still comes back in the same order
+  - name: ask for a joke
+    display_icon: 🎤
+    display_title: '{{model.name}}'
+    display_model_title: '{{model.name}}'
+    is_fan_out: true
+    fan_out_max_at_once: 3
+    max_retries: 3
+    retry_type: slow-backoff
+    http:
+      method: get
+      url: '{{model.url}}'
+      header:
+        # icanhazdadjoke.com replies with a web page without this, and asks to know what is calling it
+        - key: Accept
+          value: application/json
+        - key: User-Agent
+          value: example-recipe
+    # { "id": "...", "joke": "...", ... }, or Chuck Norris has { "id": "...", "value": "...", ... }
+    new_variables:
+      - key: act
+        value: '{{model}}'
+
+  # These are what test5.yaml gets, in a list
+  - name: write down the act
+    display_icon: 📝
+    display_title: "{{act.name}}'s act"
+    display_model_title: a joke
+    transform:
+      new_model_template: '{ "name": {{act.name | string.literal}}, "joke": {{model.joke ?? model.value | string.literal}} }'

@@ -71,12 +71,17 @@ namespace TestsOpen
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri.AbsoluteUri;
-            Requests.Add(url);
+            string body;
+            // Steps can ask at the same time
+            lock (replies)
+            {
+                Requests.Add(url);
 
-            if (!replies.TryGetValue(url, out var bodies))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("") });
+                if (!replies.TryGetValue(url, out var bodies))
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("") });
 
-            var body = bodies.Count > 1 ? bodies.Dequeue() : bodies.Peek();
+                body = bodies.Count > 1 ? bodies.Dequeue() : bodies.Peek();
+            }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
