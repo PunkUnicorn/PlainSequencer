@@ -107,9 +107,9 @@ namespace PlainSequencer.Logging
             var stepFinished = step.Finished ?? finished;
             var fail = step.IsFail ? $"<span class=\"fail-text\">{Encode(DataSnapshot.Shorten(DataSnapshot.FirstLine(Hide(step.FailMessage ?? ""))))}</span>" : "";
 
-            html.Append($"<li class=\"stop{(step.IsFail ? " failed" : "")}\"><details><summary>");
+            html.Append($"<li class=\"stop{(step.IsFail ? " failed" : step.IsSkipped ? " skipped" : "")}\"><details><summary>");
             html.Append($"<span class=\"name\"><b>{EncodedName(step)}</b><span>{NameIfTitled(step)}{Encode(step.Kind)}{Tries(step)}</span>{fail}</span>");
-            html.Append($"<span class=\"time\">{Duration(stepFinished - step.Started)}</span>{TimeSpanBar(step.Started, stepFinished)}</summary><div class=\"inside\">");
+            html.Append($"<span class=\"time\">{(step.IsSkipped ? "Skipped" : Duration(stepFinished - step.Started))}</span>{TimeSpanBar(step.Started, stepFinished)}</summary><div class=\"inside\">");
 
             WriteStepDetails(step);
 

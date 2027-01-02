@@ -92,7 +92,7 @@ namespace PlainSequencer.Logging
         private void WriteStep(StepRecord step, string id)
         {
             var item = step.PeerIndex > 0 ? $"{step.PeerIndex} of {step.PeerCount}, " : "";
-            var took = Duration((step.Finished ?? finished) - step.Started);
+            var took = step.IsSkipped ? "skipped" : Duration((step.Finished ?? finished) - step.Started);
             var about = Doing(run, step) is string doing ? $", {doing}" : $"{Tries(step)}, {took}";
             var cssClass = step.IsFail ? "failed" : DoingClass(run, step);
             var failHole = step.IsInFailHole ? ", in the fail hole" : "";

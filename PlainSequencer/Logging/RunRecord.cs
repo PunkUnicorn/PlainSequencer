@@ -91,6 +91,9 @@ namespace PlainSequencer.Logging
         /// <summary>The recipe doesn't want it in the pictures. Whether it's drawn is up to <see cref="DrawnSteps"/></summary>
         public bool IsDisplayOff { get; init; }
 
+        /// <summary>Its skip_if was true, so it did nothing, and passed on what it was given</summary>
+        public bool IsSkipped { get; init; }
+
         /// <summary>Its section in the recipe, such as http</summary>
         public string Kind { get; init; }
 

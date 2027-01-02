@@ -170,12 +170,23 @@ end{{end}}";
 
 
 		/// <summary>
-		/// Scriban templates for the lines in the progress output when this step starts, and when it fails or succeeds.
+		/// Scriban templates for the lines in the progress output when this step starts, and when it fails, succeeds or is skipped.
 		/// In these, breadcrumb is the breadcrumb of the http, run, load etc below, after which item of a fan out this is.
 		/// </summary>
 		public string start_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Started";
 		public string fail_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Failed";
 		public string success_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Success";
+		/// <summary>The only line for a step that is skipped. See <see cref="skip_if"/></summary>
+		public string skip_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Skipped";
+
+
+		/// <summary>
+		/// A scriban template. If it gives true then this step does nothing, and the next one gets the model that this one was given.
+		/// None of its new_variables are set, so later steps have any older values, or blank. Its saves aren't done either.
+		/// False or blank runs the step as usual, and anything else is a fail. It's worked out once, before any retries.
+		/// With is_fan_out it's worked out for each item, and the steps after it still run once for each
+		/// </summary>
+		public string skip_if { get; set; }
 
 
 		/// <summary>

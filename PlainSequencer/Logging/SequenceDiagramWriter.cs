@@ -15,6 +15,8 @@ namespace PlainSequencer.Logging
             public string From { get; init; }
             public string To { get; init; }
             public bool IsFail { get; init; }
+            /// <summary>It leads to a step that was skipped, so it's dashed</summary>
+            public bool IsSkipped { get; init; }
             public DataSnapshot Data { get; init; }
             /// <summary>The recipe's own title for the data, or null</summary>
             public string DataTitle { get; init; }
@@ -66,12 +68,14 @@ namespace PlainSequencer.Logging
             var notes = new List<NoteRecord>(step.Notes);
             if (step.Title is not null)
                 notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Diagnostic, DataSnapshot.Shorten(step.Title)));
+            if (step.IsSkipped)
+                notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Brief, "Skipped"));
             if (step.PeerIndex > 0)
                 notes.Insert(0, new NoteRecord(SequenceProgressLogLevel.Diagnostic, $"{FanOutPrefix}{step.PeerIndex}//"));
             if (step.IsFail)
                 notes.Add(new NoteRecord(SequenceProgressLogLevel.Brief, $"Error: {step.FailMessage}"));
 
-            return new Arrow { From = CleanName(DrawnSteps.Parent(step)?.Name), To = CleanName(step.Name), IsFail = step.IsFail, Data = step.Model, DataTitle = step.ModelTitle, Notes = notes.ToArray() };
+            return new Arrow { From = CleanName(DrawnSteps.Parent(step)?.Name), To = CleanName(step.Name), IsFail = step.IsFail, IsSkipped = step.IsSkipped, Data = step.Model, DataTitle = step.ModelTitle, Notes = notes.ToArray() };
         }
 
         private static IEnumerable<string> WriteArrow(Arrow arrow, SequenceProgressLogLevel level, bool isExpandable)
@@ -85,7 +89,7 @@ namespace PlainSequencer.Logging
 
                 // The arrow stays in view, and only its data collapses. Data that is no longer than the arrow's title doesn't need its own group
                 var isDataGroup = isExpandable && isDiagnostic && data != title;
-                yield return $"{arrow.From}{(arrow.IsFail ? "-x" : "->")}{arrow.To}:{(isDataGroup ? title : data)}";
+                yield return $"{arrow.From}{(arrow.IsFail ? "-x" : arrow.IsSkipped ? "-->" : "->")}{arrow.To}:{(isDataGroup ? title : data)}";
 
                 if (isDataGroup)
                 {

@@ -24,6 +24,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_HttpMethods.cs` covers the `method`, `content_type`, `body`, and `header` and `query` names of `http` steps, by reading the raw request that was sent.
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
+- `HttpSequencer_SkipIf.cs` covers `skip_if` and `skip_breadcrumb`, and how a skipped step is drawn.
 - `HttpSequencer_SavedFiles.cs` covers `fan_out_no`, `is_append`, and items that save to the same file.
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
 - `HttpSequencer_Breadcrumbs.cs` covers the progress output, and `HttpSequencer_ExpandableDiagram.cs` covers the diagram's groups and titles.
@@ -63,6 +64,7 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `Breadcrumb.cs` also fills in a step's `display_title` and `display_model_title`, before `StartItem`, so that they are in its `StepRecord` from the start. They are kept as they were written, because tidying their spaces before `Hide` could stop a secret from being found. The writers shorten them after hiding.
 - In the sequence diagram, a `display_icon` needs a `participant "🌍 name" as name` line. SequenceDiagram.org puts participants in the order it reads them, so if any step has an icon, all of them get a line.
+- `RunStepAsync` in `SequenceItemAbstract` works out `skip_if` before `StartItem`, so that a skipped step is never drawn as if it was running. A skipped step is still in the tree, with its model as its result.
 - `Logging/DrawnSteps.cs` decides which steps are in the pictures, and where their arrows come from, for `is_display_off`. Anything that draws a run must use it, instead of a step's own `Parent` and `CausedBy`. Counts and ids are still from all of the steps, so an id in the notation matches its details.
 - `MakeScribanModel` in `SequenceItemAbstract` is what templates can see. `model` is the previous step's result. `WithThisModel` adds `this_model`, for the templates used once the step has its own result. Anything new that templates can use must be in `BuiltInNames.cs` too, which has the names that variables can't have.
 - `SequenceItemActions/PythonWrapper.py` is what a `python` step really runs. It gets the code and data as JSON through stdin, and replies through stdout. `ProcessRunner.cs` starts the program for both `run` and `python`.
@@ -86,6 +88,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - In an `--args-file` with several lines, a line is always one value, even if it looks like more. Connection strings, such as Redis's `host:6379,ssl=true`, then need no quotes. Only a file with one line is split by `,`, `|` or `:`. Errors about the file never show its text, which could be a secret.
 - In templates, `settings` is what was written and `step` is what happened. `settings` can't just be `step.sequence_item`, because in breadcrumbs and titles it has its templates filled in.
 - A variable with a built-in name is an error. It used to replace the built-in one in every later step, and one called `step` would break the default `stderr_template`, just when something has failed.
+- `skip_if` is a setting for any step, rather than a kind of step, so that the condition is beside what it's for. A blank one runs the step, so that it can come from an `--args` that wasn't given.
+- A skipped step passes on its model, because the steps after it have to be given something. It doesn't skip those too, as an empty fan-out does.
 - `is_fan_out` is the only switch for a fan-out, so that a recipe reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `RecipeChecker.cs` finds. With `is_fan_out: false` they're ignored.
 - Items run one at a time unless `fan_out_max_at_once` is set, because many requests at once can overload an API or be refused by it. Each fan-out has its own limit, so 5 inside 5 can be 25 at once.
 - `fan_out_no` is text even when it's only `3`, so that a template doesn't break when a second fan-out is added. It isn't called an id, because it's the item's place in the list, and changes if the list does.
@@ -163,18 +167,38 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: only mistakes should change the exit code, so that a hint never fails a build.
    - Observation: it can't find a typo such as `{{model.nmae}}`, as the model depends on real replies. So it should say that it found no mistakes, not that the recipe works.
    - Observation: it isn't called `--check`, because `check` is a kind of step.
-5. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+5. Add `--shape`, which draws a recipe without running it
+   - Observation: it's so that people can see what a recipe does before running it. It loads and checks the recipe as `--check-recipe` does, so do that one first, or both together.
+   - Observation: it could make a `RunRecord` from the recipe, so that the sequence diagram, web page and graph all come from the writers there are now. They would need to leave out the times, data and "Succeeded".
+   - Observation: it can't know how many items a fan-out will have, so draw that step once, and mark it as "for each". A step with `skip_if` could be marked as "if", with its condition.
+   - Observation: titles and breadcrumbs depend on the data, so show a step's name instead.
+   - Observation: show the steps of the fail hole in their own group, as nothing has failed to lead to them.
+   - Observation: recipes are straight lines now, apart from fan-outs, so it's more useful once there are recipe steps too. The idea of showing steps that haven't run yet in the `--live` page could use the same thing.
+6. Add a `recipe` step, which runs another recipe file as one step, then carries on with the next
+   - Observation: it would let recipes share steps, such as for signing in. Its result would be the other recipe's result.
+   - Observation: that also gives a way to join after a fan-out. A fan-out inside the other file ends with it, so the next step runs once, with a list of the results. A separate `join` step isn't needed.
+   - Observation: pasting the other file's steps in when the recipe is loaded would be much easier. But if that file fans out, the rest of the main recipe would run once for each item, so it wouldn't join.
+   - Observation: it needs a step to have steps inside it, which is the hard part. The run's tree, `PlaceInRun`, `GetVariables` and the writers all expect a step's children to be what comes after it.
+   - Observation: the results of a fan-out can have a stray value from an item that failed at a later step. With `1, 2, 3`, where a `check` fails for 2, and `is_output_after_failure`, a step that then multiplies by ten gives `10, 2, 30`. A join should leave that item out.
+   - Observation: keep the filename plain rather than a template, so that the other recipe can be checked before anything runs, and drawn by `--shape`. Find it relative to the recipe that uses it, and make it an error for recipes to use each other in a circle.
+   - Observation: things to decide are whether variables set inside can be used after it, whether it has its own `args`, and what happens to the other file's `fail_hole`, `run_id` and `working_directory`.
+   - Observation: later, it could have its steps written inside it instead of a filename, to join without a second file.
+7. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
-6. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+8. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
    - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
    - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
    - Observation: some kinds of step add members of their own, such as `working_uri`, `working_method` and `working_body` for `http`.
    - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.headers` and `response.request_message` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `http_client_provider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
-
+9. Add a `fork` step, which also sends the model along a side route, if a recipe ever needs it
+   - Observation: the side route would run to its end first, then the main steps would carry on with the same model. It can't run in the background, for the reason in "Like this on purpose".
+   - Observation: two steps with opposite `skip_if`s already cover a simple choice, so wait until a real recipe needs more.
+   - Observation: both routes would have the same `peer_index`, so the order of steps, file clashes and `is_append` would need another way to tell them apart. Only the main route should lead to the result.
+   - Observation: it also needs a step with steps inside it, so the `recipe` step would do some of the work. The commented-out `Fork` in `SequenceRecipe.cs` is an earlier idea of it.
 
 ## Conventions
 

@@ -55,6 +55,8 @@ img { display: block; max-width: 100%; border: 1px solid var(--rule); border-rad
 .node :is(path, polygon) { fill: var(--well); stroke: var(--step); }
 .node.failed :is(path, polygon) { fill: var(--fail-well); stroke: var(--fail); }
 .node:is(.running, .waiting) :is(path, polygon) { fill: var(--busy-well); stroke: var(--busy); }
+.node.skipped :is(path, polygon) { fill: var(--paper); stroke: var(--quiet); }
+.node.skipped text { fill: var(--quiet); }
 .node:hover :is(path, polygon) { stroke-width: 2.5; }
 .node.chosen :is(path, polygon) { stroke-width: 4; }
 .node:focus { outline: none; }
