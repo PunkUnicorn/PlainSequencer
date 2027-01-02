@@ -123,7 +123,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - A `run` step's `args` is one line of text, which is split at the spaces after its template is filled in. So `script.py {{args.city}}` gives `New York` as two arguments, without an error. Put quotes around anything that could have a space in it, as in `script.py "{{args.city}}"`. This is the same for any program, not only Python.
 - Those quotes have to reach the program. In `args: "script.py {{args.city}}"` they are YAML's own, and do nothing. If the whole value needs quotes, use `args: 'script.py "{{args.city}}"'`. A `"` inside the value still splits it, unless it's escaped with `string.replace '"' '\\"'`.
 - Items that save to the same file clash, even one at a time. The first to save wins and the others fail, unless they use `is_append`. With `fan_out_max_at_once`, which one is first can change.
-- A `load` of a `csv` gives rows that `{{csv}}` writes as lists of `key` and `value`, so a `transform` can't pass them on as the model. Use `fan_out_model: '{{csv}}'`, which keeps them as they are. So a `csv` can't be given to a side recipe, which only gets a model and `args`. Load it there instead.
+- `{{csv}}` writes each row as a list of `key` and `value`, so a `transform` can't pass rows on as the model, or to a side recipe. `fan_out_model: '{{csv}}'` keeps them as they are.
+- A side recipe isn't loaded until `FindRecipeProblems` has run in `Application.RunAsync`, so any check that looks inside one has to come after it.
 - `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
 - `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
