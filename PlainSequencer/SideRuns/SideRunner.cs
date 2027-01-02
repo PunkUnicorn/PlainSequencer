@@ -1,5 +1,6 @@
 using Autofac;
 using PlainSequencer.Autofac;
+using PlainSequencer.Live;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
 using PlainSequencer.Recipe;
@@ -30,8 +31,9 @@ namespace PlainSequencer.SideRuns
         private readonly ISequenceSession session;
         private readonly IHttpClientProvider httpClientProvider;
         private readonly SecretHider secrets;
+        private readonly LivePage livePage;
 
-        public SideRunner(ILifetimeScope scope, ICommandLineOptions options, IConsoleOutputter outputter, ILogSequence log, ISequenceSession session, IHttpClientProvider httpClientProvider, SecretHider secrets)
+        public SideRunner(ILifetimeScope scope, ICommandLineOptions options, IConsoleOutputter outputter, ILogSequence log, ISequenceSession session, IHttpClientProvider httpClientProvider, SecretHider secrets, LivePage livePage)
         {
             this.scope = scope;
             this.options = options;
@@ -40,6 +42,7 @@ namespace PlainSequencer.SideRuns
             this.session = session;
             this.httpClientProvider = httpClientProvider;
             this.secrets = secrets;
+            this.livePage = livePage;
         }
 
         /// <param name="args">What the side recipe has as its args</param>
@@ -75,13 +78,15 @@ namespace PlainSequencer.SideRuns
                 builder.RegisterType<SideRunner>().SingleInstance();
             });
 
-            log.StartSideRun(step, new SideRunRecord(side.file.Trim(), sideLog.Record));
+            var livePath = livePage.AddSideRun(sideLog);
+            log.StartSideRun(step, new SideRunRecord(side.file.Trim(), sideLog.Record, livePath));
             try
             {
                 return await sideScope.Resolve<Application>().RunSideAsync(side, model, new MainRun(session, step));
             }
             finally
             {
+                livePage.EndSideRun(livePath);
                 log.EndSideRun(step);
             }
         }

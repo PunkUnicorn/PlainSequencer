@@ -13,6 +13,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -26,7 +27,7 @@ namespace TestsOpen
         private static readonly HttpClient client = new HttpClient();
 
         /// <summary>Reads updates as the page does, until the last one, or until it has enough. Then it says so, as the page does when it is closed</summary>
-        private static async Task<List<JObject>> WatchAsync(string address, int most = int.MaxValue)
+        private static async Task<List<JObject>> WatchAsync(string address, int most = int.MaxValue, TaskCompletionSource started = null)
         {
             var updates = new List<JObject>();
             using var reader = new StreamReader(await client.GetStreamAsync($"{address}/events"));
@@ -34,6 +35,8 @@ namespace TestsOpen
             {
                 if (line.StartsWith("data: "))
                     updates.Add(JObject.Parse(line[6..]));
+                if (updates.Any())
+                    started?.TrySetResult();
             }
 
             try
@@ -205,6 +208,73 @@ namespace TestsOpen
             statuses["page"].Should().Be(HttpStatusCode.OK);
             policy.Should().Contain("default-src 'none'").And.Contain("connect-src 'self'").And.NotContain("s3cretvalue");
             statuses.Where(status => status.Key != "page").Should().HaveCount(5).And.OnlyContain(status => (int)status.Value >= 400);
+        }
+
+        private const string WithSide = @"
+name: main run
+sequence:
+  - name: start
+    transform: { new_model_template: '1' }
+  - name: aside
+    fork:
+      file: side.yaml
+      args: [ { key: password, value: 'made-up-secret' } ]
+  - name: last
+    transform: { new_model_template: '{{model}}' }
+";
+
+        private static IEnumerable<string> Details(JObject update) => ((JObject)update["Details"]).Properties().Select(step => (string)step.Value);
+
+        /// <summary>The api is asked from inside the other recipe</summary>
+        private const string Side = @"
+name: side run
+sequence:
+  - name: ask
+    http: { method: get, url: 'https://api.test/second?{{args.password}}' }
+  - name: after
+    transform: { new_model_template: '{{model}}' }
+";
+
+        [Fact]
+        public async Task AnotherRecipe_HasItsOwnPage_ThenAFrameInTheMainOne()
+        {
+            File.WriteAllText(Path.Combine(folder, "side.yaml"), Side);
+            Task<List<JObject>> main = null, side = null;
+            string link = null, page = null, late = null;
+
+            Run(_ => main = WatchAsync(address), async () =>
+            {
+                var step = Details((await WatchAsync(address, 1)).Single()).Single(html => html.Contains("<h2 tabindex=\"-1\">aside</h2>"));
+                step.Should().Contain("<p class=\"when\">fork, side.yaml, running</p>").And.NotContain("<iframe");
+                link = Regex.Match(step, "<a href=\"([^\"]*)\" target=\"_blank\" rel=\"noopener\">Watch side.yaml as it runs</a>").Groups[1].Value;
+
+                var url = new Uri(new Uri(address), link).AbsoluteUri;
+                page = await client.GetStringAsync(url);
+                late = (await client.GetAsync($"{address}/side/99")).StatusCode.ToString();
+                var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                side = WatchAsync(url, started: started);
+                await started.Task;
+            }, yaml: WithSide).Error.Should().BeEmpty();
+
+            link.Should().Be("/my-run/side/1");
+            page.Should().Contain("data-live=\"/my-run/side/1\"").And.Contain("<title>side run</title>");
+            late.Should().Be("NotFound");
+
+            var end = (await side).Last();
+            ((bool)end["IsFinished"]).Should().BeTrue();
+            ((string)end["Heading"]).Should().Contain("Succeeded").And.Contain("after 2 steps");
+
+            var framed = (await main).SelectMany(Details).Last(html => html.Contains("aside</h2>"));
+            framed.Should().Contain("<iframe").And.NotContain("as it runs</a>");
+            (await main).Concat(await side).Should().OnlyContain(update => !update.ToString().Contains("made-up-secret"));
+        }
+
+        [Fact]
+        public void AnotherRecipe_WithoutLive_HasNoLink()
+        {
+            File.WriteAllText(Path.Combine(folder, "side.yaml"), Side);
+            new LivePage().AddSideRun(new PlainSequencer.Logging.LogSequence()).Should().BeNull();
+            Run(live: "", yaml: WithSide).IsSuccess.Should().BeTrue();
         }
 
         [Fact]

@@ -88,8 +88,16 @@ namespace PlainSequencer.Logging
         /// <summary>Its page, in a frame. It's all in this page, as a frame of another file would need that to be kept too, and the page's policy blocks it</summary>
         private void WriteSideRun(StepRecord step)
         {
-            if (step.SideRun is not { IsFinished: true } side)
+            if (step.SideRun is not { } side)
                 return;
+
+            if (!side.IsFinished)
+            {
+                // Only while it's running, as the address has gone by the end, and its frame has the same by then
+                if (side.LivePath is not null)
+                    html.Append($"<p><a href=\"{Encode(side.LivePath)}\" target=\"_blank\" rel=\"noopener\">Watch {Encode(Hide(side.File))} as it runs</a></p>");
+                return;
+            }
 
             // Everything in it has been hidden and encoded already. This is only so that it can be in an attribute
             var page = HtmlWriter.Write(side.Run, secrets).Replace("&", "&amp;").Replace("\"", "&quot;");
@@ -100,7 +108,7 @@ namespace PlainSequencer.Logging
         internal static string SideRunSummary(SideRunRecord side)
         {
             if (!side.IsFinished)
-                return $"{side.File}, running";
+                return side.File;
 
             var steps = side.Run.Steps.Where(step => !step.IsInFailHole).ToArray();
             return $"{side.File}, {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}";

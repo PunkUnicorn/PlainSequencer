@@ -140,7 +140,10 @@ namespace PlainSequencer.Logging
     /// <summary>A run of another recipe, as part of a step</summary>
     public class SideRunRecord
     {
-        public SideRunRecord(string file, RunRecord run) => (File, Run) = (file, run);
+        public SideRunRecord(string file, RunRecord run, string livePath = null) => (File, Run, LivePath) = (file, run, livePath);
+
+        /// <summary>Where to watch it while it runs, on the same site as the main run's --live page, or null</summary>
+        public string LivePath { get; }
 
         /// <summary>As it is in the step's settings</summary>
         public string File { get; }
