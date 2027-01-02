@@ -4,6 +4,7 @@ using PlainSequencer.SequenceItemActions;
 using System;
 using System.Collections.Generic;
 using System.Dynamic;
+using System.IO;
 using System.Linq;
 using System.Text;
 
@@ -37,17 +38,31 @@ namespace PlainSequencer.Options
                 return null as CommandLineOptions;
             });
 
-            if (options is { IsStdIn: true, IsStdInModel: true })
+            if (options is null)
+                return null;
+
+            if (new[] { options.IsStdIn, options.IsStdInModel, options.IsStdInArgs }.Count(isUsed => isUsed) > 1)
             {
-                Console.Error.WriteLine("Use either --stdin or --stdin-model, because stdin can't be both the recipe and the first step's model");
+                Console.Error.WriteLine("Use only one of --stdin, --stdin-model and --stdin-args, because stdin can't be more than one of the recipe, the first step's model and the args");
                 return null;
             }
 
-            var unknownNames = options?.Hide?.Except(SequenceItemStatic.GetArgs(options)?.Keys ?? Enumerable.Empty<string>()).ToArray();
+            try
+            {
+                // Everything else only needs to know about Args, wherever they came from
+                options.Args = ArgsReader.ReadAll(options);
+            }
+            catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Couldn't read the args. {e.Message}");
+                return null;
+            }
+
+            var unknownNames = options.Hide?.Except(SequenceItemStatic.GetArgs(options).Keys).ToArray();
             if (unknownNames?.Length > 0)
             {
                 // Otherwise a typo would leave a secret in the file
-                Console.Error.WriteLine($"--hide has names that aren't in --args: {string.Join(", ", unknownNames)}");
+                Console.Error.WriteLine($"--hide has names that aren't in --args, --args-file or --stdin-args: {string.Join(", ", unknownNames)}");
                 return null;
             }
 
@@ -71,6 +86,12 @@ namespace PlainSequencer.Options
 
         [Option('a', "args", Required = false, HelpText = "Key/pair values for the recipe's arguments, e.g. -a \"blah=dev\" \"blah2=server3\" then reference {{args.blah}} and {{args.blah2}} within the recipe")]
         public IEnumerable<string> Args { get; set; }
+
+        [Option("args-file", Required = false, HelpText = "Read more --args from this file, with a name=value on each line. Or they can all be on one line, separated by commas, pipes or colons. If a name is in both, --args is used")]
+        public string ArgsFile { get; set; }
+
+        [Option("stdin-args", Required = false, HelpText = "Read more --args from stdin, written in the same way as an --args-file. If a name is in both, stdin is used. The recipe then has to come from --yaml or --json")]
+        public bool IsStdInArgs { get; set; }
 
         [Option('q', "quiet", Required = false, HelpText = "Don't show progress or the sequence diagram of a successful run on stdout, so that stdout only has the result")]
         public bool IsQuiet { get; set; }
@@ -99,7 +120,7 @@ namespace PlainSequencer.Options
         [Option("live-no-open", Required = false, HelpText = "Don't open the browser for --live. The run starts straight away, and the page's address is shown with the progress")]
         public bool IsLiveNoOpen { get; set; }
 
-        [Option("hide", Required = false, HelpText = "Names of --args whose values to hide in the --html-file, --graph-file and --live page. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
+        [Option("hide", Required = false, HelpText = "Names of --args, wherever they came from, whose values to hide in the --html-file, --graph-file and --live page. Those with names ending in key, token, secret, password, pwd, auth or credentials are always hidden")]
         public IEnumerable<string> Hide { get; set; }
 
         public static IEnumerable<string> GetCommands()

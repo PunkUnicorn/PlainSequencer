@@ -17,7 +17,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 
 - `HttpSequencer_BugHunt.cs` runs whole recipes. Put new regression tests there, one per bug.
 - `HttpSequencer_RecipeSettings.cs` covers `new_variables`, `this_model`, names in templates, `retry_type`, `name`, `run_id`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML recipes, and is a good pattern to copy.
-- `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, and `HttpSequencer_StdInModel.cs` covers `--stdin-model`.
+- `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, `HttpSequencer_StdInModel.cs` covers `--stdin-model`, and `HttpSequencer_ArgsFile.cs` covers `--args-file` and `--stdin-args`.
 - `HttpSequencer_Pictures.cs` covers `display_icon`, `display_title`, `display_model_title` and `is_display_off`, in all of the pictures of a run.
 - `HttpSequencer_RunText.cs` covers the encoding of text to and from `run` steps.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
@@ -51,6 +51,7 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 
 - `Program.cs` wires everything up with Autofac. `Application.cs` loads the recipe, runs it, prints the result and handles the fail hole.
 - `Recipe/SequenceRecipe.cs` is the recipe format: every setting a recipe can use is here, and so is the list of what templates can use. Explain new ones in the comments there.
+- `Options/ArgsReader.cs` reads `--args-file` and `--stdin-args`, and adds them to the options' `Args` before anything else sees them. So templates, `--hide` and `SecretHider` need nothing extra for them.
 - `SequenceItemActions/` has a class for each kind of step, all based on `SequenceItemAbstract`. Each step runs the next one itself, so a run is a tree of steps, not a loop.
 - `SequenceItemAbstract` does the retries, failing, new variables and progress. A step's class only has `AttemptAsync`, and `Prepare` for anything that every retry shares. Throw to fail an attempt. To fail the last one but still save, as `http` and `check` do, check `IsRetryLeft` then call `Fail`. Throw a `NoRetryException` if another attempt can't help, as `SavedFiles.cs` does.
 - `SequenceItemActions Support/CompositeSequenceItemAction.cs` does the fan-out for `is_fan_out`. `FindFanOutModels` in `SequenceItemAbstract` chooses the list. It isn't a step, so it isn't in the tree. Everything after the fan-out runs once per item, and never joins up again.
@@ -82,6 +83,7 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - `display_model_title` belongs to the step that receives the data, because after a fan-out the step before only has the whole list. `display_title` isn't used for a diagram's participants, as 100 items would then be 100 lifelines.
 - Pictures can't be customised with colours, as red and amber already mean failed and running, or with Font Awesome, as only SequenceDiagram.org has it built in. Nor are there templates for a whole output, which would tie recipes to how the writers work inside. Leaving out a whole kind of step at once could be added, if setting `is_display_off` on each one gets tedious.
 - There are no default icons, and an emoji never changes which program draws a graph. Some older ones, such as 🌦 and 🏛, are boxes in a `.png` from an installed Graphviz on Windows, even with U+FE0F after them. The README suggests ones that work.
+- In an `--args-file` with several lines, a line is always one value, even if it looks like more. Connection strings, such as Redis's `host:6379,ssl=true`, then need no quotes. Only a file with one line is split by `,`, `|` or `:`. Errors about the file never show its text, which could be a secret.
 - In templates, `settings` is what was written and `step` is what happened. `settings` can't just be `step.sequence_item`, because in breadcrumbs and titles it has its templates filled in.
 - A variable with a built-in name is an error. It used to replace the built-in one in every later step, and one called `step` would break the default `stderr_template`, just when something has failed.
 - `is_fan_out` is the only switch for a fan-out, so that a recipe reads clearly. `fan_out_model` and `fan_out_max_at_once` are its details, and forgetting the switch beside them is a mistake that `RecipeChecker.cs` finds. With `is_fan_out: false` they're ignored.

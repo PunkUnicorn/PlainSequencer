@@ -92,7 +92,7 @@ namespace TestsOpen
 
             exitCode.Should().Be(2);
             stdOut.Should().BeEmpty();
-            stdErr.Should().Contain("either --stdin or --stdin-model");
+            stdErr.Should().Contain("only one of --stdin, --stdin-model");
         }
     }
 }
