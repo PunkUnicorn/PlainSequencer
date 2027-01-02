@@ -1,0 +1,51 @@
+name: the crowd
+
+# Every user, post and comment, for challenge4.yaml
+
+client_timeout_seconds: 30
+
+sequence:
+  - name: get users
+    display_icon: 👥
+    max_retries: 3
+    http:
+      url: '{{args.scheme}}://{{args.host}}/users'
+
+  - name: get their posts
+    display_icon: 📝
+    display_model_title: '{{model.username}}'
+    is_fan_out: true
+    fan_out_max_at_once: 5
+    max_retries: 3
+    http:
+      url: '{{args.scheme}}://{{args.host}}/posts'
+      query:
+        - key: userId
+          value: '{{model.id}}'
+    new_variables:
+      - key: user
+        value: '{{model}}'
+
+  - name: get its comments
+    display_icon: 💬
+    display_model_title: 'post {{model.id}}'
+    is_fan_out: true
+    fan_out_max_at_once: 4
+    max_retries: 3
+    http:
+      url: '{{args.scheme}}://{{args.host}}/posts/{{model.id}}/comments'
+    new_variables:
+      - key: post
+        value: '{{model}}'
+
+  - name: is it on the right post
+    display_icon: 🔎
+    is_fan_out: true
+    fan_out_max_at_once: 5
+    check:
+      pass_template: '{{model.postId == post.id && post.userId == user.id}}'
+      fail_info_template: 'Comment {{model.id}} is for post {{model.postId}}, not {{post.id}} by user {{post.userId}}, not {{user.id}}'
+
+  - name: take its number
+    transform:
+      new_model_template: '{{model.id}}'

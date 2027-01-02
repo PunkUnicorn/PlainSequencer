@@ -1,0 +1,73 @@
+name: 'obstacle course at {{args.host ?? "httpbin.org"}}'
+
+# The first challenge: awkward replies, from a free API that is made for testing. Each obstacle is a request, and
+# something that its reply has to have in it, or nothing if that's left out. They only share the finish line.
+#
+#   httpbin.org (needs no key)
+#
+# httpbin.org is often busy. To run your own instead: pip install httpbin gunicorn, then gunicorn httpbin:app, and add
+#   --args host=127.0.0.1:8000 scheme=http
+
+client_timeout_seconds: 30
+is_output_after_failure: true
+
+sequence:
+  - name: set out the course
+    display_icon: 🚩
+    transform:
+      new_model_template: |
+        [
+          { "obstacle": "compressed with gzip",    "method": "get",    "path": "gzip",                                 "has": "\"gzipped\":true" },
+          { "obstacle": "compressed with deflate", "method": "get",    "path": "deflate",                              "has": "\"deflated\":true" },
+          { "obstacle": "compressed with brotli",  "method": "get",    "path": "brotli",                               "has": "\"brotli\":true" },
+          { "obstacle": "every alphabet",          "method": "get",    "path": "encoding/utf8",                        "has": "ᚻᛖ ᚳᚹᚫᚦ" },
+          { "obstacle": "xml",                     "method": "get",    "path": "xml",                                  "has": "<slideshow" },
+          { "obstacle": "a page",                  "method": "get",    "path": "html",                                 "has": "Herman Melville" },
+          { "obstacle": "several lines of JSON",   "method": "get",    "path": "stream/3",                             "has": "stream/3" },
+          { "obstacle": "a slow drip",             "method": "get",    "path": "drip?numbytes=5&duration=2&code=200",  "has": "*****" },
+          { "obstacle": "three redirects",         "method": "get",    "path": "redirect/3",                           "has": "/get\"" },
+          { "obstacle": "a redirected post",       "method": "post",   "path": "redirect-to?url=%2Fanything&status_code=307", "body": "still here", "has": "still here" },
+          { "obstacle": "a cookie",                "method": "get",    "path": "cookies/set?biscuit=digestive",        "has": "digestive" },
+          { "obstacle": "a password",              "method": "get",    "path": "basic-auth/user/passwd",               "authorization": "Basic dXNlcjpwYXNzd2Q=", "has": "\"authenticated\":true" },
+          { "obstacle": "a bearer token",          "method": "get",    "path": "bearer",                               "authorization": "Bearer honey", "has": "honey" },
+          { "obstacle": "json with quotes in",     "method": "put",    "path": "anything", "type": "application/json", "body": "{ \"says\": \"\\\"Zoë\\\" 😀\" }", "has": "\"json\":{\"says\":\"\\\"Zoë\\\" 😀\"}" },
+          { "obstacle": "a form",                  "method": "post",   "path": "post",     "type": "application/x-www-form-urlencoded", "body": "a=1&b=two+words", "has": "\"b\":\"two words\"" },
+          { "obstacle": "nothing at all",          "method": "delete", "path": "status/204" }
+        ]
+
+  # Everything from here on happens once for each obstacle
+  - name: jump
+    display_icon: 🏇
+    display_title: '{{model.obstacle}}'
+    display_model_title: '{{model.obstacle}}'
+    is_fan_out: true
+    fan_out_max_at_once: 4
+    # A busy httpbin.org gives a 502 or 503
+    max_retries: 4
+    retry_type: slow-backoff
+    http:
+      method: '{{model.method}}'
+      url: '{{args.scheme ?? "https"}}://{{args.host ?? "httpbin.org"}}/{{model.path}}'
+      content_type: '{{model.type}}'
+      header:
+        # Blank for most of them
+        - key: authorization
+          value: '{{model.authorization}}'
+      body: '{{model.body}}'
+    new_variables:
+      - key: jump
+        value: '{{model}}'
+
+  - name: judge
+    display_icon: 🧐
+    display_title: 'judge {{jump.obstacle}}'
+    check:
+      # Objects are written as JSON, so this looks inside every kind of reply
+      pass_template: '{{capture all; model; end; jump.has ? (all | string.contains jump.has) : all == ""}}'
+      fail_info_template: '{{jump.obstacle}} should have had {{jump.has ?? "nothing"}} in it'
+
+  - name: score
+    display_icon: 🏅
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'cleared {{jump.obstacle}}'

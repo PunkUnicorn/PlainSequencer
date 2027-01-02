@@ -416,7 +416,7 @@ namespace PlainSequencer.SequenceItemActions
                     var sia = (ISequenceItemAction)node;
                     var sir = (ISequenceItemResult)node;
                     soloProgress.StartItem(sia);
-                    var jsonFormatted = JsonConvert.SerializeObject(sir.ActionResult, Formatting.Indented);
+                    var jsonFormatted = JsonConvert.SerializeObject(sir.ActionResult ?? (sia as SequenceItemAbstract)?.failedResult, Formatting.Indented);
 
                     soloProgress.Progress(sia, jsonFormatted, SequenceProgressLogLevel.Diagnostic);
 
@@ -647,8 +647,12 @@ namespace PlainSequencer.SequenceItemActions
             }
         }
 
+        /// <summary>What it had when it failed, such as an API's reply, which often says why. Only for show, as nothing after the step gets it</summary>
+        private object failedResult;
+
         private void ClearFailedResult()
         {
+            failedResult = ActionResult;
             if (IsModelKept)
                 ActionResult = model;
             else if (!sequenceItem.is_continue_on_failure)

@@ -7,7 +7,7 @@ namespace PlainSequencer.Stuff
     {
         private readonly HttpMessageHandler handler;
 
-        public HttpClientProvider() : this(new HttpClientHandler()) { }
+        public HttpClientProvider() : this(new ExpandingHandler()) { }
 
         private HttpClientProvider(HttpMessageHandler handler)
         {

@@ -1,0 +1,39 @@
+name: a crowd
+
+# The fourth challenge: a lot at once. It gets every comment on every post by every user, several at the same time, and
+# checks that none of them end up with somebody else's. That's 1 + 10 + 100 requests, and 500 comments.
+#
+#   jsonplaceholder.typicode.com (needs no key)
+#
+# It also shows:
+#   fan_out_max_at_once  a fan out inside another has its own limit, so 5 users with 4 posts each is 20 requests at once
+#   recipe               challenge4-crowd.yaml has the fan outs, and its step here joins them all up again
+#
+# To see only the crowd being counted: --quiet. The pictures of it are big.
+
+client_timeout_seconds: 30
+
+sequence:
+  - name: gather the crowd
+    display_icon: 🏟️
+    recipe:
+      file: challenge4-crowd.yaml
+      args:
+        - key: host
+          value: '{{args.host ?? "jsonplaceholder.typicode.com"}}'
+        - key: scheme
+          value: '{{args.scheme ?? "https"}}'
+    # A list for each user, which has a list for each post, which has the id of each comment
+
+  - name: count them
+    display_icon: 🔢
+    python:
+      code: |
+        ids = [comment for user in model for post in user for comment in post]
+        result = {"users": len(model), "posts": sum(len(user) for user in model), "comments": len(ids), "different": len(set(ids)), "in_order": ids == sorted(ids)}
+
+  - name: is everyone here
+    display_icon: ✅
+    check:
+      pass_template: '{{model.users == 10 && model.posts == 100 && model.comments == 500 && model.different == 500 && model.in_order}}'
+      fail_info_template: '{{model}}'

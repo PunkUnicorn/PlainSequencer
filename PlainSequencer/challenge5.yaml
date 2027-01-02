@@ -1,0 +1,62 @@
+name: relay race
+
+# The fifth challenge: a baton that is hard to hold. It's JSON with everything in it that usually goes wrong, and each
+# runner sends it to an API, which sends it back for the next one. It has to be the same at the finish.
+#
+#   postman-echo.com (needs no key)
+#
+# It also shows:
+#   repeat_until, repeat_model  each lap runs with what the last one got back
+#   python                      compares the baton exactly, and says which parts were dropped
+
+client_timeout_seconds: 30
+
+sequence:
+  - name: pick up the baton
+    display_icon: 🥖
+    transform:
+      new_model_template: |
+        {
+          "quotes": "\"double\" and 'single'",
+          "slashes": "C:\\new\\table and /\\/",
+          "lines": "one\ntwo\r\nthree\tfour",
+          "template": "{{ "{{model}} {{ 1 + 1 }} }}" }}",
+          "html": "<b>&amp;</b>",
+          "emoji": "👩‍🚀 Zoë 日本語 עברית",
+          "date": "2027-01-02T03:04:05.678+05:00",
+          "looks_like": [ "007", "true", "null", "1e5", "" ],
+          "numbers": [ 0, -1, 19.99, 0.1, 1e-7, 9007199254740991 ],
+          "nothing": null,
+          "empty": [ {}, [], [ [] ] ],
+          "$ref": "#/definitions/baton",
+          "": "no name",
+          "a.b c": "awkward name"
+        }
+    new_variables:
+      - key: baton
+        value: '{{this_model}}'
+
+  - name: run a lap
+    display_icon: 🏃
+    max_retries: 3
+    repeat_until: '{{repeat_no == 5}}'
+    # The reply has what was sent in its json
+    repeat_model: '{{this_model.json}}'
+    http:
+      method: '{{methods = ["post", "put", "patch"]; methods[repeat_no % 3]}}'
+      url: '{{args.scheme ?? "https"}}://{{args.host ?? "postman-echo.com"}}/{{methods = ["post", "put", "patch"]; methods[repeat_no % 3]}}'
+      content_type: application/json
+      body: '{{model}}'
+
+  - name: finish
+    display_icon: 🏁
+    python:
+      code: |
+        start, end = variables["baton"], model["json"]
+        result = {"dropped": [key for key in start if key not in end or end[key] != start[key]], "picked_up": [key for key in end if key not in start]}
+
+  - name: is it the same baton
+    display_icon: ✅
+    check:
+      pass_template: '{{model.dropped.size == 0 && model.picked_up.size == 0}}'
+      fail_info_template: '{{model}}'

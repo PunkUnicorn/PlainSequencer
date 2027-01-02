@@ -30,7 +30,7 @@
     <None Update="test1.yml">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
-    <None Update="test2.yaml;test3*.yaml;test4*.yaml;test5*.yaml;test6.yaml">
+    <None Update="test2.yaml;test3*.yaml;test4*.yaml;test5*.yaml;test6.yaml;challenge*.yaml">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
   </ItemGroup>

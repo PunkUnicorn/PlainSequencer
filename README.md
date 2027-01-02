@@ -1878,6 +1878,8 @@ An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`
 - Without a `body`, only `post`, `put` and `patch` send a content type. Some APIs refuse a `delete` that says it has JSON, but has nothing in it.
 - A `head` has no reply to read, so its result is blank. Its saves can use `response`, such as `{{response.status_code}}`.
 - `connect` is a [mistake](#mistakes-in-recipes), as it's for asking a proxy for a connection instead of making a request.
+- A reply that's compressed with `gzip`, `deflate` or `br` is expanded, including in its saves. Requests don't ask for one, unless you add an `accept-encoding` to the `header`.
+- A file is sent as a web page's form would send it, with a `content_type` of `multipart/form-data; boundary=` and a word of your own. `PlainSequencer/challenge3.yaml` does that.
 
 All of a request can come from templates: the `url`, `method`, `content_type` and `body`, and both the `key` and `value` of each `header` and `query`. So one step can send a whole table of test cases, such as `requests.csv`:
 
@@ -2283,6 +2285,8 @@ This suits a word or two. If the commands are very different, a [`python` step](
 
 ## When a step fails
 
+An `http` step fails if its reply's status isn't a success, such as a 404. What the API said is in the error, as it often says why.
+
 A `run` step fails if its program's exit code isn't zero. Whatever the program wrote to stderr is in the error.
 
 Many programs write progress or warnings to stderr, so on its own that doesn't fail the step. It's in the diagram, and in the progress with `--verbose`, but never in the result.
@@ -2343,6 +2347,18 @@ The next three use [other recipes](#using-other-recipes), whose files start with
 
 `PlainSequencer/test6.yaml` plans your long weekends. It finds the next public holidays, and works out which days to book off work to join each one to a weekend. Then it checks whether your boss's country is on holiday too, and writes a leave request for each. It's an example of [working with dates](#working-with-dates), and does other countries too: `--args country=US zone=America/New_York boss=GB`.
 
+These are harder, as they're to find what PlainSequencer can't cope with. Their APIs are made for testing, and need no key:
+
+| Recipe | What it does |
+|---|---|
+| `PlainSequencer/challenge1.yaml` | An obstacle course at httpbin.org, with compressed replies, redirects, cookies, sign ins and every alphabet |
+| `PlainSequencer/challenge2.yaml` | Orders something from Total Shift Left's pretend shop, then checks that REST, GraphQL and SOAP agree about it |
+| `PlainSequencer/challenge3.yaml` | QA Automation Labs' API on a bad day. It's slow, unreliable and sends broken JSON. Then it checks the sums on every order |
+| `PlainSequencer/challenge4.yaml` | Gets 500 comments from jsonplaceholder.typicode.com, with up to 20 requests at once, and checks that none are mixed up |
+| `PlainSequencer/challenge5.yaml` | A relay race at postman-echo.com, with a baton of awkward JSON that has to be the same at the finish |
+
+`challenge3.yaml` to `challenge5.yaml` need Python.
+
 They are a good way to try [`--draw-recipe`](#drawing-a-recipe-without-running-it), `--live` and `--html-file`:
 
 ```
@@ -2351,4 +2367,4 @@ PlainSequencer --yaml test4.yaml --draw-recipe
 PlainSequencer --yaml test4.yaml --live 8080 --html-file zoo.html
 ```
 
-The tests in `HttpSequencer_FreeApis.cs` run the same recipes against canned replies. To also run them against the real APIs, set the environment variable `PLAINSEQUENCER_LIVE_TESTS=1`. Those tests are skipped otherwise, because they fail whenever one of the APIs is down.
+The tests in `HttpSequencer_FreeApis.cs` run the recipes that start with `test` against canned replies, and `HttpSequencer_Challenges.cs` has the challenges. To also run them against the real APIs, set the environment variable `PLAINSEQUENCER_LIVE_TESTS=1`. Those tests are skipped otherwise, because they fail whenever one of the APIs is down.

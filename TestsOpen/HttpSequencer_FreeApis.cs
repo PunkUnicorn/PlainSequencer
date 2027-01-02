@@ -31,7 +31,7 @@ namespace TestsOpen
         /// <summary>
         /// The free APIs can be down or change, which isn't a bug here, so only call them when the environment variable is set
         /// </summary>
-        private class LiveFactAttribute : FactAttribute
+        internal class LiveFactAttribute : FactAttribute
         {
             private const string Variable = "PLAINSEQUENCER_LIVE_TESTS";
 

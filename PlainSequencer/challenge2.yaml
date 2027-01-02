@@ -1,0 +1,133 @@
+name: one order, three ways
+
+# The second challenge: a shop that talks in three ways. It signs in, adds somebody awkward and an order for them with
+# REST, then asks for it again with GraphQL and SOAP, which all have to agree. The shop is made for testing, and forgets
+# everything after half an hour.
+#
+#   demo.totalshiftleft.ai (needs no key. Its demo sign in is public)
+#
+# The cookie from the first reply is what keeps every later step in the same shop. It also shows:
+#   max_retries   the shop is asked to fail about a third of the time, with random_fail, and to take its time, with delay
+#   fan_out_model asks in both ways at the same time
+
+client_timeout_seconds: 30
+
+sequence:
+  - name: sign in
+    display_icon: 🔑
+    max_retries: 3
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/auth/token
+      content_type: application/json
+      body: '{ "username": "alice@demo.com", "password": "alice123" }'
+    new_variables:
+      - key: token
+        value: '{{this_model.data.access_token}}'
+
+  - name: who am I
+    display_icon: 🪞
+    http:
+      url: https://demo.totalshiftleft.ai/auth/me
+      header:
+        - key: authorization
+          value: Bearer {{token}}
+
+  - name: am I Alice
+    display_icon: ✅
+    check:
+      pass_template: '{{model.data.identity.name == "Alice"}}'
+
+  - name: look around the shop
+    display_icon: 🛒
+    max_retries: 8
+    retry_type: fast-backoff
+    http:
+      url: https://demo.totalshiftleft.ai/api/v1/products
+      query:
+        - key: random_fail
+          value: 'true'
+        - key: delay
+          value: 500
+        - key: sort
+          value: price
+        - key: order
+          value: desc
+    new_variables:
+      - key: product
+        value: '{{this_model.data[0]}}'
+
+  - name: add a customer
+    display_icon: 🙋
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/api/v1/users
+      content_type: application/json
+      body: |
+        {
+          "name": {{"Zoë \"Zed\" O'Hara & <Sons> 😀" | object.to_json}},
+          "email": "zoe.{{run_id}}@example.com"
+        }
+    new_variables:
+      - key: customer
+        value: '{{this_model.data}}'
+
+  - name: place the order
+    display_icon: 📦
+    http:
+      method: post
+      url: https://demo.totalshiftleft.ai/api/v1/orders
+      content_type: application/json
+      body: '{ "user_id": "{{customer.id}}", "product_id": "{{product.id}}", "quantity": 3, "notes": {{"line one\nline \"two\" \\ three" | object.to_json}} }'
+    new_variables:
+      - key: order
+        value: '{{this_model.data}}'
+
+  - name: ask about it
+    display_icon: ❓
+    display_title: 'ask with {{model}}'
+    display_model_title: '{{model}}'
+    is_fan_out: true
+    fan_out_model: '{{["GraphQL", "SOAP"]}}'
+    fan_out_max_at_once: 2
+    max_retries: 2
+    http:
+      method: post
+      url: 'https://demo.totalshiftleft.ai/{{model == "SOAP" ? "soap" : "graphql"}}'
+      content_type: '{{model == "SOAP" ? "text/xml" : "application/json"}}'
+      header:
+        - key: soapaction
+          value: '{{if model == "SOAP"}}"GetUser"{{end}}'
+      # GraphQL uses braces as templates do, but only in pairs when they're next to each other, so these are kept apart
+      body: |
+        {{if model == "SOAP"}}<?xml version="1.0" encoding="UTF-8"?>
+        <soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:tns="http://demo.totalshiftleft.ai/soap">
+          <soap:Body><tns:GetUserRequest><id>{{customer.id}}</id></tns:GetUserRequest></soap:Body>
+        </soap:Envelope>{{else}}{
+          "query": "query($id: ID!) { order(id: $id) { quantity notes user { name email } product { name price } } }",
+          "variables": { "id": "{{order.id}}" }
+        }{{end}}
+    new_variables:
+      - key: way
+        value: '{{model}}'
+
+  - name: do they agree
+    display_icon: ⚖️
+    display_title: 'does {{way}} agree'
+    check:
+      # SOAP's reply is text, as XML isn't turned into data
+      pass_template: |
+        {{if way == "SOAP"
+            text = model | string.replace "&quot;" '"' | string.replace "&apos;" "'" | string.replace "&lt;" "<" | string.replace "&gt;" ">" | string.replace "&amp;" "&"
+            text | string.contains ("<name>" + customer.name + "</name>")
+          else
+            found = model.data.order
+            found.user.name == customer.name && found.product.price == product.price && found.quantity == 3 && found.notes == order.notes
+          end}}
+      fail_info_template: '{{way}} gave {{model}}'
+
+  - name: say so
+    display_icon: 🤝
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{way}} agrees that {{customer.name}} ordered 3 of {{product.name}}'
