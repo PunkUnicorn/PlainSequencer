@@ -34,6 +34,9 @@ namespace PlainSequencer.SequenceItemActions
             breadcrumbModel["breadcrumb"] = FanOutPosition(step) + (Parse(stepType.GetSettings(item).breadcrumb, stepType.DefaultBreadcrumb) ?? item.name);
         }
 
+        /// <summary>For the lines once a step with repeat_until has finished, as it hadn't had any goes when this was made</summary>
+        public int RepeatNo { set => breadcrumbModel["repeat_no"] = value; }
+
         public string Started => Line(item.start_breadcrumb, new SequenceItem().start_breadcrumb);
         public string Failed => Line(item.fail_breadcrumb, new SequenceItem().fail_breadcrumb);
         public string Success => Line(item.success_breadcrumb, new SequenceItem().success_breadcrumb);

@@ -141,23 +141,23 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 - With `fan_out_max_at_once`, the following things change from run to run: the order of the progress and fails, which item has which `unique_no`, a step's `Number`, and so the step ids in the `--live` page. Everything else stays in the list's order, including the ids in the finished files. For a name that's the same every run, use `fan_out_no`.
 - An `--args` value that wasn't given is blank in the real program, even without any `--args`. But in tests that make their own `CommandLineOptions`, `Args` is null unless it's set, so `{{args.name}}` fails the step there.
-- A `run` step's `args` is one line of text, which is split at the spaces after its template is filled in. So `script.py {{args.city}}` gives `New York` as two arguments, without an error. Put quotes around anything that could have a space in it, as in `script.py "{{args.city}}"`. This is the same for any program, not only Python.
-- Those quotes have to reach the program. In `args: "script.py {{args.city}}"` they are YAML's own, and do nothing. If the whole value needs quotes, use `args: 'script.py "{{args.city}}"'`. A `"` inside the value still splits it, unless it's escaped with `string.replace '"' '\\"'`.
-- Items that save to the same file clash, even one at a time. The first to save wins and the others fail, unless they use `is_append`. With `fan_out_max_at_once`, which one is first can change.
+- A `run` step's `args` is split at its spaces after the template is filled in, so `script.py {{args.city}}` gives `New York` as two arguments, without an error. The quotes have to reach the program, as in `args: 'script.py "{{args.city}}"'`, because outer ones are only YAML's own. A `"` inside the value still splits it, unless it's escaped with `string.replace '"' '\\"'`.
 - `{{csv}}` writes each row as a list of `key` and `value`, so a `transform` can't pass rows on as the model, or to a side recipe. `fan_out_model: '{{csv}}'` keeps them as they are.
 - A side recipe isn't loaded until `FindRecipeProblems` has run in `Application.RunAsync`, so any check that looks inside one has to come after it.
-- In a `repeat_until`, each go's result is `this_model`. `model` is what the go was given, which never changes without a `repeat_model`.
-- `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on.
-- `{{fan_out_no}}` needs quotes around it in JSON. Without them `3` works, but `2-1` isn't JSON, so the result is text.
+- In a step with `repeat_until`:
+  - `model` is the same every go without a `repeat_model`, so a condition needs `this_model`.
+  - Its saves are done every go, not only at the end.
+  - `ActionExecuteCount` and `IsRetryLeft` start again for each go.
+  - After the last go, `model` is what that go was given, including in `new_variables` and the fail hole. The pictures show what the first go was given.
+- `peer_index` is 0 in the steps after the one that fans out, so a filename with only that in it clashes. `fan_out_no` carries on, but needs quotes around it in JSON, as `2-1` isn't a number.
 - The first step's `model` is null without `--stdin-model`, and a `load` leaves the model as it was. Fanning out with no model fails the step, but an empty list skips the rest without an error.
-- An http step's reply is its `this_model`, like any other step's result, so the next step's `model` has only the reply. To keep earlier data, set `new_variables`, as `test2.yaml` does. `test1.yml` does it the older way, with transforms that read `prev_step.model`.
-- `this_model` is only in `new_variables`, `repeat_until` and the saves inside other steps. Anywhere else there is no result yet, so `{{this_model}}` is blank without an error, but `{{this_model.x}}` fails the step.
-- A `new_variables` value only keeps its type if it is one `{{expression}}`, ignoring any spaces around it. Anything else is text, even `value: 5`. There's no setting for a type, because an expression can already give any of them, as the README shows.
-- The recipe's `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run, and is the folder PlainSequencer was started in if left out. Neither changes the other. A side recipe uses the main one's for any that it leaves out, so its `load`s look there too.
+- The next step's `model` has only an http step's reply. To keep earlier data, set `new_variables`, as `test2.yaml` does.
+- `this_model` is only in `new_variables`, `repeat_until`, `repeat_model` and the saves inside other steps. Anywhere else `{{this_model}}` is blank without an error, but `{{this_model.x}}` fails the step.
+- A `new_variables` value or a `repeat_model` only keeps its type if it is one `{{expression}}`. Anything else is text, even `value: 5`.
+- `working_directory` is for data, so saves, loads and screenshots. `command_directory` is for what `run` and `python` steps run. Neither changes the other. A side recipe uses the main one's for any that it leaves out, so its `load`s look there too.
 - In `GraphPage.html`, each redraw puts the graph back to how Graphviz has it, so `drawn` adds the page's own classes and attributes again. On the live page, `renderer.attributer` also adds `failed` and `chosen`, so that they show during animations, and a new class may need to be in both. A redraw and a zoom stop each other, so they take turns, using `movement` and `isRedrawing`.
 - Reading `LogSequence.Record` while steps are running needs `Read`, which holds them up, so keep it quick.
-- With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`. If the recipe sets its own `run_id`, every run with the same one uses the same folder, so it can have files from the last one. That includes one from `{{args.run}}`, unless it's blank, which gives a random one.
-- In a `browser` step's actions, `read` has what its earlier actions read. The `save` and `saves` inside the step have it too, but nothing after that does. The same things are in `this_model`, or the next step's `model`.
+- With `{{run_id}}` in `working_directory` the folder starts empty, so load input files with `{{start_directory}}/file`. A recipe that sets its own `run_id` uses the same folder every run, so it can have files from the last one.
 - .NET properties are snake_case in templates, so `FailMessage` is `{{step.fail_message}}`. `ScribanUtil` renames them, and makes the C# name an error. Names in data, such as an API's `{{model.Id}}`, are never changed. Renaming a step's public properties breaks recipes.
 - A `python` step gets the same names, when `model` has a `step` in the fail hole. Those come from the `SnakeCaseNamingStrategy` on `SequenceItemAbstract` and `CommandLineOptions`, not from `ScribanUtil`.
 - A step takes its `unique_no` the first time `MakeScribanModel` is called, and keeps it. Every fan out takes one too, for its `fan_out_model`, so the numbers have gaps. Nothing should rely on them being a sequence of consecutive integers.

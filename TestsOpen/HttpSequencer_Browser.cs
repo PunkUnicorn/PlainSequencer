@@ -197,6 +197,27 @@ document.onmouseup = () => { document.onmousemove = null; const a = box.getBound
         }
 
         [Fact]
+        public void RepeatUntil_OpensThePageAgainForEachGo()
+        {
+            var result = Run(@"
+  - name: look
+    repeat_until: '{{repeat_no == 2}}'
+    browser:
+      url: SHOP/form
+      actions:
+        - read: { selector: '#code', name: before }
+        - fill: { selector: '#code', text: 'go {{repeat_no}}' }
+        - read: { selector: '#code', name: after }
+        - screenshot: 'go {{repeat_no}}.png'
+");
+            result.IsSuccess.Should().BeTrue(result.Error);
+            var read = JObject.Parse(result.Output);
+            ((string)read["before"]).Should().BeEmpty("it's a new page");
+            ((string)read["after"]).Should().Be("go 2");
+            Directory.GetFiles(folder, "go *.png").Should().HaveCount(2);
+        }
+
+        [Fact]
         public void Screenshot_OverAnotherItems_Fails_WithoutARetry_ButWithItsPicture()
         {
             var result = Run(@"

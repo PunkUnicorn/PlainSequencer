@@ -553,6 +553,8 @@ namespace PlainSequencer.SequenceItemActions
                 if (isFail)
                     ClearFailedResult();
 
+                if (Go > 0)
+                    breadcrumb.RepeatNo = Go;
                 logProgress.Breadcrumb(isFail ? breadcrumb.Failed : breadcrumb.Success);
             }
         }

@@ -888,7 +888,54 @@ A skipped step has one line in the progress, which is its `skip_breadcrumb`, and
 
 ## Repeating a step
 
-A step with a `repeat_until` runs again and again until that is true. This waits for an order to be ready:
+A step with a `repeat_until` runs again and again until that is true. This rolls a dice until it gets a six, and needs nothing but Python, so it's an easy one to try:
+
+```yaml
+# dice.yml
+sequence:
+  - name: roll a dice
+    repeat_until: '{{this_model == 6}}'
+    python:
+      code: |
+        import random
+        result = random.randint(1, 6)
+    new_variables:
+      - key: rolls
+        value: '{{repeat_no}}'
+  - name: say how long it took
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'A six, after {{rolls}} rolls'
+```
+
+| Setting | What it does | If left out |
+|---|---|---|
+| `repeat_until` | After each go, `true` stops, and `false` or blank has another go. Anything else fails the step | It runs once |
+| `repeat_model` | What the next go has as its `{{model}}` | `{{model}}`, so every go has the same |
+| `max_repeats` | The most goes to have, including the first | 100 |
+| `repeat_wait_seconds` | How long to wait before each go after the first | No wait, so set it for an API |
+
+Only `http`, `run`, `python`, `browser`, `transform` and [`recipe`](#using-other-recipes) steps can repeat.
+
+- **There is always at least one go**, as `repeat_until` is only worked out after each one. In it, `{{this_model}}` is the result of the go that has just ended.
+- **The last go's result is the step's**, which the next step gets as usual.
+- **`{{repeat_no}}` is which go it is**, starting at 1. It works anywhere in the step, such as in a `url`. In `new_variables` and `success_breadcrumb` it's how many goes there were.
+
+The pictures have all of the goes as one step, with how many there were, and only have what the last three did.
+
+| To | See |
+|---|---|
+| Wait for something to be ready | [Waiting for something](#waiting-for-something) |
+| Cope with an API that sometimes fails as well | [Repeats and retries](#repeats-and-retries) |
+| Choose what happens if it's never true | [Running out of goes](#running-out-of-goes) |
+| Count up, build something up, or go through pages | [Carrying on from the last go](#carrying-on-from-the-last-go) |
+| Repeat several steps together | [Repeating several steps](#repeating-several-steps) |
+| Wait for each item of a list | [Repeating for each item](#repeating-for-each-item) |
+| Keep what every go saved | [Saving every go](#saving-every-go) |
+
+### Waiting for something
+
+This asks for an order every 5 seconds until it's ready, for up to 5 minutes:
 
 ```yaml
 # wait.yml
@@ -905,26 +952,95 @@ sequence:
       filename: order.json
 ```
 
-| Setting | What it does | If left out |
-|---|---|---|
-| `repeat_until` | After each go, `true` stops, and `false` or blank has another go. Anything else fails the step | It runs once |
-| `repeat_model` | What the next go has as its `{{model}}` | `{{model}}`, so every go has the same |
-| `max_repeats` | The most goes to have, including the first | 100 |
-| `repeat_wait_seconds` | How long to wait before each go after the first | No wait, so set it for an API |
+The condition can be anything that a template can work out:
 
-It's a bit like `max_retries`, but a retry is for a step that failed, and a repeat is for one that worked and hasn't got what you want yet. A step can have both.
+| To stop when | Use |
+|---|---|
+| The status is one of several | `'{{["ready", "cancelled"] \| array.contains this_model.status}}'` |
+| A list has something in it | `'{{this_model.orders.size > 0}}'` |
+| There are enough of them | `'{{this_model.orders.size >= args.wanted \| string.to_int}}'` |
+| Something is there at all | `'{{this_model.tracking_number != null}}'` |
+| It has changed from what the step was given | `'{{this_model.version != model.version}}'` |
 
-Only `http`, `run`, `python`, `browser`, `transform` and [`recipe`](#using-other-recipes) steps can repeat. To repeat several steps together, put them in another recipe, and repeat the `recipe` step that runs it.
+This waits for another program to write a file:
 
-- **There is always at least one go**, as `repeat_until` is only worked out after each one. In it, `{{this_model}}` is the result of the go that has just ended.
-- **The last go's result is the step's**, which the next step gets as usual.
-- **Running out of goes fails the step**, with the last result in the error. There's no retry, even with `max_retries`. With `is_continue_on_failure`, the next step gets that last result.
-- **Each go has its own retries.** If a go still fails after those, the step fails, without another go.
-- **Each go does the step's saves too**, and replaces the files that the last one saved. To keep them all, put `{{repeat_no}}` in the filename, which is which go it is, starting at 1. To put them all in one file, in order, use `is_append: true`. In a fan out, use `{{fan_out_no}}` too.
+```yaml
+  - name: wait for the report
+    repeat_until: '{{this_model}}'
+    repeat_wait_seconds: 1
+    python:
+      code: |
+        import os
+        result = os.path.exists("report.csv")
+```
+
+And this looks at a [web page](#web-browser) until it says that the order has been sent. Each go opens the page again:
+
+```yaml
+  - name: wait for the page to say so
+    repeat_until: '{{this_model.status == "Sent"}}'
+    repeat_wait_seconds: 10
+    browser:
+      url: 'https://example.com/orders/{{args.id}}'
+      actions:
+        - read:
+            selector: '#status'
+            name: status
+```
+
+### Repeats and retries
+
+A retry is for a step that failed. A repeat is for one that worked, but hasn't got what you want yet. A step can have both, and then each go has its own retries:
+
+```yaml
+  - name: wait for the order
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    max_retries: 3
+    http:
+      method: get
+      url: 'https://example.com/orders/{{args.id}}'
+```
+
+| What the API says | What happens |
+|---|---|
+| `{ "status": "packing" }` | It worked, so wait 5 seconds and have another go |
+| An error, such as 503 | It failed, so retry the same go, up to 3 times |
+| An error, after 3 retries | The step fails, without another go |
+| `{ "status": "ready" }` | The step is done |
+
+### Running out of goes
+
+If it still isn't true after `max_repeats`, the step fails, with the last result in the error. That's the time to give up, so it isn't retried, even with `max_retries`:
+
+```
+Still not true after 60 goes
+repeat_until: {{this_model.status == "ready"}}
+The last result: {"id":7,"status":"packing"}
+```
+
+To carry on with the last result instead, use `is_continue_on_failure`. The run still counts as failed, so the exit code is 1:
+
+```yaml
+  - name: wait for the order
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    max_repeats: 3
+    is_continue_on_failure: true
+    http:
+      method: get
+      url: 'https://example.com/orders/{{args.id}}'
+  - name: note how far it got
+    save:
+      filename: order.txt
+      content_template: 'It was {{model.status}}'
+```
+
+If giving up isn't a failure, have the condition stop by itself: `'{{this_model.status == "ready" || repeat_no == 3}}'`.
 
 ### Carrying on from the last go
 
-With `repeat_model: '{{this_model}}'`, each go gets the last one's result as its model. This doubles a number until it's big enough, and gives `128`:
+Every go has the same `{{model}}`, unless there's a `repeat_model`. With `'{{this_model}}'`, each one gets the last one's result. This doubles a number until it's big enough, and gives `128`:
 
 ```yaml
 # double.yml
@@ -937,12 +1053,12 @@ sequence:
     repeat_model: '{{this_model}}'
     transform:
       new_model_template: '{{model * 2}}'
-      save:
-        filename: doubles.txt
-        is_append: true
-        content_template: |
-          Go {{repeat_no}} made {{this_model}}
 ```
+
+| `repeat_model` | The model of each go |
+|---|---|
+| Left out | 1, 1, 1... It never gets there, and fails after 100 goes |
+| `'{{this_model}}'` | 1, 2, 4, 8, 16, 32, 64 |
 
 It can also keep some of the model and change the rest. This goes through an API's pages for the same customer, and saves each one:
 
@@ -957,9 +1073,118 @@ It can also keep some of the model and change the rest. This goes through an API
         filename: 'page {{repeat_no}}.json'
 ```
 
-As in [`new_variables`](#settings-for-longer-sequences), a single expression like these keeps its type. If it gives null, the step fails.
+If the pages are only numbered 1, 2, 3, there's no need for a `repeat_model`, as `{{repeat_no}}` can be the page. This stops at the first empty one:
 
-The pictures have all of the goes as one step, with how many there were, and only have what the last three did.
+```yaml
+  - name: get every page
+    repeat_until: '{{this_model.orders.size == 0}}'
+    http:
+      method: get
+      url: 'https://example.com/orders?page={{repeat_no}}'
+      save:
+        filename: 'page {{repeat_no}}.json'
+```
+
+As in [`new_variables`](#settings-for-longer-sequences), a single expression keeps its type, and anything else is text. If it gives null, the step fails.
+
+### Repeating several steps
+
+To repeat several steps together, put them in [another recipe](#using-other-recipes), and repeat the step that runs it. This goes through the pages too, but joins all of their orders into one list. It starts with the first page and an empty list, and each go adds to the list and moves on a page:
+
+```yaml
+# all-orders.yml
+sequence:
+  - name: start
+    transform:
+      new_model_template: '{ "page": 1, "orders": [] }'
+  - name: get every page
+    repeat_until: '{{this_model.page == null}}'
+    repeat_model: '{{this_model}}'
+    recipe:
+      file: one-page.yml
+  - name: only the orders
+    transform:
+      new_model_template: '{{model.orders | object.to_json}}'
+```
+
+```yaml
+# one-page.yml
+sequence:
+  - name: remember the orders so far
+    transform:
+      new_model_template: '{{model.page}}'
+    new_variables:
+      - key: so_far
+        value: '{{model.orders}}'
+  - name: get a page
+    http:
+      method: get
+      url: 'https://example.com/orders?page={{model}}'
+  - name: add its orders
+    transform:
+      new_model_template: |
+        {
+          "page": {{model.next_page ?? "null"}},
+          "orders": {{array.concat so_far model.orders | object.to_json}}
+        }
+```
+
+The `args` of the `recipe` step are worked out again for each go, so they can use `{{repeat_no}}` too. The steps in the other recipe have `{{repeat_no}}` without it being passed in.
+
+### Repeating for each item
+
+With `is_fan_out`, each item repeats by itself. Here each order has its own goes, up to three orders at a time:
+
+```yaml
+# wait-for-all.yml
+sequence:
+  - name: wait for each order
+    is_fan_out: true
+    fan_out_model: '{{[7, 8, 9]}}'
+    fan_out_max_at_once: 3
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    http:
+      method: get
+      url: 'https://example.com/orders/{{model}}'
+  - name: save it
+    save:
+      filename: 'order {{fan_out_no}}.json'
+```
+
+An item goes on to its next step as soon as it's ready, without waiting for the others.
+
+### Saving every go
+
+Each go does the saves inside the step, and replaces the file that the last go saved. To keep more than the last one:
+
+| To have | Use |
+|---|---|
+| A file for each go | `filename: 'go {{repeat_no}}.json'` |
+| A file for each go of each item | `filename: 'item {{fan_out_no}} go {{repeat_no}}.json'` |
+| All of them in one file, in order | `is_append: true` |
+
+This keeps a log of what it was waiting for:
+
+```yaml
+  - name: wait for the order
+    repeat_until: '{{this_model.status == "ready"}}'
+    repeat_wait_seconds: 5
+    http:
+      method: get
+      url: 'https://example.com/orders/{{args.id}}'
+      save:
+        filename: waiting.txt
+        is_append: true
+        content_template: |
+          {{date.now | date.to_string "%H:%M:%S"}} go {{repeat_no}}: {{this_model.status}}
+```
+
+```
+06:30:00 go 1: new
+06:30:05 go 2: packing
+06:30:10 go 3: ready
+```
 
 ## Using other recipes
 

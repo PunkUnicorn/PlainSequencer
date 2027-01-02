@@ -153,6 +153,10 @@ sequence:
         }
 
         [Fact]
+        public void SuccessBreadcrumb_CanSayHowManyGoes()
+            => Run("sequence:\n  - name: a\n    repeat_until: '{{repeat_no == 3}}'\n    success_breadcrumb: 'done in {{repeat_no}}'\n    transform: { new_model_template: 1 }\n").Progress.Should().Contain("done in 3");
+
+        [Fact]
         public void Run_GetsEachGosModel()
         {
             var step = OperatingSystem.IsWindows() ? "{ exec: cmd, args: '/c echo {{model + 1}}' }" : "{ exec: echo, args: '{{model + 1}}' }";
