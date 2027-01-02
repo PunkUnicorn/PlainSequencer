@@ -27,6 +27,8 @@ namespace PlainSequencer.SequenceItemActions
         public string WorkingUri { get; private set; }
         public string WorkingBody { get; private set; }
 
+        internal override byte[] ResultBytes => BytesResponse;
+
         [AutofacInjected]
         public IHttpClientProvider HttpClientProvider { get; set; }
 

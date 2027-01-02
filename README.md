@@ -349,13 +349,15 @@ PlainSequencer --yaml recipe.yml --html-file run.html
 
 It draws the run as a railway line. Each step is a stop, which opens to show what it was given, what it did and its result. A fan out splits into a line for each item, and the result is at the end. It also has things that the diagram doesn't, such as how long each step took, and why each try failed before a retry. It's a single file that needs nothing else, and the other output stays the same.
 
+Images are shown as images. That covers what an `http` step downloads, what `load` reads as `binary`, and any SVG that a step makes. They are recognised by what's in them, so the filename and content type don't matter. PNG, JPEG, GIF, WebP, AVIF, BMP and SVG all work, in this page, the [`.html` graph](#the-run-as-a-graph) and the `--live` page. Each image is part of the page, so one of over 5 MB is only a note instead. Any other binary data is a note too, such as a zip file, and the diagrams have that note for images as well. This doesn't change what the recipe's own templates are given.
+
 **Check it before you share it.** The page has all of the run's data. It hides the values of any `--args`, including those from `--args-file`, with names ending in `key`, `token`, `secret`, `password`, `pwd`, `auth` or `credentials`, and you can name others with `--hide`:
 
 ```
 PlainSequencer --yaml recipe.yml --args api_key=abc123 user=paul --html-file run.html --hide user
 ```
 
-It can't hide secrets that are written in the recipe itself, or that come from a reply, such as a token from logging in. Nor can it hide anything in a screenshot.
+It can't hide secrets that are written in the recipe itself, or that come from a reply, such as a token from logging in. Nor can it hide anything in a screenshot or other image, apart from the text of an SVG.
 
 Only the web pages and graphs hide secrets. The console output doesn't, including its progress, sequence diagram and errors, so check that before you share it too.
 

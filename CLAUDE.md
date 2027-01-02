@@ -19,6 +19,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_RecipeSettings.cs` covers `new_variables`, `this_model`, names in templates, `retry_type`, `name`, `run_id`, `working_directory`, `command_directory`, what fails a command, and unknown or clashing settings with small YAML recipes, and is a good pattern to copy.
 - `HttpSequencer_HtmlFile.cs` covers the web page, `HttpSequencer_GraphFile.cs` covers the graph, its images and its interactive page, `HttpSequencer_StdInModel.cs` covers `--stdin-model`, and `HttpSequencer_Args.cs` covers `--args` and `--args-file`.
 - `HttpSequencer_Pictures.cs` covers `display_icon`, `display_title`, `display_model_title` and `is_display_off`, in all of the pictures of a run.
+- `HttpSequencer_Images.cs` covers images in the web pages, and the note that replaces other binary data.
 - `HttpSequencer_RunText.cs` covers the encoding of text to and from `run` steps.
 - `HttpSequencer_Python.cs` covers the `python` step, and needs Python installed.
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
@@ -64,6 +65,7 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 - `Stuff/SavedFiles.cs` writes every file that a step saves, including screenshots, and remembers which step wrote which piece. That is how it stops items replacing each other's files, and keeps `is_append` in order. A step's `Place`, from `PlaceInRun.cs`, is where it is in the tree, and gives its `fan_out_no`. It's from the lists, so it's never affected by the order that steps ran in.
 - `Graphs/GraphDrawer.cs` writes the `--graph-file` files, from `DotWriter`'s notation. For images it uses `InstalledGraphviz.cs`, or else `BrowserGraphviz.cs`, which runs `Graphs/wasm-graphviz` in Edge or Chrome without Playwright. Always give that browser a new profile, as reusing one sometimes makes it hang.
 - `Logging/GraphPageWriter.cs` and `GraphPage.html` make the `--graph-file run.html` page. The page draws `DotWriter`'s notation itself, with the scripts in `Graphs/d3-graphviz`, so writing it needs no Graphviz or browser. It finds a step's details by its id in the notation. `HtmlDetailsWriter.cs` writes those details for both web pages. Only put data in the page as encoded HTML, never inside a script.
+- `Logging/ImageData.cs` recognises an image by its first bytes. `DataSnapshot` keeps it for the web pages, and turns any other binary data into a note for every writer. The bytes come from a step's `ResultBytes`, which only `http` has, as its result is garbled by being read as text. A screenshot is a `PictureRecord` instead, as it isn't the step's result.
 - `Live/LivePage.cs` serves the `--live` page with .NET's `HttpListener`, and `LiveAddress.cs` reads the option. It's the same `GraphPage.html`, which starts empty and is sent updates as server-sent events. An update has the whole notation, and the details of each step that has changed since the last one, going by its `Version`. Anything new that changes the `RunRecord` must go through `Change` or `Changed` in `LogSequence`, or the page won't be told.
 - `SequenceItemActions/Breadcrumb.cs` makes the line shown when each step starts, succeeds or fails. A mistake in a breadcrumb template falls back to a default, and never fails the step.
 - `Breadcrumb.cs` also fills in a step's `display_title` and `display_model_title`, before `StartItem`, so that they are in its `StepRecord` from the start. They are kept as they were written, because tidying their spaces before `Hide` could stop a secret from being found. The writers shorten them after hiding.
@@ -97,6 +99,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - Settings that only change how a step is drawn share the `display_` prefix, to group them together, or `is_display_` for a true or false one. Breadcrumbs don't have it, as they are for the progress.
 - `display_model_title` belongs to the step that receives the data, because after a fan-out the step before only has the whole list. `display_title` isn't used for a diagram's participants, as 100 items would then be 100 lifelines.
 - Pictures can't be customised with colours, as red and amber already mean failed and running, or with Font Awesome, as only SequenceDiagram.org has it built in. Nor are there templates for a whole output, which would tie recipes to how the writers work inside. Leaving out a whole kind of step at once could be added, if setting `is_display_off` on each one gets tedious.
+- Images are shown without a setting, as their bytes already say what they are. An address in the data is never fetched to show its image, as that would be a request that the recipe didn't ask for. A `display_image` setting could be added for an image that a `python` or `run` step saves to a file.
+- An image is only shown in the step that got or made it, and not again in those that are given it, to keep the pages small.
 - There are no default icons, and an emoji never changes which program draws a graph. Some older ones, such as 🌦 and 🏛, are boxes in a `.png` from an installed Graphviz on Windows, even with U+FE0F after them. The README suggests ones that work.
 - In an `--args-file` with several lines, a line is always one value, even if it looks like more. Connection strings, such as Redis's `host:6379,ssl=true`, then need no quotes. Only a file with one line is split by `,`, `|` or `:`. Errors about the file never show its text, which could be a secret.
 - In templates, `settings` is what was written and `step` is what happened. `settings` can't just be `step.sequence_item`, because in breadcrumbs and titles it has its templates filled in.
@@ -183,11 +187,7 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: if that leaves nowhere, such as in a build, it should fail before the first step runs rather than hang. A `max_wait_seconds` and a default answer would help too, for when nobody is there.
    - Observation: with `fan_out_max_at_once` several items can be asking at once, so each question has to say which item it's for. The console can only ask one at a time, while the page could show them all.
    - Observation: an answer is shown in the pictures, so it isn't for passwords, unless it can be hidden as `--hide` does.
-2. Render images in HTML Content
-   - What needs to change to enable this?
-   - Are there bytes in the file that help identify if it's an image?
-   - Is there a better declrative approach to solve this problem? Recommendations welcome
-3. Create Markdown or HTML documentation of the steps, with examples
+2. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a recipe. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceRecipe.cs` is mentioned. The comments there explain many of the settings, so start from those, but not most of the `http` ones, which need working out from `SequenceItemHttp.cs`.
@@ -199,22 +199,22 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: the test should look for each setting in the section it belongs to, as words such as `name` and `check` are everywhere.
    - Observation: GitHub skips the tests for pushes that only change `.md` files, so `tests.yml` needs an exception for the files that the test reads.
    - Observation: moving the Python and browser sections out of the README takes out about 320 of its lines, which is nearly a fifth of it. Leave a short example and a link for each.
-4. Add to the `--live` page
+3. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. `ShapeMaker.cs` can already make the steps that haven't run. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts recipes from the page is a different and much bigger idea, as recipes can run any command.
-5. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+4. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
    - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
    - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
    - Observation: some kinds of step add members of their own, such as `working_uri`, `working_method` and `working_body` for `http`.
    - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.headers` and `response.request_message` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `http_client_provider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
-6. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
+5. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
    - Observation: it would join up a fan-out without needing a second file. `SideRecipe` would have a `sequence`, which `SideRecipes.cs` uses in place of loading one. Wait until a real recipe has a second file that is annoyingly small.
-7. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+6. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
@@ -225,7 +225,7 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
 - Stdout has progress, the diagram, then the result. Stderr only has errors. `--quiet` and `--progress-file` must leave only the result on stdout, ready for piping. Progress is only breadcrumbs unless `--verbose` is set, so use `VerboseLine` for details, not `ProgressLine`. Write through `IConsoleOutputter`, not `Console`.
 - Text going to or from commands, files and redirected output is UTF-8, without a byte order mark. Dotnet's defaults for these use the console's old code page on Windows, so set the encoding. Tests that start a program need to set it too.
 - Recipe settings are `snake_case`, and a missing one should mean the default. A blank true/false setting is a loading error, so make those `bool`, not `bool?`. Any other blank setting should mean the default.
-- Everything in the web page must go through `Hide`, then `Encode`. Hide before cutting text short, or part of a secret can be left.
+- Everything in the web page must go through `Hide`, then `Encode`. An SVG goes through `Hide` before it's made into base64, as it couldn't be found after that. Hide before cutting text short, or part of a secret can be left.
 - Text in the DOT notation must go through `Hide`, then be shortened, then `Quote`, for the same reason.
 - The sequence diagram, progress and errors don't go through `Hide`, so they can show secrets. The README warns about that.
 - A `browser` step must never show what it typed, or a session's cookies. Playwright's own errors can have what was typed, so `FillAsync` leaves those lines out.
