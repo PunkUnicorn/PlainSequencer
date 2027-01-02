@@ -114,8 +114,8 @@ namespace PlainSequencer.SideRuns
         {
             this.session = session;
             Place = step.Place;
-            // Says which run it is part of. The number is the step's, which nothing else has. Not a dot, as the end of a filename would look like its type
-            RunId = $"{session.RunId}-{step.UniqueNo}";
+            // Says which run it is part of. The number is the step's, which nothing else has. The s is for side run, and isn't in a random id. There's no punctuation, so that it can go in any filename
+            RunId = $"{session.RunId}s{step.UniqueNo}";
         }
 
         /// <summary>Where the step that runs it is</summary>

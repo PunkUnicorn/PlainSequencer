@@ -162,13 +162,12 @@ sequence:
         }
 
         [Fact]
-        public void RunId_SaysWhichRunItIsPartOf_AndCanEndAFilename()
+        public void RunId_SaysWhichRunItIsPartOf_WithoutAnyPunctuation()
         {
             Write("side.yaml", "sequence:\n  - name: one\n    transform: { new_model_template: '\"{{run_id}}\"' }\n");
             var run = Output(Run("run_id: '12345678'\nsequence:\n  - name: aside\n    recipe: { file: side.yaml }\n"));
 
-            ((string)run).Should().MatchRegex("^12345678-[0-9]+$");
-            Path.GetExtension((string)run).Should().BeEmpty();
+            ((string)run).Should().MatchRegex("^12345678s[0-9]+$");
         }
 
         [Fact]
@@ -290,7 +289,7 @@ sequence:
             var output = Output(Run(EachItem("")));
 
             output.SelectMany(item => item).Select(one => (int)one["model"]).Should().Equal(1, 10, 2, 20, 3, 30, 4, 40);
-            output.Select(item => (string)item[0]["id"]).Should().OnlyHaveUniqueItems().And.OnlyContain(id => id.StartsWith("m1."));
+            output.Select(item => (string)item[0]["id"]).Should().OnlyHaveUniqueItems().And.OnlyContain(id => id.StartsWith("m1s"));
             Directory.GetFiles(folder, "item *.txt").Should().HaveCount(8);
             Read("item 3-2.txt").Should().Be("30");
         }
