@@ -2,8 +2,10 @@
 using PlainSequencer.Autofac;
 using PlainSequencer.Logging;
 using PlainSequencer.Options;
+using PlainSequencer.Recipe;
 using PlainSequencer.Scriban;
 using PlainSequencer.SequenceItemSupport;
+using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
 using System.Linq;
@@ -18,7 +20,7 @@ namespace PlainSequencer.SequenceItemActions
 {
     public class SequenceItemHttp : SequenceItemAbstract
     {
-        /// <summary>For the url, query and body, so that every retry sends the same request</summary>
+        /// <summary>For all but the values of headers, so that every retry sends the same request</summary>
         private object requestModel;
 
         public string WorkingMethod { get; private set; }
@@ -31,7 +33,34 @@ namespace PlainSequencer.SequenceItemActions
         public SequenceItemHttp(ILogSequence logProgress, ISequenceSession session, ICommandLineOptions commandLineOptions, ISequenceItemActionBuilderFactory itemActionBuilderFactory, SequenceItemCreateParams @params)
             : base(logProgress, session, commandLineOptions, itemActionBuilderFactory, @params) { }
 
-        protected override void Prepare() => requestModel = MakeScribanModel();
+        protected override void Prepare()
+        {
+            requestModel = MakeScribanModel();
+
+            var method = ScribanUtil.ScribanParse(sequenceItem.http.method, requestModel).Trim();
+            WorkingMethod = method.Length == 0 ? "get" : method;
+
+            // RecipeChecker finds the others before anything runs, but not a method that comes from a template
+            if (FindMethodProblem(WorkingMethod) is string problem)
+                throw new InvalidOperationException($"'{Name}' {problem}");
+        }
+
+        /// <returns>What is wrong with a method, without any template left in it, or null if it's fine</returns>
+        internal static string FindMethodProblem(string method)
+        {
+            if (method.Equals("connect", StringComparison.OrdinalIgnoreCase))
+                return "has a method of connect. That asks a proxy for a connection, instead of making a request, so a step can't use it";
+
+            try
+            {
+                _ = new HttpMethod(method);
+                return null;
+            }
+            catch (FormatException)
+            {
+                return $"has a method of '{method}', which isn't an http method. It must be one word, such as get or post";
+            }
+        }
 
         protected override async Task AttemptAsync(CancellationToken cancelToken)
         {
@@ -64,17 +93,17 @@ namespace PlainSequencer.SequenceItemActions
             var http = sequenceItem.http;
 
             WorkingUri = ScribanUtil.ScribanParse(http.url, requestModel);
-            var request = MakeRequestWithHeaders();
-
-            WorkingMethod = http.method;
+            // Blank is the same as leaving it out, such as from an --args that wasn't given
+            var contentTypeSetting = ScribanUtil.ScribanParse(http.content_type ?? "", requestModel).Trim();
+            var request = MakeRequestWithHeaders(contentTypeSetting);
 
             foreach (var query in http.query ?? new())
-                WorkingUri = QueryHelpers.AddQueryString(WorkingUri, query.Key, ScribanUtil.ScribanParse(query.Value, requestModel));
+                WorkingUri = QueryHelpers.AddQueryString(WorkingUri, ParseName(query.Key, nameof(http.query)), ScribanUtil.ScribanParse(query.Value, requestModel));
 
             if (http.body != null)
                 WorkingBody = ScribanUtil.ScribanParse(http.body, requestModel);
 
-            var contentType = http.content_type ?? request.Headers.Accept.First().MediaType;
+            var contentType = contentTypeSetting.Length > 0 ? contentTypeSetting : request.Headers.Accept.First().MediaType;
 
             // Methods are case sensitive, and dotnet only puts the common ones into capitals
             request.Method = new HttpMethod(WorkingMethod.ToUpperInvariant());
@@ -102,22 +131,30 @@ namespace PlainSequencer.SequenceItemActions
 
         private static bool UsuallyHasBody(HttpMethod method) => method == HttpMethod.Post || method == HttpMethod.Put || method == HttpMethod.Patch;
 
-        private HttpRequestMessage MakeRequestWithHeaders()
+        /// <summary>The name of a query or header. A blank one would be sent as an odd request, or give an error that doesn't say why</summary>
+        private string ParseName(string template, string setting)
+        {
+            var name = ScribanUtil.ScribanParse(template ?? "", requestModel).Trim();
+            return name.Length > 0 ? name : throw new NoRetryException($"{setting} has an entry with a blank key");
+        }
+
+        private HttpRequestMessage MakeRequestWithHeaders(string contentType)
         {
             var request = new HttpRequestMessage();
             var scribanModel = MakeScribanModel();
 
             foreach (var header in sequenceItem.http.header ?? new())
             {
+                var name = ParseName(header.Key, nameof(Http.header));
                 var value = ScribanUtil.ScribanParse(header.Value, scribanModel);
-                if (header.Key.Equals("accept", StringComparison.InvariantCultureIgnoreCase))
+                if (name.Equals("accept", StringComparison.InvariantCultureIgnoreCase))
                     request.Headers.Accept.ParseAdd(value);
                 else
-                    request.Headers.Add(header.Key, value);
+                    request.Headers.Add(name, value);
             }
 
             if (request.Headers.Accept.Count == 0)
-                request.Headers.Add("accept", MediaTypeHeaderValue.Parse(sequenceItem.http.content_type ?? "text/plain").MediaType);
+                request.Headers.Add("accept", MediaTypeHeaderValue.Parse(contentType.Length > 0 ? contentType : "text/plain").MediaType);
 
             return request;
         }

@@ -13,7 +13,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// The method and body of an http step, for each method. These read what is really sent, as dotnet treats some methods differently
+    /// The method, content type and body of an http step, for each method, and the names of its headers and queries. These read what is really sent, as dotnet treats some methods differently
     /// </summary>
     public class HttpSequencer_HttpMethods : IDisposable
     {
@@ -159,10 +159,72 @@ namespace TestsOpen
             server.Requests.Should().BeEmpty();
         }
 
+        [Fact]
+        public void AllOfARequest_CanComeFromTemplates()
+        {
+            var result = Run("method: '{{args.method}}'", "content_type: ' {{args.type}} '", "body: '{}'",
+                "header: [ { key: 'x-{{args.suffix}}', value: '{{args.method}}' } ]",
+                "query: [ { key: '{{args.type}}', value: 'a b' }, { key: 'plain', value: '1' } ]",
+                "success_breadcrumb: 'used {{settings.http.method}} {{step.working_method}}'");
+
+            result.Error.Should().BeEmpty();
+            result.Progress.Should().Contain("used patch patch");
+            var request = server.Requests.Should().ContainSingle().Subject;
+            request.Method.Should().Be("PATCH");
+            request.Target.Should().Be("/?application%2Fjson=a%20b&plain=1");
+            request.Headers["Content-Type"].Should().Be("application/json; charset=utf-8");
+            request.Headers["Accept"].Should().Be("application/json");
+            request.Headers["x-Rome"].Should().Be("patch");
+        }
+
+        [Fact]
+        public void AcceptHeader_StillWorks_WhenItsNameIsATemplate()
+        {
+            Run("header: [ { key: '{{\"accept\"}}', value: 'text/html, image/png' } ]").Error.Should().BeEmpty();
+
+            server.Requests.Should().ContainSingle().Which.Headers["Accept"].Should().Be("text/html, image/png");
+        }
+
+        [Fact]
+        public void BlankMethodFromATemplate_IsGet()
+        {
+            Run("method: ' {{args.not_given}} '").Error.Should().BeEmpty();
+
+            server.Requests.Should().ContainSingle().Which.Method.Should().Be("GET");
+        }
+
+        [Theory]
+        [InlineData("content_type: ''")]
+        [InlineData("content_type: ' '")]
+        [InlineData("content_type: '{{args.not_given}}'")]
+        public void BlankContentType_IsTheSameAsNone(string contentType)
+        {
+            Run("method: post", contentType, "body: hello").Error.Should().BeEmpty();
+
+            var request = server.Requests.Should().ContainSingle().Subject;
+            request.Headers["Content-Type"].Should().Be("text/plain; charset=utf-8");
+            request.Headers["Accept"].Should().Be("text/plain");
+        }
+
+        [Theory]
+        [InlineData("method: '{{args.suffix}} it'", "'ask' has a method of 'Rome it', which isn't an http method")]
+        [InlineData("method: '{{\"connect\"}}'", "'ask' has a method of connect")]
+        [InlineData("query: [ { key: '{{args.not_given}}', value: a } ]", "query has an entry with a blank key")]
+        [InlineData("header: [ { key: '{{args.not_given}}', value: a } ]", "header has an entry with a blank key")]
+        public void TemplateThatGivesSomethingThatCantWork_FailsTheStep_WithoutARetry(string setting, string expected)
+        {
+            var result = Run(setting, "max_retries: 1", "fail_breadcrumb: 'tries {{step.action_execute_count}}'");
+
+            result.IsSuccess.Should().BeFalse();
+            result.Error.Should().Contain(expected);
+            result.Progress.Should().NotContain("tries 2").And.Contain("tries ");
+            server.Requests.Should().BeEmpty();
+        }
+
         /// <summary>Settings of the step go beside http, and the rest inside it</summary>
         private RecipeRunner.Result Run(params string[] settings)
         {
-            var isStepSetting = settings.ToLookup(setting => new[] { "max_retries", "success_breadcrumb" }.Contains(setting.Split(':')[0]));
+            var isStepSetting = settings.ToLookup(setting => new[] { "max_retries", "success_breadcrumb", "fail_breadcrumb" }.Contains(setting.Split(':')[0]));
             var yaml = string.Join("\n", new[] { "sequence:", "  - name: ask" }
                 .Concat(isStepSetting[true].Select(setting => $"    {setting}"))
                 .Append("    http:")
@@ -173,7 +235,7 @@ namespace TestsOpen
             File.WriteAllText(filename, yaml);
             try
             {
-                return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Args = new[] { "city=Zoë" } });
+                return RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, Args = new[] { "city=Zoë", "method=patch", "type=application/json", "suffix=Rome" } });
             }
             finally
             {
@@ -184,6 +246,7 @@ namespace TestsOpen
         private class RawRequest
         {
             public string Method;
+            public string Target;
             public Dictionary<string, string> Headers;
             public string Body;
         }
@@ -236,6 +299,7 @@ namespace TestsOpen
                 var request = new RawRequest
                 {
                     Method = lines[0].Split(' ')[0],
+                    Target = lines[0].Split(' ')[1],
                     Headers = lines.Skip(1).Select(line => line.Split(": ", 2)).ToDictionary(pair => pair[0], pair => pair[1], StringComparer.OrdinalIgnoreCase)
                 };
 

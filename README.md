@@ -159,7 +159,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `start_breadcrumb`, `success_breadcrumb`, `fail_breadcrumb`, `display_title` and `display_model_title` | The same as a `breadcrumb`, and the `breadcrumb` itself |
 | `fan_out_model` | The usual, but from before the fan out, so `model` is the whole list |
 | `python_exec`, `browser_channel` and `browser_executable_path`, at the top of the recipe | The usual, from the step that uses them |
-| `run_id`, `working_directory` and `command_directory`, at the top of the recipe | Only a few things, as no step has started yet |
+| `name`, `run_id`, `working_directory` and `command_directory`, at the top of the recipe | Only a few things, as no step has started yet |
 | `stderr_template`, in the `fail_hole` | The usual, from the step that failed |
 
 <details>
@@ -219,19 +219,18 @@ They have the usual, with these differences:
 </details>
 
 <details>
-<summary><b>The run ID and folders at the top of the recipe:</b> the few things they can use</summary>
+<summary><b>The name, run ID and folders at the top of the recipe:</b> the few things they can use</summary>
 
-`run_id`, `working_directory` and `command_directory` can use `args`, `command_args`, `start_directory`, `is_windows` and `now`. The two folders can use `run_id` too, and `command_directory` can use `working_directory`.
+`name`, `run_id`, `working_directory` and `command_directory` can use `args`, `command_args`, `start_directory`, `is_windows` and `now`. The name and the two folders can use `run_id` too, and `command_directory` can use `working_directory`.
 
 </details>
 
 <details>
 <summary><b>Not templates:</b> settings that are used just as they're written</summary>
 
-- Names: a step's `name`, a load's `variable_name`, and the names of `header`, `query` and `read` values.
-- `display_icon`, and an `http` step's `method` and `content_type`.
+- Names: a step's `name`, a load's `variable_name`, and the names of `read` values.
+- `display_icon`.
 - The `code` of a `python` step, and the contents of its `file`. They get their values [as data](#python) instead.
-- The recipe's own `name`.
 - Numbers, true or false settings, and `retry_type`.
 
 </details>
@@ -277,6 +276,12 @@ run_id: '{{args.run}}'
 ```
 
 Then `--args run=nightly-42` makes the run ID `nightly-42`. If `run` isn't given, or is blank, the run gets a random one as usual.
+
+The recipe's `name` is the title of the diagram, web page and graph. It can be a template too, such as to say what was tested:
+
+```yaml
+name: 'Smoke test of {{args.environment}}'
+```
 
 The diagrams use SequenceDiagram.org's `expandable` groups. Each arrow has a short title, with all of its data in a group below, and each step's notes are in a group too. They all start collapsed, so click one to open it. Use `--no-expandable` to leave the groups out, for other tools that can't read them. The arrows then have all of their data on them. It covers the diagrams of what failed too, unless the recipe has its own `stderr_template`.
 
@@ -450,7 +455,7 @@ To save a step's result, put the `save` inside its `http`, `run` or other sectio
         filename: people.json
 ```
 
-A variable can't have the name of something that templates already have, such as `model`, `step` or `run_id`. [What each setting can use](#what-each-setting-can-use) lists them all. Otherwise it would replace that in every later step. If a name in `new_variables` is a template itself, it's only checked when its step runs, and fails the step.
+A variable can't have the name of something that templates already have, such as `model`, `step` or `run_id`. [What each setting can use](#what-each-setting-can-use) lists them all. Otherwise it would replace that in every later step. If a name in `new_variables` is a template itself, it's only checked when its step runs, and fails the step. An `http` step's `method` is the same.
 
 The names inside `step`, `prev_step`, `command_args` and `response` are all lower case with underscores, such as `{{step.fail_message}}`. They used to be like `{{step.FailMessage}}`, which now fails the step, with an error that says the right name. Names in your own data, such as `{{model.Id}}`, stay as they are.
 
@@ -466,7 +471,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | An `--args` value that wasn't given, such as `{{args.city}}` | It's blank |
 | `{{this_model}}`, where there's [no result yet](#what-each-setting-can-use) | It's blank. Something inside it fails the step |
 | A variable with the same name as one of Scriban's own groups of functions, such as `date` or `string` | It replaces them in later steps, so `{{date.now}}` is blank |
-| An `http` step with a `body` but no `method` | It's sent as a [`get`](#http-methods), not a `post` |
+| An `http` step with a `body` but no `method`, or one that its template leaves blank | It's sent as a [`get`](#http-methods), not a `post` |
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
@@ -785,7 +790,7 @@ sequence:
 
 ## Http methods
 
-An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`, `options` or any other, in capitals or not. It's `get` if left out. Its `body` is a template, and is sent with whichever method you choose:
+An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`, `options` or any other, in capitals or not. It's `get` if left out or blank. Its `body` is sent with whichever method you choose:
 
 ```yaml
   - name: add a person
@@ -800,6 +805,37 @@ An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`
 - Without a `body`, only `post`, `put` and `patch` send a content type. Some APIs refuse a `delete` that says it has JSON, but has nothing in it.
 - A `head` has no reply to read, so its result is blank. Its saves can use `response`, such as `{{response.status_code}}`.
 - `connect` is a [mistake](#mistakes-in-recipes), as it's for asking a proxy for a connection instead of making a request.
+
+All of a request can come from templates: the `url`, `method`, `content_type` and `body`, and both the `key` and `value` of each `header` and `query`. So one step can send a whole table of test cases, such as `requests.csv`:
+
+```
+method,path,type,filter,filter_value,body
+get,people,,name,Ann,
+post,people,application/json,dry_run,true,"{ ""name"": ""Ann"" }"
+delete,people/1,,reason,left,
+```
+
+```yaml
+name: 'People API on {{args.host}}'
+sequence:
+  - name: load requests
+    load:
+      csv: requests.csv
+  - name: send request
+    is_fan_out: true
+    fan_out_model: '{{csv}}'
+    display_title: '{{model.method}} {{model.path}}'
+    http:
+      method: '{{model.method}}'
+      url: https://{{args.host}}/{{model.path}}
+      content_type: '{{model.type}}'
+      query:
+        - key: '{{model.filter}}'
+          value: '{{model.filter_value}}'
+      body: '{{model.body}}'
+```
+
+A blank `method` or `content_type` is the same as leaving it out, but a blank `key` fails the step.
 
 ## Python
 

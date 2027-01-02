@@ -6,6 +6,10 @@ namespace PlainSequencer.Recipe
 {
     public class SequenceRecipe
 	{
+		/// <summary>
+		/// The title of the diagram, web page and graph. They have a usual one if it's left out or blank.
+		/// A scriban template with run_id, args, command_args, start_directory, is_windows and now
+		/// </summary>
 		public string name;
 
 		/// <summary>
@@ -559,16 +563,22 @@ end{{end}}";
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.http.url}}";
 		private string methodAsWritten;
 		/// <summary>
-		/// Such as get, post, put, patch, delete, head or options, in capitals or not. Any other works too, apart from connect. get if left out
+		/// Such as get, post, put, patch, delete, head or options, in capitals or not. Any other works too, apart from connect. get if left out or blank. A scriban template, as is everything else here that is text
 		/// </summary>
 		public string method { get => string.IsNullOrWhiteSpace(methodAsWritten) ? "get" : methodAsWritten.Trim(); set => methodAsWritten = value; }
 		//public string base_url { get; set; }
 		public string url { get; set; }
 		/// <summary>
-		/// The type of the body, such as application/json. Also what to accept, unless there is an accept header. text/plain if left out
+		/// The type of the body, such as application/json. Also what to accept, unless there is an accept header. text/plain if left out or blank
 		/// </summary>
 		public string content_type { get; set; }
+		/// <summary>
+		/// Added to the url. The keys are templates too, and one that is blank fails the step
+		/// </summary>
 		public NamedStringList query { get; set; }
+		/// <summary>
+		/// The keys are templates too, and one that is blank fails the step
+		/// </summary>
 		public NamedStringList header { get; set; }
 		/// <summary>
 		/// Sent with any method, even get
