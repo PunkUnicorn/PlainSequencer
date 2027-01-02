@@ -57,12 +57,13 @@ namespace PlainSequencer.Logging
                 return Record.Version > version ? Task.CompletedTask : change.Task;
         }
 
-        public void EndRun(bool isSuccess, string error)
+        public void EndRun(bool isSuccess, string error, bool isStopped = false)
         {
             lock (recordLock)
             {
                 Record.IsSuccess = isSuccess;
                 Record.Error = error;
+                Record.IsStopped = isStopped;
                 Record.Finished = DateTime.Now;
                 Changed();
             }
@@ -213,6 +214,9 @@ namespace PlainSequencer.Logging
         }
 
         public void Fail(ISequenceItemAction item, Exception e) => Fail(item, e.Message);
+
+        public void StopItem(ISequenceItemAction item)
+            => Change(item, step => step.IsStopped = true);
 
         public void FinishedItem(ISequenceItemAction item)
         {

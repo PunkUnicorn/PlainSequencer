@@ -14,7 +14,9 @@ namespace PlainSequencer.Asking
         Console,
         Page,
         /// <summary>It ran out of time</summary>
-        Nobody
+        Nobody,
+        /// <summary>The whole run was stopped</summary>
+        Stopped
     }
 
     /// <param name="Text">Null if nobody answered</param>
@@ -95,6 +97,7 @@ namespace PlainSequencer.Asking
         {
             { By: AnsweredBy.Console } => $"Answered in the console: {answer.Text}",
             { By: AnsweredBy.Page } => $"Answered in the web page: {answer.Text}",
+            { By: AnsweredBy.Stopped } => "The run was stopped",
             _ => $"Nobody answered within {HtmlDetailsWriter.Count(MaxWaitSeconds ?? 0, "second")}{(DefaultAnswer is null ? "" : $", so it's {DefaultAnswer}")}"
         };
     }

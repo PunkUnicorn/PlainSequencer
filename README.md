@@ -154,6 +154,7 @@ Anything without an `=` in a file or in `--args`, a name that's there twice, or 
 | 0 | Every step succeeded |
 | 1 | A step failed, or the recipe couldn't be loaded or has a [mistake](#mistakes-in-recipes), so none of it ran. With [`--check-recipe`](#checking-a-recipe-without-running-it), only these mistakes do |
 | 2 | An option is wrong, or something went wrong outside of the steps, such as in the recipe's own `stderr_template` |
+| 130 | The run was [stopped partway](#stopping-a-run), such as with Ctrl+C |
 
 ## Kinds of step
 
@@ -504,6 +505,37 @@ Secrets are hidden in the same way as on the other pages, including any named wi
 A graph of more than 200 steps is redrawn without an animation. One with hundreds of items is very wide, so zoom in to read it.
 
 If the port is already in use, or the address isn't for `localhost`, that's an error before the recipe runs.
+
+## Stopping a run
+
+Press Ctrl+C to stop a run partway. Closing the window does the same, and so does `kill` on Linux.
+
+Nothing else starts after that. A program that a `run` or `python` step is running is ended, along with everything it started. Requests, questions and waits are given up, and browsers are closed. The `--html-file` and `--graph-file` then have what happened so far, and say that the run was stopped.
+
+Stopping isn't a fail, so the `fail_hole` doesn't run. There is no result, and the exit code is 130. Press Ctrl+C again to quit at once, without waiting for any of this.
+
+If PlainSequencer is killed instead, such as by Task Manager, or the computer loses its power, it can't write anything. The files then say "This run didn't finish", as they do while a run is still going on. An `.svg` or `.png` is empty.
+
+### Finding a program that was left behind
+
+On Windows, killing PlainSequencer ends the program that a `run` or `python` step is running too. On Linux it's left running. So the progress has the process id of PlainSequencer, and of each program that it starts for a step:
+
+```
+PlainSequencer is process 20888
+3f9a1c07 - tidy up sh - Started
+3f9a1c07 - tidy up - Running sh as process 20903
+```
+
+To end one of those, and whatever it started, use its number:
+
+| On | Command |
+|---|---|
+| Windows | `taskkill /pid 20903 /t /f` |
+| Linux | `pkill -P 20903; kill 20903` |
+
+`--quiet` hides the process ids, so use `--progress-file progress.txt` if you might need them.
+
+A program that finishes by itself can leave something running on purpose, such as a server for the rest of the recipe. That's left alone.
 
 ## Choosing what the pictures show
 

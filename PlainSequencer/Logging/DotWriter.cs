@@ -36,6 +36,18 @@ namespace PlainSequencer.Logging
         /// Otherwise it's by their place, which is the same every time a recipe runs</param>
         public static string Write(RunRecord run, SecretHider secrets, bool isNumbered = false) => new DotWriter(run, secrets, isNumbered).Write();
 
+        /// <summary>What a file has until the run ends, which is all it ever has if the run is killed</summary>
+        public static string WriteUnfinished(string name, SecretHider secrets)
+        {
+            var writer = new DotWriter(new RunRecord { Name = name }, secrets, false);
+            writer.Line("digraph run {");
+            writer.Line($"  graph [label={Quote(Lines(writer.Title, "This run didn't finish"))}, labelloc=t, fontname=\"Helvetica\"];");
+            writer.Line("}");
+            return writer.dot.ToString();
+        }
+
+        private string Title => string.IsNullOrWhiteSpace(run.Name) ? "PlainSequencer run" : Shorten(run.Name);
+
         private string Write()
         {
             var steps = run.Steps.Where(step => !step.IsInFailHole).ToArray();
@@ -83,9 +95,10 @@ namespace PlainSequencer.Logging
             var leftOut = DrawnSteps.CountLeftOut(steps);
 
             return Lines(
-                string.IsNullOrWhiteSpace(run.Name) ? "PlainSequencer run" : Shorten(run.Name),
+                Title,
                 run.IsShape ? $"The recipe's shape, before it runs. {count}{leftOut}"
                     : run.IsRunning ? HtmlDetailsWriter.RunningSummary(steps)
+                    : run.IsStopped ? HtmlDetailsWriter.StoppedSummary(steps, took)
                     : run.IsSuccess ? $"Succeeded in {took}, after {count}{leftOut}" : $"Failed after {took}. {fails} of {count} failed{leftOut}",
                 run.Error is null ? null : ShortenLines(run.Error));
         }
@@ -109,10 +122,13 @@ namespace PlainSequencer.Logging
             var doing = HtmlDetailsWriter.Doing(run, step);
             var took = step.IsSkipped ? "skipped" : HtmlWriter.Duration((step.Finished ?? run.Finished ?? DateTime.Now) - step.Started);
 
-            var label = Lines(Shorten(HtmlDetailsWriter.ShownName(step)), doing is null ? $"{item}{step.Kind}{tries}, {took}" : $"{item}{step.Kind}, {doing}", step.SideRun is null ? null : Shorten(HtmlDetailsWriter.SideRunSummary(step.SideRun)), step.IsFail ? ShortenLines(step.FailMessage) : null);
+            var label = Lines(Shorten(HtmlDetailsWriter.ShownName(step)), doing is null ? $"{item}{step.Kind}{tries},{(step.IsStopped ? " stopped after" : "")} {took}" : $"{item}{step.Kind}, {doing}", step.SideRun is null ? null : Shorten(HtmlDetailsWriter.SideRunSummary(step.SideRun)), step.IsFail ? ShortenLines(step.FailMessage) : null);
             var colours = step.IsFail ? $", color=\"{FailColour}\", fillcolor=\"#fdeaec\", penwidth=2" : "";
             if (doing is not null && !step.IsFail)
                 colours = $", class={HtmlDetailsWriter.DoingClass(run, step)}, color=\"{BusyColour}\", fillcolor=\"#fdf3e1\", penwidth=2{(step.RetryAt is null ? "" : ", style=\"rounded,filled,dashed\"")}";
+
+            if (step.IsStopped)
+                colours = $", class=stopped, color=\"{BusyColour}\", fillcolor=\"#ffffff\", style=\"rounded,filled,dashed\"";
 
             if (step.IsSkipped)
                 colours = $", class=skipped, color=\"{SkippedColour}\", fontcolor=\"{SkippedColour}\", fillcolor=\"#ffffff\", style=\"rounded,filled,dashed\"";

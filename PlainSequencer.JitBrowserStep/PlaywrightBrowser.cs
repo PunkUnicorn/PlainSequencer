@@ -14,6 +14,7 @@ namespace PlainSequencer.JitBrowserStep
         private readonly Dictionary<(string Channel, string ExecutablePath, bool IsVisible), IBrowser> browsers = new Dictionary<(string, string, bool), IBrowser>();
         private readonly SemaphoreSlim starting = new SemaphoreSlim(1);
         private IPlaywright playwright;
+        private bool isClosed;
 
         public async Task<Browser.IBrowserPage> OpenPageAsync(Browser.BrowserPageOptions options)
         {
@@ -30,6 +31,8 @@ namespace PlainSequencer.JitBrowserStep
             await starting.WaitAsync();
             try
             {
+                // The step that wanted it has been stopped
+                ObjectDisposedException.ThrowIf(isClosed, this);
                 return await FindOrStartAsync(options);
             }
             finally
@@ -49,7 +52,10 @@ namespace PlainSequencer.JitBrowserStep
             playwright ??= await Playwright.CreateAsync();
             try
             {
-                return browsers[key] = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = options.Channel, ExecutablePath = options.ExecutablePath, Headless = !options.IsVisible });
+                browser = browsers[key] = await playwright.Chromium.LaunchAsync(new BrowserTypeLaunchOptions { Channel = options.Channel, ExecutablePath = options.ExecutablePath, Headless = !options.IsVisible });
+                if (options.Started is not null && await FindProcessIdAsync(browser) is int processId)
+                    options.Started(processId);
+                return browser;
             }
             catch (PlaywrightException e)
             {
@@ -60,8 +66,32 @@ namespace PlainSequencer.JitBrowserStep
             }
         }
 
+        /// <summary>Playwright doesn't say, but the browser does. It's only for show, so nothing here can fail the step</summary>
+        private static async Task<int?> FindProcessIdAsync(IBrowser browser)
+        {
+            try
+            {
+                var session = await browser.NewBrowserCDPSessionAsync();
+                var info = await session.SendAsync("SystemInfo.getProcessInfo");
+                await session.DetachAsync();
+                return info?.GetProperty("processInfo").EnumerateArray()
+                    .Where(process => process.GetProperty("type").GetString() == "browser")
+                    .Select(process => (int?)process.GetProperty("id").GetInt32())
+                    .FirstOrDefault();
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
         public async ValueTask DisposeAsync()
         {
+            // One could still be starting, for a step that was stopped
+            await starting.WaitAsync();
+            isClosed = true;
+            starting.Release();
+
             foreach (var browser in browsers.Values)
                 await browser.DisposeAsync();
 

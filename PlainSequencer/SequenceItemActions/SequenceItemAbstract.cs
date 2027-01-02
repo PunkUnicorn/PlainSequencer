@@ -169,6 +169,13 @@ namespace PlainSequencer.SequenceItemActions
         [JsonProperty]
         public bool IsSkipped { get; private set; }
 
+        /// <summary>The run was stopped while it was partway through</summary>
+        internal bool IsStopped { get; private set; }
+
+        /// <summary>Says which process a step started, so that one left behind can be found. Only in the progress, as the number is different each time</summary>
+        protected void ShowProcess(string program, int processId)
+            => logProgress.Breadcrumb($"{session.RunId} - {Breadcrumb.Position(this, null)}{Name} - Running {program} as process {processId}");
+
         /// <summary>Why its skip_if can't be worked out, or null. It is thrown once the step runs, so that it fails like any other</summary>
         private Exception skipException;
 
@@ -288,12 +295,12 @@ namespace PlainSequencer.SequenceItemActions
         /// <summary>A filename relative to the recipe's working_directory, unless it is already a full path</summary>
         protected string InWorkingDirectory(string filename) => Path.Combine(session.WorkingDirectory ?? "", filename);
 
-        private AsyncRetryPolicy MakeRetryPolicy()
+        private AsyncRetryPolicy MakeRetryPolicy(CancellationToken cancelToken)
         {
             var maxRetries = sequenceItem.max_retries ?? 0;
             var isSlow = RetryDelay.IsSlow(sequenceItem.retry_type, maxRetries);
 
-            return Policy.Handle<Exception>(e => !NoRetryException.IsIn(e))
+            return Policy.Handle<Exception>(e => !cancelToken.IsCancellationRequested && !NoRetryException.IsIn(e))
                 .WaitAndRetryAsync(maxRetries, retry => RetryDelay.Get(isSlow, retry), (_, wait) => logProgress.WaitToRetry(this, wait));
         }
 
@@ -440,7 +447,7 @@ namespace PlainSequencer.SequenceItemActions
         private async Task RunGoAsync(AsyncRetryPolicy retryPolicy, CancellationToken cancelToken)
         {
             Prepare();
-            await retryPolicy.ExecuteAsync(async () =>
+            await retryPolicy.ExecuteAsync(async _ =>
             {
                 ++ActionExecuteCount;
                 logProgress.StartAttempt(this);
@@ -452,10 +459,10 @@ namespace PlainSequencer.SequenceItemActions
                 }
                 catch (Exception e)
                 {
-                    logProgress.FinishedAttempt(this, attemptStarted, DescribeFail(e));
+                    logProgress.FinishedAttempt(this, attemptStarted, cancelToken.IsCancellationRequested ? "Stopped" : DescribeFail(e));
                     throw;
                 }
-            });
+            }, cancelToken);
         }
 
         private const int DefaultMostGoes = 100;
@@ -504,7 +511,7 @@ namespace PlainSequencer.SequenceItemActions
                 ?? throw new InvalidOperationException($"'{Name}' can't have another go, because its repeat_model gave null: {sequenceItem.repeat_model.Trim()}");
         }
 
-        /// <summary>Does this step, but not those after it. It never throws for what goes wrong in the step, only fails</summary>
+        /// <summary>Does this step, but not those after it. It never throws for what goes wrong in the step, only fails. It does if the run is stopped</summary>
         /// <returns>The model for the next step</returns>
         private async Task<object> RunStepAsync(CancellationToken cancelToken)
         {
@@ -532,7 +539,7 @@ namespace PlainSequencer.SequenceItemActions
                 if (skipException is not null)
                     throw skipException;
 
-                var retryPolicy = MakeRetryPolicy();
+                var retryPolicy = MakeRetryPolicy(cancelToken);
                 if (string.IsNullOrWhiteSpace(sequenceItem.repeat_until))
                     await RunGoAsync(retryPolicy, cancelToken);
                 else
@@ -540,6 +547,13 @@ namespace PlainSequencer.SequenceItemActions
 
                 AddNewVariables();
                 return ActionResult;
+            }
+            catch (Exception) when (cancelToken.IsCancellationRequested)
+            {
+                // Whatever went wrong is probably from stopping it
+                IsStopped = true;
+                logProgress.StopItem(this);
+                throw new OperationCanceledException(cancelToken);
             }
             catch (Exception e)
             {
@@ -567,7 +581,7 @@ namespace PlainSequencer.SequenceItemActions
 
                 if (Go > 0)
                     breadcrumb.RepeatNo = Go;
-                logProgress.Breadcrumb(isFail ? breadcrumb.Failed : breadcrumb.Success);
+                logProgress.Breadcrumb(IsStopped ? breadcrumb.Stopped : isFail ? breadcrumb.Failed : breadcrumb.Success);
             }
         }
 
@@ -656,6 +670,9 @@ namespace PlainSequencer.SequenceItemActions
 
         public async Task<object> ActionAsync(AddToFailHoleAsync addToFailHoleAsync, CancellationToken cancelToken)
         {
+            // Once the run is stopped, nothing else starts. This stops everything before it too, as they are all waiting for it
+            cancelToken.ThrowIfCancellationRequested();
+
             var nextModel = await RunStepAsync(cancelToken);
             if (!IsItemSuccess)
                 await addToFailHoleAsync(this, MakeScribanModel(), cancelToken);

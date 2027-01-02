@@ -24,6 +24,9 @@ namespace PlainSequencer.Logging
         public bool IsRunning => Finished is null;
         public bool IsSuccess { get; set; }
 
+        /// <summary>Someone stopped it partway, such as with Ctrl+C. Steps that had already failed are still failed</summary>
+        public bool IsStopped { get; set; }
+
         /// <summary>It hasn't been run, and this is only the recipe's steps, for --draw-recipe. Every step then has a <see cref="StepRecord.Shape"/>, but no data</summary>
         public bool IsShape { get; init; }
 
@@ -154,6 +157,9 @@ namespace PlainSequencer.Logging
         public bool IsFork { get; init; }
 
         public bool IsFail { get; set; }
+
+        /// <summary>It was partway through when the run was stopped, so it neither succeeded nor failed</summary>
+        public bool IsStopped { get; set; }
         public string FailMessage { get; set; }
     }
 

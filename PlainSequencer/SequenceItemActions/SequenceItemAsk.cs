@@ -95,7 +95,7 @@ namespace PlainSequencer.SequenceItemActions
             if (!string.IsNullOrWhiteSpace(question.Details))
                 logProgress.Progress(this, $"With the text:\n{question.Details}", SequenceProgressLogLevel.Diagnostic);
 
-            var answer = await FindAnswerAsync(question);
+            var answer = await FindAnswerAsync(question, cancelToken);
 
             TextResponse = answer;
             BytesResponse = SequenceItemStatic.GetBytes(answer);
@@ -104,7 +104,7 @@ namespace PlainSequencer.SequenceItemActions
             await DoInlineSavesAsync(sequenceItem.ask, answer, BytesResponse, MakeScribanModel());
         }
 
-        private async Task<string> FindAnswerAsync(Question question)
+        private async Task<string> FindAnswerAsync(Question question, CancellationToken cancelToken)
         {
             if (questions.WhyNobody is string why)
             {
@@ -119,12 +119,14 @@ namespace PlainSequencer.SequenceItemActions
             Answer answer;
             try
             {
-                answer = await questions.AskAsync(question);
+                answer = await questions.AskAsync(question, cancelToken);
             }
             finally
             {
                 logProgress.WaitForAnswer(this, false);
             }
+
+            cancelToken.ThrowIfCancellationRequested();
 
             var outcome = question.DescribeAnswer(answer);
             if (answer.Text is null)

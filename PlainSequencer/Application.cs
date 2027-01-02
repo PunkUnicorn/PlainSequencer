@@ -34,6 +34,7 @@ namespace PlainSequencer
         private readonly LivePage livePage;
         private readonly SecretHider secrets;
         private readonly Questions questions;
+        private readonly RunStopper stopper;
         private SequenceRecipe recipe;
         private MainRun mainRun;
 
@@ -47,7 +48,8 @@ namespace PlainSequencer
             GraphDrawer graphDrawer,
             LivePage livePage,
             SecretHider secrets,
-            Questions questions)
+            Questions questions,
+            RunStopper stopper)
         {
             this.commandLineOptions = commandLineOptions;
             this.recipeLoader = recipeLoader;
@@ -60,6 +62,7 @@ namespace PlainSequencer
             this.livePage = livePage;
             this.secrets = secrets;
             this.questions = questions;
+            this.stopper = stopper;
         }
 
         private readonly SemaphoreSlim failHoleTurn = new SemaphoreSlim(1);
@@ -114,8 +117,7 @@ namespace PlainSequencer
             graphFiles = graphFiles.Select(Path.GetFullPath).ToArray();
 
             // Do this first, so that a filename it can't write to is found before the recipe does anything
-            foreach (var filename in graphFiles.Append(htmlFile).Where(filename => filename is not null))
-                File.WriteAllText(filename, "");
+            WriteUnfinishedPictures(recipeName, htmlFile, graphFiles);
 
             if (commandLineOptions.IsDrawRecipe)
             {
@@ -136,12 +138,17 @@ namespace PlainSequencer
             }
 
             var isSuccess = false;
+            var isStopped = false;
             var isDrawn = true;
             string error = null;
             try
             {
                 await livePage.OpenAsync(commandLineOptions, outputter, questions.IsPageNeeded(recipe));
                 isSuccess = await RunRecipeAsync(startModel);
+            }
+            catch (OperationCanceledException) when (stopper.IsStopped)
+            {
+                isStopped = true;
             }
             catch (Exception e)
             {
@@ -150,9 +157,11 @@ namespace PlainSequencer
             }
             finally
             {
-                logSequence.EndRun(isSuccess, error);
+                logSequence.EndRun(isSuccess, error, isStopped);
 
                 isDrawn = await TryWritePicturesAsync(record, htmlFile, graphFiles);
+                if (isStopped)
+                    outputter.ErrorLine($"Stopped before the recipe finished{(htmlFile is null && !graphFiles.Any() ? "" : ". The pictures have what happened so far")}");
                 await livePage.FinishAsync();
             }
             return isSuccess && isDrawn;
@@ -198,6 +207,17 @@ namespace PlainSequencer
         /// <summary>Rather than waiting for an answer that can't come, such as in a build</summary>
         private string FindAskProblem() => commandLineOptions.IsDrawRecipe ? null : questions.FindProblem(recipe);
 
+        /// <summary>What is in the files until the run ends, which is never if it's killed. An empty image is left empty</summary>
+        private void WriteUnfinishedPictures(string recipeName, string htmlFile, string[] graphFiles)
+        {
+            if (htmlFile is not null)
+                File.WriteAllText(htmlFile, HtmlWriter.WriteUnfinished(recipeName, RunId, secrets));
+
+            foreach (var filename in graphFiles)
+                File.WriteAllText(filename, GraphDrawer.IsPage(filename) ? HtmlWriter.WriteUnfinished(recipeName, RunId, secrets)
+                    : GraphDrawer.IsNotation(filename) ? DotWriter.WriteUnfinished(recipeName, secrets) : "");
+        }
+
         private async Task<bool> TryWritePicturesAsync(RunRecord record, string htmlFile, string[] graphFiles)
         {
             if (htmlFile is not null)
@@ -240,6 +260,7 @@ namespace PlainSequencer
             record.Started = DateTime.Now;
 
             var isSuccess = false;
+            var isStopped = false;
             string error = null;
             try
             {
@@ -250,6 +271,11 @@ namespace PlainSequencer
                 (isSuccess, result) = await RunStepsAsync(startModel);
                 return new SideRunResult(result, isSuccess ? null : DescribeFails(record));
             }
+            catch (OperationCanceledException) when (stopper.IsStopped)
+            {
+                isStopped = true;
+                throw;
+            }
             catch (Exception e)
             {
                 // Only the step that ran it fails, which is up to the main recipe
@@ -258,7 +284,7 @@ namespace PlainSequencer
             }
             finally
             {
-                logSequence.EndRun(isSuccess, error);
+                logSequence.EndRun(isSuccess, error, isStopped);
             }
         }
 
@@ -281,12 +307,14 @@ namespace PlainSequencer
             object model;
             try
             {
+                stopper.Start();
                 (isSuccess, model) = await RunStepsAsync(startModel);
             }
             finally
             {
+                stopper.Finish();
                 // Side runs share it, so only the main run closes it
-                await jitBrowserStep.CloseAsync();
+                await CloseBrowserAsync();
             }
 
             // The fail hole draws the diagrams for fails
@@ -297,6 +325,24 @@ namespace PlainSequencer
                 WriteResult(model);
 
             return isSuccess;
+        }
+
+        private async Task CloseBrowserAsync()
+        {
+            if (!stopper.IsStopped)
+            {
+                await jitBrowserStep.CloseAsync();
+                return;
+            }
+
+            // Ctrl+C can have closed it already, or some of it. It closes by itself once this program ends, so that's no reason to lose the pictures
+            try
+            {
+                await jitBrowserStep.CloseAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            catch (Exception)
+            {
+            }
         }
 
         private void WriteResult(object model)
@@ -311,7 +357,6 @@ namespace PlainSequencer
         /// <returns>Whether they succeeded, and the result, which is null after a fail unless the recipe has is_output_after_failure</returns>
         private async Task<(bool IsSuccess, object Result)> RunStepsAsync(object startModel)
         {
-            var cancellationToken = new CancellationToken();
             var firstSequenceItem = recipe.sequence.FirstOrDefault();
             var nextSequenceItems = recipe.sequence.Skip(1).ToArray();
 
@@ -330,7 +375,7 @@ namespace PlainSequencer
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
             Top = runItem as ISequenceItemActionHierarchy;
 
-            var model = await runItem.ActionAsync(AddToFailHoleAsync, cancellationToken);
+            var model = await runItem.ActionAsync(AddToFailHoleAsync, stopper.Token);
             var isSuccess = !runItem.IsFail;
             if (!isSuccess && !recipe.is_output_after_failure)
                 return (false, null);

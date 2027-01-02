@@ -25,6 +25,8 @@ namespace PlainSequencer
             Success = 0,
             Fail = 1,
             TestMalfunction = 2,
+            /// <summary>What a shell gives for a program that Ctrl+C ended</summary>
+            Stopped = 130,
         }
 
         /// <summary>
@@ -74,10 +76,17 @@ namespace PlainSequencer
                     log = scope.Resolve<ILogSequence>();
                     var app = scope.Resolve<IApplication>();
 
+                    var stopper = scope.Resolve<RunStopper>();
+                    var outputter = scope.Resolve<IConsoleOutputter>();
+
+                    // For finding it if it has to be killed
+                    stopper.Started += () => outputter.ProgressLine($"PlainSequencer is process {Environment.ProcessId}");
+                    using var signals = new StopSignals(stopper, outputter);
+
                     if (app.RunAsync(null).Result)
                         return (int)ReturnValues.Success;
                     else
-                        return (int)ReturnValues.Fail;
+                        return (int)(log.Record.IsStopped ? ReturnValues.Stopped : ReturnValues.Fail);
                 }
                 catch (Exception e)
                 {
@@ -143,6 +152,7 @@ namespace PlainSequencer
                 builder.RegisterInstance(new JitBrowserStep());
                 builder.RegisterInstance(new GraphDrawer());
                 builder.RegisterInstance(new LivePage());
+                builder.RegisterType<RunStopper>().SingleInstance();
                 builder.RegisterType<SecretHider>().SingleInstance();
                 builder.RegisterType<SideRunner>().SingleInstance();
                 builder.RegisterType<Questions>().SingleInstance();
