@@ -935,7 +935,7 @@ sequence:
             var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, HtmlFile = page, GraphFiles = new[] { graph }, Args = new[] { "environment=staging", $"folder={folder}" } });
 
             result.Error.Should().BeEmpty();
-            result.Progress.Should().Contain($"title {inDiagram}\n".Replace("\n", Environment.NewLine));
+            result.Progress.Replace("\r", "").Should().Contain($"title {inDiagram}\n");
             File.ReadAllText(page).Should().Contain($"<title>{inPages}</title>");
             File.ReadAllText(graph).Should().Contain($"label=\"{inPages}\\n");
         }
