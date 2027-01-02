@@ -78,6 +78,7 @@ namespace PlainSequencer.SequenceItemActions
                 Fail(failMessage);
             }
 
+            FixCharset(httpResponse.Content.Headers.ContentType);
             var contentLength = httpResponse.Content.Headers.ContentLength ?? 0;
             TextResponse = contentLength > 0
                 ? await httpResponse.Content.ReadAsStringAsync()
@@ -89,6 +90,25 @@ namespace PlainSequencer.SequenceItemActions
 
             await SaveResponseAsync(httpResponse, contentLength);
         }
+
+        /// <summary>Otherwise a reply with a charset that dotnet doesn't know fails the step, such as the common mistake of utf8 instead of utf-8</summary>
+        private static void FixCharset(MediaTypeHeaderValue contentType)
+        {
+            if (string.IsNullOrWhiteSpace(contentType?.CharSet))
+                return;
+
+            try
+            {
+                _ = Encoding.GetEncoding(contentType.CharSet.Trim('"'));
+            }
+            catch (ArgumentException)
+            {
+                contentType.CharSet = Encoding.UTF8.WebName;
+            }
+        }
+
+        // For older charsets that some websites still use, such as windows-1252
+        static SequenceItemHttp() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
         private HttpRequestMessage MakeRequest()
         {
@@ -151,8 +171,12 @@ namespace PlainSequencer.SequenceItemActions
                 var value = ScribanUtil.ScribanParse(header.Value, scribanModel);
                 if (name.Equals("accept", StringComparison.InvariantCultureIgnoreCase))
                     request.Headers.Accept.ParseAdd(value);
-                else
-                    request.Headers.Add(name, value);
+                // It would start another header, which could come from an API's data
+                else if (value.AsSpan().ContainsAny('\r', '\n'))
+                    throw new NoRetryException($"The header '{name}' has a new line in its value, which can't be sent");
+                // Without validation, because dotnet refuses values that an API can want, such as an authorization of key:123
+                else if (!request.Headers.TryAddWithoutValidation(name, value))
+                    throw new NoRetryException($"'{name}' can't be one of the request's headers. {(name.Equals("content-type", StringComparison.OrdinalIgnoreCase) ? "Use the http's content_type instead" : "It isn't a valid name, or is for the content instead of the request")}");
             }
 
             if (request.Headers.Accept.Count == 0)

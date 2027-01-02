@@ -24,7 +24,17 @@ namespace PlainSequencer.SequenceRecipeLoader
         /// </summary>
         public static T Deserialize<T>(string json)
         {
-            var result = JsonConvert.DeserializeObject<T>(json);
+            T result;
+            try
+            {
+                result = JsonConvert.DeserializeObject<T>(json);
+            }
+            catch (JsonSerializationException) when (FindNotLists(JToken.Parse(json), typeof(T)).FirstOrDefault() is { Property: not null } notList)
+            {
+                var example = notList.ItemType == typeof(KeyValuePair<string, string>) ? ", such as - { key: city, value: Rome }" : "";
+                throw new JsonSerializationException($"{Describe(notList.Property).Trim()} has to be a list. In yaml each item starts with a dash{example}");
+            }
+
             if (result is null)
                 return result;
 
@@ -33,6 +43,27 @@ namespace PlainSequencer.SequenceRecipeLoader
                 throw new UnknownSettingsException($"Unknown settings in the recipe:\n{string.Join("\n", unknown)}");
 
             return result;
+        }
+
+        /// <summary>Settings that have to be a list, but aren't written as one. Newtonsoft's error for it is long, and is about C# types</summary>
+        private static IEnumerable<(JProperty Property, Type ItemType)> FindNotLists(JToken token, Type type)
+        {
+            var contract = contracts.ResolveContract(type);
+
+            if (token is JArray array && contract is JsonArrayContract arrayContract)
+                return array.SelectMany(item => FindNotLists(item, arrayContract.CollectionItemType));
+
+            if (token is not JObject obj || contract is not JsonObjectContract objectContract)
+                return Enumerable.Empty<(JProperty, Type)>();
+
+            return obj.Properties()
+                .Select(property => (Property: property, Setting: objectContract.Properties.GetClosestMatchProperty(property.Name)))
+                .Where(found => found.Setting is not null)
+                .SelectMany(found =>
+                    // One with a converter can be written in other ways too
+                    contracts.ResolveContract(found.Setting.PropertyType) is JsonArrayContract { Converter: null } list && found.Property.Value is not (JArray or JValue { Value: null })
+                        ? new[] { (found.Property, list.CollectionItemType) }
+                        : FindNotLists(found.Property.Value, found.Setting.PropertyType));
         }
 
         private static IEnumerable<JProperty> FindUnknown(JToken token, Type type)

@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace PlainSequencer.Logging
 {
@@ -33,7 +34,7 @@ namespace PlainSequencer.Logging
             var retval = new StringBuilder();
 
             if (title is not null)
-                retval.AppendLine($"title {title}\n");
+                retval.AppendLine($"title {OnOneLine(title)}\n");
 
             var steps = DrawnSteps.Of(run);
             if (run.IsShape)
@@ -171,7 +172,8 @@ namespace PlainSequencer.Logging
                 yield return "end";
         }
 
-        private static string CleanName(string name) => name?.Replace("-", " ").Trim();
+        /// <summary>Without what SequenceDiagram.org would take to be part of an arrow, or the end of the name. A comma would make it two names</summary>
+        private static string CleanName(string name) => name is null ? null : Regex.Replace(name, @"[-<>:,\s]+", " ").Trim();
 
         private static string OnOneLine(string text) => text.Replace("\n", "\\n").Replace("\r", "");
 

@@ -178,6 +178,9 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - A `python` step gets the same names, when `model` has a `step` in the fail hole. Those come from the `SnakeCaseNamingStrategy` on `SequenceItemAbstract` and `CommandLineOptions`, not from `ScribanUtil`.
 - A step takes its `unique_no` the first time `MakeScribanModel` is called, and keeps it. Every fan out takes one too, for its `fan_out_model`, so the numbers have gaps. Nothing should rely on them being a sequence of consecutive integers.
 - When putting text into JSON in a template, use `string.literal` to add the quotes and escaping. A null gives nothing at all, and rare control characters give escapes that JSON doesn't have, such as `\v` and `\x01`. Either makes the JSON invalid, so the result is text, without an error.
+- Dates in JSON are kept as text, as Newtonsoft's own way changes their time zone, and Scriban would then write them without a time. `DataContext` in `ScribanUtil` lets Scriban's date functions take that text, but `<` and `>` compare it as text, so those need `date.parse`.
+- Newtonsoft reads `010` as octal, so 8. `GetResponseItems` keeps a result that is only that as text, but can't tell inside an object or list.
+- A header's value is sent without .NET's own checks, as APIs can want what it refuses, so `SequenceItemHttp` has to stop new lines itself.
 - Scriban's `string.split` drops empty parts.
 - Always run templates through `ScribanUtil`. By default Scriban stops loops at 1000 items, and cuts text short at about a million characters without an error. `MakeContext` turns those two limits off, so a template that loops forever will hang. Scriban's limit on nesting is still on, so writing out data that is nested about 20 levels deep, such as with `{{model}}`, fails the step.
 - JSON nested more than 64 levels deep is treated as text, without an error. That is Newtonsoft.Json's protection against a crash, so leave it on.

@@ -6,15 +6,30 @@ using System.Collections.Generic;
 using System.Dynamic;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace PlainSequencer.SequenceItemActions
 {
     public static class SequenceItemStatic
     {
+        /// <summary>Dates stay as the text that they came as. Otherwise a template would write them without their time, and they would be changed to this computer's time zone</summary>
+        private static readonly JsonSerializerSettings asWritten = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+
+        /// <summary>
+        /// What Newtonsoft would change, but isn't json. It takes a number with a zero in front as octal, so a code of 010 would be 8, and hex as a number too.
+        /// Its other leniencies, such as a comma too many, are useful for json that a template writes
+        /// </summary>
+        private static readonly Regex notReallyJson = new Regex(@"^\s*([-+]?0[0-9xX]|[-+]?(NaN|Infinity)\b|undefined\b)");
+
+        private static T Deserialize<T>(string json) => JsonConvert.DeserializeObject<T>(json, asWritten);
+
         /// <summary>Json as data, with only its first items if the step has take_only_n. Anything else is left as text</summary>
         public static object GetResponseItems(ILogSequence logSequence, SequenceItemAbstract item, string content)
         {
             if ((content?.Length ?? -1) == 0)
+                return content;
+
+            if (notReallyJson.IsMatch(content))
                 return content;
 
             object responseModel = null;
@@ -24,27 +39,27 @@ namespace PlainSequencer.SequenceItemActions
                 bool resolved = false;
                 try 
                 {
-                    responseModel = JsonConvert.DeserializeObject<List<ExpandoObject>>(content);
+                    responseModel = Deserialize<List<ExpandoObject>>(content);
                     resolved = true;
                 } catch { }
 
                 if (!resolved) try
                     {
-                        responseModel = JsonConvert.DeserializeObject<List<object>>(content);
+                        responseModel = Deserialize<List<object>>(content);
                         resolved = true;
                     } catch { }
 
                 if (!resolved) try
                 {
-                    responseModel = JsonConvert.DeserializeObject<IDictionary<string, object>>(content);
-                    responseModel = JsonConvert.DeserializeObject<ExpandoObject>(JsonConvert.SerializeObject(responseModel));
+                    responseModel = Deserialize<IDictionary<string, object>>(content);
+                    responseModel = Deserialize<ExpandoObject>(JsonConvert.SerializeObject(responseModel));
                     resolved = true;
                 }
                 catch { }
 
                 if (!resolved)
                 {
-                    responseModel = JsonConvert.DeserializeObject<object>(content);
+                    responseModel = Deserialize<object>(content);
                 }
                 else if (item_quantity_cap != null && responseModel is IEnumerable<object>)
                 {
@@ -56,6 +71,11 @@ namespace PlainSequencer.SequenceItemActions
             {
                 responseModel = content;
             }
+
+            // It was only a comment, which would be lost
+            if (responseModel is null && content.TrimStart().StartsWith('/'))
+                return content;
+
             return responseModel;
         }
 

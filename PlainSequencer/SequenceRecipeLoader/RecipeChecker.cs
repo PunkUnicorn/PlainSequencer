@@ -15,6 +15,9 @@ namespace PlainSequencer.SequenceRecipeLoader
     {
         internal const string InTheFailHole = " in the fail hole";
 
+        /// <summary>The most that dotnet's HttpClient can have, which is nearly 25 days</summary>
+        private const int MostTimeoutSeconds = int.MaxValue / 1000;
+
         /// <returns>All of the mistakes, or null if there are none</returns>
         public static string FindProblems(SequenceRecipe recipe)
         {
@@ -35,6 +38,9 @@ namespace PlainSequencer.SequenceRecipeLoader
 
             if (!string.IsNullOrWhiteSpace(recipe.browser_channel) && !string.IsNullOrWhiteSpace(recipe.browser_executable_path))
                 yield return "The recipe has browser_channel and browser_executable_path. They both choose the browser, so only use one";
+
+            if (recipe.client_timeout_seconds is < 1 or > MostTimeoutSeconds)
+                yield return $"The recipe has a client_timeout_seconds of {recipe.client_timeout_seconds}. It must be from 1 to {MostTimeoutSeconds}";
 
             foreach (var problem in FindTemplateProblems(recipe))
                 yield return $"The recipe {problem}";
@@ -70,6 +76,12 @@ namespace PlainSequencer.SequenceRecipeLoader
 
             foreach (var problem in FindRepeatProblems(item, kinds))
                 yield return problem;
+
+            if (item?.max_retries < 0)
+                yield return $"has a max_retries of {item.max_retries}. It can't be less than 0, which is no retries";
+
+            if (item?.take_only_n < 0)
+                yield return $"has a take_only_n of {item.take_only_n}. It can't be less than 0";
 
             if (item?.fan_out_max_at_once < 1)
                 yield return $"has a fan_out_max_at_once of {item.fan_out_max_at_once}. It must be at least 1, which is one at a time";

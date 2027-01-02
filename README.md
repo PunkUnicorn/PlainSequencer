@@ -666,6 +666,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A `load` in another recipe, when the main one has a `working_directory` | It looks in the main one's folder, unless the other recipe has its own. Use `{{start_directory}}/in.json` for a file that was there [before the run](#saving-in-the-same-folder) |
 | `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a `run_id` of its own. Leave `working_directory` out there to [save in the same folder](#saving-in-the-same-folder) |
 | A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
+| A date in data compared with a real one, such as `{{model.end < date.now}}` | They're compared as text, so the answer can be wrong either way, as JSON's dates are text. Use `{{(model.end \| date.parse) < date.now}}`. Scriban's date functions, such as `date.to_string`, take either |
+| A result that is only a number with zeros in front, such as `007` | It's text, as a number would lose them |
 | `new_variables` on a step that is skipped | They aren't set, so later steps have any older value, or blank |
 | A result that isn't quite JSON, such as `{ "a": 1, "b": }` | It's kept as text, so `{{model.a}}` won't find anything |
 | A space in a `run` step's argument, as in `args: report.py {{args.city}}` for `New York` | The program gets two arguments, unless it's [in quotes](#quotes-around-arguments) |

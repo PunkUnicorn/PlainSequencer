@@ -1,6 +1,8 @@
 ﻿using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -13,8 +15,6 @@ namespace PlainSequencer.Logging
 
         /// <summary>Instead of pages of garbled characters</summary>
         private const string BinaryNote = "Binary data, which isn't shown here";
-
-        private static readonly JsonSerializerSettings withoutBinary = new JsonSerializerSettings { Converters = { new BinaryConverter() } };
 
         private DataSnapshot() { }
 
@@ -30,22 +30,54 @@ namespace PlainSequencer.Logging
         public bool IsBinary { get; private init; }
 
         /// <summary>How long it is as json, without any spacing</summary>
-        public int JsonLength { get; private init; }
+        public int JsonLength => jsonLength ?? CountWithoutSpacing(Text);
+        /// <summary>Only if it can't be worked out from the text. Otherwise it's left until it's wanted, which is hardly ever, as the data can be very big</summary>
+        private int? jsonLength;
 
         /// <summary>What the data is a picture of, if it's an image and was asked for. Otherwise null</summary>
         public ImageData Image { get; private init; }
 
         public static DataSnapshot Of(object data) => Of(data, null);
 
-        private static DataSnapshot Of(object data, ImageData image) => new DataSnapshot
+        private static DataSnapshot Of(object data, ImageData image)
         {
-            Image = image,
-            Text = LooksBinary(data) ? BinaryNote : data as string ?? JsonConvert.SerializeObject(data, Formatting.Indented, withoutBinary),
-            Title = MakeTitle(data),
-            IsBinary = LooksBinary(data),
-            IsJson = data is not string && !LooksBinary(data),
-            JsonLength = JsonConvert.SerializeObject(data).Length
-        };
+            var isBinary = LooksBinary(data);
+            var isJson = data is not string && !isBinary;
+            var converter = new BinaryConverter();
+            var text = isBinary ? BinaryNote : data as string ?? JsonConvert.SerializeObject(data, Formatting.Indented, converter);
+
+            return new DataSnapshot
+            {
+                Image = image,
+                Text = text,
+                Title = MakeTitle(data),
+                IsBinary = isBinary,
+                IsJson = isJson,
+                jsonLength = isJson && !converter.HasFoundBinary ? null : JsonConvert.SerializeObject(data).Length
+            };
+        }
+
+        /// <summary>How long json is without the spaces and new lines between its parts</summary>
+        private static int CountWithoutSpacing(string json)
+        {
+            var count = 0;
+            var isInText = false;
+            for (var i = 0; i < json.Length; i++)
+            {
+                if (isInText || !char.IsWhiteSpace(json[i]))
+                    count++;
+
+                if (isInText && json[i] == '\\')
+                {
+                    // Whatever is after it is part of the text, even a quote
+                    i++;
+                    count++;
+                }
+                else if (json[i] == '"')
+                    isInText = !isInText;
+            }
+            return count;
+        }
 
         /// <summary>For data that may not be possible to show, which shouldn't stop a run</summary>
         /// <param name="isImageKept">Whether to look for an image</param>
@@ -82,11 +114,18 @@ namespace PlainSequencer.Logging
         /// <summary>For binary data that is inside other data, such as a list of downloads</summary>
         private class BinaryConverter : JsonConverter
         {
+            public bool HasFoundBinary { get; private set; }
+
             public override bool CanRead => false;
 
             public override bool CanConvert(Type type) => type == typeof(string) || type == typeof(byte[]);
 
-            public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer) => writer.WriteValue(LooksBinary(value) ? BinaryNote : (string)value);
+            public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+            {
+                var isBinary = LooksBinary(value);
+                HasFoundBinary |= isBinary;
+                writer.WriteValue(isBinary ? BinaryNote : (string)value);
+            }
 
             public override object ReadJson(JsonReader reader, Type type, object existing, JsonSerializer serializer) => throw new NotSupportedException();
         }
@@ -95,12 +134,18 @@ namespace PlainSequencer.Logging
         {
             static string Count(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
 
-            static string ShortenValue(JToken value) => value switch
+            static string ShortenValue(object value) => value switch
             {
                 JArray list => Count(list.Count, "item"),
                 JObject obj => Count(obj.Count, "field"),
-                _ => value.ToString(Formatting.None)
+                JToken other => other.ToString(Formatting.None),
+                // These are counted as they are, as turning all of them into json only for this can take a while
+                IDictionary<string, object> obj => Count(obj.Count, "field"),
+                IList list and not byte[] => Count(list.Count, "item"),
+                _ => ShortenValue(ToToken(value))
             };
+
+            static JToken ToToken(object value) => value is null ? JValue.CreateNull() : JToken.FromObject(value, JsonSerializer.Create(new JsonSerializerSettings { Converters = { new BinaryConverter() } }));
 
             if (data is null)
                 return "null";
@@ -108,7 +153,13 @@ namespace PlainSequencer.Logging
             if (LooksBinary(data))
                 return BinaryNote;
 
-            var token = data is string text ? new JValue(text) : JToken.FromObject(data, JsonSerializer.Create(withoutBinary));
+            if (data is IDictionary<string, object> { Count: > 0 } fields)
+                return $"\"{fields.First().Key}\": {ShortenValue(fields.First().Value)}";
+
+            if (data is IList { Count: > 0 } and not JToken)
+                return ShortenValue(data);
+
+            var token = data is string text ? new JValue(text) : ToToken(data);
             return token switch
             {
                 JObject obj when obj.Count > 0 => $"\"{obj.Properties().First().Name}\": {ShortenValue(obj.Properties().First().Value)}",
