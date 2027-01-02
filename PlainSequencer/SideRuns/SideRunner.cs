@@ -19,8 +19,8 @@ namespace PlainSequencer.SideRuns
     public record SideRunResult(object Result, string FailMessage);
 
     /// <summary>
-    /// Runs the recipe of a recipe or fork step. It is a complete run of its own, inside this program, with its own log, folders and fail hole.
-    /// It shares what the whole run needs to keep straight: saved files, unique numbers, secrets, cookies and the browser
+    /// Runs the recipe of a recipe or fork step. It is a complete run of its own, inside this program, with its own log and fail hole.
+    /// It shares what the whole run needs to keep straight: saved files, folders that it does not set itself, unique numbers, secrets, cookies and the browser
     /// </summary>
     public class SideRunner
     {
@@ -122,6 +122,10 @@ namespace PlainSequencer.SideRuns
         public PlaceInRun Place { get; }
         /// <summary>For a recipe that doesn't have a run_id of its own</summary>
         public string RunId { get; }
+        /// <summary>For a recipe that doesn't have a working_directory of its own</summary>
+        public string WorkingDirectory => session.WorkingDirectory;
+        /// <summary>For a recipe that doesn't have a command_directory of its own</summary>
+        public string CommandDirectory => session.CommandDirectory;
         public Stuff.SavedFiles SavedFiles => session.SavedFiles;
         public int TakeUniqueNo() => session.TakeUniqueNo();
     }

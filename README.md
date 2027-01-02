@@ -572,9 +572,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
 | `{{args.name}}` in another recipe, when its step doesn't [pass that one in](#what-the-other-recipe-gets) | It's blank, even if the main recipe has it |
 | `{{csv}}` in a `transform`, to pass its rows on as the model | Each row is a list of `key` and `value`, so `{{model.name}}` is blank. Use `fan_out_model: '{{csv}}'` instead, or `load` it in the other recipe |
-| A `save` in another recipe, when the main one has a `working_directory` | It's saved in the folder PlainSequencer was started in, unless the other recipe has one too. Pass in the main one's `run_id`, or its whole folder, to [save in the same place](#saving-in-the-same-folder) |
-| `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a [`run_id` of its own](#saving-in-the-same-folder) |
-| `working_directory: 'runoutput/{{args.run}}'`, when `run` wasn't given | Every run saves straight into `runoutput`, over the last one's files. Use `{{args.run ?? run_id}}` instead |
+| A `load` in another recipe, when the main one has a `working_directory` | It looks in the main one's folder, unless the other recipe has its own. Use `{{start_directory}}/in.json` for a file that was there [before the run](#saving-in-the-same-folder) |
+| `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a `run_id` of its own. Leave `working_directory` out there to [save in the same folder](#saving-in-the-same-folder) |
 | A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
 | `new_variables` on a step that is skipped | They aren't set, so later steps have any older value, or blank |
 | A result that isn't quite JSON, such as `{ "a": 1, "b": }` | It's kept as text, so `{{model.a}}` won't find anything |
@@ -881,7 +880,7 @@ This is what it gets from the main recipe, and what it doesn't:
 | Variables | Blank. Pass them in as `args` |
 | Cookies from `http` steps | Shared, both ways |
 | A browser's saved `session` | Not shared. Sign in again there |
-| `working_directory` | Not shared. [Pass it in](#saving-in-the-same-folder) |
+| `working_directory` and `command_directory` | [The same](#saving-in-the-same-folder), unless it sets its own |
 | `{{run_id}}` | Its own, such as `3f9a1c07-4`. Pass in the main one's if it needs that |
 | `{{fan_out_no}}` | Carries on, so `2-1` is the first item there, inside the main recipe's second |
 | Names of saved files | Shared, so items [can't replace each other's](#names-that-items-share) |
@@ -889,7 +888,7 @@ This is what it gets from the main recipe, and what it doesn't:
 
 Nothing else comes back from it, such as its own variables, apart from the result of a `recipe` step.
 
-The `file` is relative to the folder of the recipe that uses it. It can't be a template, so that all of the files are checked before anything runs. The other recipe is a complete one, with its own `fail_hole`, `working_directory` and other settings. Its `working_directory` is relative to the folder that PlainSequencer was started in, the same as the main recipe's. Its `run_id` is the main run's with a dash and a number on the end, such as `3f9a1c07-4`, unless it sets its own.
+The `file` is relative to the folder of the recipe that uses it. It can't be a template, so that all of the files are checked before anything runs. The other recipe is a complete one, with its own `fail_hole` and other settings. If it sets a `working_directory` or `command_directory`, those are relative to the folder that PlainSequencer was started in, the same as the main recipe's. If it doesn't, it uses the main recipe's. Its `run_id` is the main run's with a dash and a number on the end, such as `3f9a1c07-4`, unless it sets its own.
 
 ### Trying one by itself
 
@@ -1075,7 +1074,7 @@ This saves `failed is the shop open.txt`.
 
 ### Saving in the same folder
 
-The other recipe has its own `working_directory` and `run_id`. To save beside the main recipe's files, pass in the main one's `run_id`:
+The other recipe uses the main one's `working_directory` and `command_directory`, unless it sets its own. So there's nothing to pass in, and everything from a run is saved together:
 
 ```yaml
 # main recipe
@@ -1084,14 +1083,10 @@ sequence:
   - name: write the notes
     recipe:
       file: notes.yml
-      args:
-        - key: run
-          value: '{{run_id}}'
 ```
 
 ```yaml
 # notes.yml
-working_directory: 'runoutput/{{args.run ?? run_id}}'
 sequence:
   - name: write a note
     save:
@@ -1099,16 +1094,20 @@ sequence:
       content_template: Hello from {{run_id}}
 ```
 
-The `?? run_id` is for when `notes.yml` is run by itself, without the `run`. It then has a new folder each time, as usual.
+Run by itself, `notes.yml` saves in the folder that you started PlainSequencer in.
 
-Another way is to pass in the whole folder, with `value: '{{working_directory}}'`, and use that as the other recipe's `working_directory`. Then only the main recipe decides where things go, so there's one place to change it. [A log from every item](#a-log-from-every-item) does that.
+If you'd like it to have a new folder when it's run by itself too, give it a `working_directory` of its own, and pass in the main recipe's with `value: '{{working_directory}}'`:
 
-With either of them, look out for these:
+```yaml
+# notes.yml
+working_directory: "{{args.folder ?? ('runoutput/' + run_id)}}"
+```
 
-- **Loads use the same folder as saves.** A `load: { json: in.json }` in the other recipe now looks in the run's new folder, and fails. Use `{{start_directory}}/in.json` for files that were there before the run.
+Look out for these:
+
+- **Loads use the same folder as saves.** A `load: { json: in.json }` in the other recipe looks in the main one's folder, which is new and empty if it has `{{run_id}}` in it. Use `{{start_directory}}/in.json` for files that were there before the run.
 - **A fan out runs the other recipe once for each item, all in one folder.** Put `{{fan_out_no}}` in its filenames, or use `is_append`. Otherwise the first item keeps the file, and the rest [fail](#names-that-items-share).
-- **Every level has to pass it on.** If the other recipe uses a third one, its own `{{run_id}}` is no longer the main one's. So give that one `{{args.run}}`, not `{{run_id}}`.
-- **Setting `run_id: '{{args.run}}'` in the other recipe also works, but hides which is which.** Its lines in the progress then start with the same ID as the main recipe's. With only the folder set, they start with `3f9a1c07-4`, so you can still tell them apart.
+- **The other recipe's `{{run_id}}` isn't the main one's.** It's that with a dash and a number on the end, such as `3f9a1c07-4`. So `working_directory: 'runoutput/{{run_id}}'` in both gives two folders.
 
 ### Going off on another trail
 
@@ -1133,7 +1132,7 @@ A fork can't have a `save` inside it, as it has no result. Put it in the other r
 
 ### A log from every item
 
-Every item can fork to the same recipe, and add to the same file with `is_append`. The main recipe's `working_directory` is passed in, so that the log is saved there too:
+Every item can fork to the same recipe, and add to the same file with `is_append`. The log is saved in the main recipe's folder, as the other one doesn't set its own:
 
 ```yaml
 # audit.yml
@@ -1145,9 +1144,6 @@ sequence:
     is_fan_out: true
     fork:
       file: audit-line.yml
-      args:
-        - key: folder
-          value: '{{working_directory}}'
   - name: double it
     transform:
       new_model_template: '{{model.total * 2}}'
@@ -1155,7 +1151,6 @@ sequence:
 
 ```yaml
 # audit-line.yml
-working_directory: '{{args.folder}}'
 sequence:
   - name: add a line
     save:
@@ -1254,7 +1249,7 @@ A new folder starts empty, so to load a file from where you started PlainSequenc
 
 To run commands in the same folder as the saves, use `command_directory: '{{working_directory}}'`.
 
-Templates can use all three, and they are always full paths, except that `{{working_directory}}` is blank if the recipe doesn't have one.
+Templates can use all three, and they are always full paths, except that `{{working_directory}}` is blank if the recipe doesn't have one. A recipe that's run by [another one](#saving-in-the-same-folder) uses the other one's folders for any that it leaves out.
 
 | Setting | Used by | If left out |
 |---|---|---|

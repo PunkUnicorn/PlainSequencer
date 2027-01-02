@@ -25,12 +25,14 @@ namespace PlainSequencer.Recipe
 		/// <summary>
 		/// Folder that the recipe's saves and loads use, instead of the one PlainSequencer was started in. Saves make it if it doesn't exist.
 		/// A save's own working_directory is relative to this. Full paths are left alone.
+		/// If left out in a recipe that another one runs, it is the other one's.
 		/// A scriban template with run_id, args, command_args, start_directory, is_windows and now.
 		/// </summary>
 		public string working_directory { get; set; }
 		/// <summary>
 		/// Folder that run and python steps run in, and where their programs and python files are looked for first. Made if it doesn't exist.
-		/// If left out it is the folder PlainSequencer was started in, whatever the working_directory is.
+		/// If left out it is the folder PlainSequencer was started in, whatever the working_directory is,
+		/// or in a recipe that another one runs, the other one's.
 		/// A scriban template, with the same as working_directory has, and working_directory itself
 		/// </summary>
 		public string command_directory { get; set; }
