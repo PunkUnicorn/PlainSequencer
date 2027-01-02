@@ -636,6 +636,23 @@ For an `end` that's missing, the place is where the last of the template's brace
 
 All the mistakes are listed at once, including those in the `fail_hole`. Things that are meant to work together, such as `save` with `saves`, or a `python` step's `file` with `code`, aren't mistakes. Nor is a section with nothing in it.
 
+## Working with dates
+
+JSON has no dates of its own, so a date from an API is text. Scriban's date functions take that text as it is, but use `date.parse` before comparing dates or taking one from another:
+
+| Template | Result |
+|---|---|
+| `{{"2027-03-26" \| date.to_string "%A %d %B %Y"}}` | `Friday 26 March 2027` |
+| `{{"2027-03-26" \| date.add_days 7 \| date.to_string "%F"}}` | `2027-04-02` |
+| `{{"2027-03-26" \| date.add_days (-7) \| date.to_string "%F"}}` | `2027-03-19`. A negative number needs the brackets |
+| `{{(("2027-03-26" \| date.parse) - ("2027-01-02" \| date.parse)).days}}` | `83` |
+| `{{("2027-03-26" \| date.parse) < date.now}}` | Whether it has passed |
+| `{{"2027-03-26" \| date.to_string "%u"}}` | `5`, as Monday is 1 and Sunday is 7 |
+
+A time with an offset, such as `2027-01-02T23:30:00-11:00`, is changed to this computer's time zone, which can be a different day. For only its date, use `{{model.time | string.slice 0 10}}`.
+
+`PlainSequencer/test6.yaml` does most of this, as one of the [sequences to try](#sequences-to-try).
+
 ## What goes wrong quietly
 
 These don't give an error, so they're worth knowing about if a recipe does something odd. [`--check-recipe`](#checking-a-recipe-without-running-it) gives hints for some of them:
@@ -667,6 +684,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a `run_id` of its own. Leave `working_directory` out there to [save in the same folder](#saving-in-the-same-folder) |
 | A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
 | A date in data compared with a real one, such as `{{model.end < date.now}}` | They're compared as text, so the answer can be wrong either way, as JSON's dates are text. Use `{{(model.end \| date.parse) < date.now}}`. Scriban's date functions, such as `date.to_string`, take either |
+| A date format that Scriban doesn't have, such as `%-d` | It's written as it is, so the text has `%-d` in it |
+| An object made in a template whose earlier name is the same as a variable, such as `{ first: 2, days: last - first }` | The `first` in `days` is the object's own, so 2. One called `date` or `string` hides Scriban's functions in the same way, which fails the step |
 | A result that is only a number with zeros in front, such as `007` | It's text, as a number would lose them |
 | `new_variables` on a step that is skipped | They aren't set, so later steps have any older value, or blank |
 | A result that isn't quite JSON, such as `{ "a": 1, "b": }` | It's kept as text, so `{{model.a}}` won't find anything |
@@ -2267,6 +2286,8 @@ The next three use [other recipes](#using-other-recipes), whose files start with
 - `PlainSequencer/test3.yaml` asks three colleagues why they missed the company's away day, then writes one letter with all of their excuses. It has a `recipe` step, which joins up after a fan out.
 - `PlainSequencer/test4.yaml` is a very small zoo. It finds a picture of a dog, a fox and a duck, and writes a sign for each. On the way, a `fork` step downloads each picture and puts it in an album.
 - `PlainSequencer/test5.yaml` is a comedy night, with three acts, a heckler and a poster. It has both kinds of step, and a `skip_if` to leave out the heckler, who can be quite rude: `--args is_polite=true`.
+
+`PlainSequencer/test6.yaml` plans your long weekends. It finds the next public holidays, and works out which days to book off work to join each one to a weekend. Then it checks whether your boss's country is on holiday too, and writes a leave request for each. It's an example of [working with dates](#working-with-dates), and does other countries too: `--args country=US,zone=America/New_York,boss=GB`.
 
 They are a good way to try [`--draw-recipe`](#drawing-a-recipe-without-running-it), `--live` and `--html-file`:
 

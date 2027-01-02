@@ -13,7 +13,7 @@ using Xunit;
 namespace TestsOpen
 {
     /// <summary>
-    /// Runs all of test1.yml and test2.yaml to test5.yaml, which each chain several free APIs together. Once against canned replies, so it
+    /// Runs all of test1.yml and test2.yaml to test6.yaml, which each chain several free APIs together. Once against canned replies, so it
     /// always runs and needs no internet, and once against the real APIs, which only runs when asked for.
     /// </summary>
     public class HttpSequencer_FreeApis : IDisposable
@@ -448,6 +448,89 @@ namespace TestsOpen
             JsonConvert.DeserializeObject<string>(result.Output).Should().ContainAll("Somebody's Dad", "Chuck Norris", "The Robot")
                 .And.MatchRegex(@"And finally, \S.*:\r?\n  \S").And.MatchRegex(@"Poster: \S.*, https://i\.imgflip\.com/");
             SavedFiles().Keys.Should().BeEquivalentTo("programme.txt", "heckle.txt");
+        }
+
+        #endregion
+
+        #region test6
+
+        /// <summary>What the API gave for a year of them, with Christmas Day and Boxing Day both moved because of the weekend</summary>
+        private static CannedApis HolidayApis(string datetime = "2027-01-02T09:44:28.727806+00:00", string holidays = null)
+        {
+            static string Check(string country, string date, string holiday) => JsonConvert.SerializeObject(new
+            {
+                data = new { countryName = country, date, isPublicHoliday = holiday != null, holiday = holiday == null ? null : new { name = holiday } }
+            });
+            const string check = "https://randomapi.dev/api/holidays/check?country=US&date=";
+            var today = datetime.Substring(0, 10);
+
+            return new CannedApis()
+                .Reply("https://time.now/developer/api/time?timezone=Europe%2FLondon", $@"{{""datetime"":""{datetime}"",""timezone"":""Europe/London""}}")
+                .Reply($"https://randomapi.dev/api/holidays/next?country=GB&from={today}&count=8", holidays ?? Holidays(
+                    ("2027-03-26", "Good Friday", null), ("2027-03-29", "Easter Monday", null), ("2027-05-03", "Early May Bank Holiday", null),
+                    ("2027-12-25", "Christmas Day", "2027-12-27"), ("2027-12-26", "Boxing Day", "2027-12-28")))
+                .Reply($"{check}2027-03-26", Check("United States", "2027-03-26", null))
+                .Reply($"{check}2027-05-03", Check("United States", "2027-05-03", null))
+                .Reply($"{check}2027-12-27", Check("United States", "2027-12-27", null))
+                .Reply($"{check}2027-07-01", Check("United States", "2027-07-01", null))
+                .Reply($"{check}2027-07-06", Check("United States", "2027-07-06", "A \"day\" off"))
+                .Reply($"{check}2027-07-14", Check("United States", "2027-07-14", null));
+        }
+
+        private static string Holidays(params (string Date, string Name, string Observed)[] holidays)
+            => JsonConvert.SerializeObject(new { data = holidays.Select(holiday => new { date = holiday.Date, name = holiday.Name, observed = holiday.Observed }) });
+
+        [Fact]
+        public void Test6_WithCannedReplies_PlansEveryLongWeekend()
+        {
+            var apis = HolidayApis();
+
+            var result = Run("test6.yaml", apis);
+
+            result.Error.Should().BeEmpty();
+            result.IsSuccess.Should().BeTrue();
+            apis.Requests.Should().HaveCount(2 + 3, "Easter is one long weekend, and so is Christmas");
+            SavedFiles().Should().BeEquivalentTo(new Dictionary<string, string>
+            {
+                ["2027-03-26 leave request.txt"] = "GOOD FRIDAY, in 83 days\n4 days off, from Friday 26 March 2027\nBack at work on Tuesday 30 March 2027\n"
+                    + "No leave needed\nThe boss has to work that day (United States), so look sorry",
+                ["2027-05-03 leave request.txt"] = "EARLY MAY BANK HOLIDAY, in 119 days\n3 days off, from Saturday 01 May 2027\nBack at work on Tuesday 04 May 2027\n"
+                    + "No leave needed\nThe boss has to work that day (United States), so look sorry",
+                ["2027-12-27 leave request.txt"] = "CHRISTMAS DAY, in 357 days\n4 days off, from Saturday 25 December 2027\nBack at work on Wednesday 29 December 2027\n"
+                    + "No leave needed\nThe boss has to work that day (United States), so look sorry"
+            });
+        }
+
+        [Fact]
+        public void Test6_BooksTheDaysBetweenAHolidayAndTheWeekend()
+        {
+            // A Thursday, a Tuesday and a Wednesday. The date is from late in the evening, somewhere far from any computer that runs this
+            var apis = HolidayApis("2027-06-25T23:30:00.5-11:00", Holidays(("2027-07-01", "Thursday", null), ("2027-07-06", "Tuesday", null), ("2027-07-14", "Wednesday", null)));
+
+            var result = Run("test6.yaml", apis);
+
+            result.Error.Should().BeEmpty();
+            SavedFiles().Should().BeEquivalentTo(new Dictionary<string, string>
+            {
+                ["2027-07-01 leave request.txt"] = "THURSDAY, in 6 days\n4 days off, from Thursday 01 July 2027\nBack at work on Monday 05 July 2027\n"
+                    + "Please may I have Friday 02 July off?\nThe boss has to work that day (United States), so look sorry",
+                ["2027-07-06 leave request.txt"] = "TUESDAY, in 8 days\n4 days off, from Saturday 03 July 2027\nBack at work on Wednesday 07 July 2027\n"
+                    + "Please may I have Monday 05 July off?\nThe boss is off for A \"day\" off, so nobody will notice",
+                ["2027-07-14 leave request.txt"] = "WEDNESDAY, in 19 days\n5 days off, from Wednesday 14 July 2027\nBack at work on Monday 19 July 2027\n"
+                    + "Please may I have Thursday 15 July and Friday 16 July off?\nThe boss has to work that day (United States), so look sorry"
+            });
+        }
+
+        [LiveFact]
+        [Trait("Category", "Live")]
+        public void Test6_WithRealApis_PlansEveryLongWeekend()
+        {
+            var result = Run("test6.yaml");
+
+            result.Error.Should().BeEmpty("the real APIs should all answer. If one is down or has changed, that isn't a PlainSequencer bug");
+            SavedFiles().Should().NotBeEmpty();
+            foreach (var request in SavedFiles().Values)
+                request.Should().MatchRegex(@"^\S.*, (in \d+ days|right now)\n\d+ days off, from \w+day \d+ \w+ \d{4}\nBack at work on \w+day \d+ \w+ \d{4}\n\S.*\nThe boss is \S");
         }
 
         #endregion
