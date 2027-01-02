@@ -24,6 +24,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_Browser.cs` covers the `browser` step, against a small shop that it serves itself. It needs Edge on Windows, or Chrome on Linux.
 - `HttpSequencer_HttpMethods.cs` covers the `method`, `content_type`, `body`, and `header` and `query` names of `http` steps, by reading the raw request that was sent.
 - `HttpSequencer_FanOut.cs` covers `is_fan_out`, `fan_out_model`, `fan_out_max_at_once`, and having nothing to fan out.
+- `HttpSequencer_BrokenTemplates.cs` covers templates that are found to be broken before the recipe runs, and checks that no setting is missed.
 - `HttpSequencer_SkipIf.cs` covers `skip_if` and `skip_breadcrumb`, and how a skipped step is drawn.
 - `HttpSequencer_SavedFiles.cs` covers `fan_out_no`, `is_append`, and items that save to the same file.
 - `HttpSequencer_SharedParts.cs` covers what steps share during a run, such as the log and `unique_no`.
@@ -78,6 +79,8 @@ All of the tests can be run in one go. Those with time limits that a busy comput
 
 Steps can run at the same time, with `fan_out_max_at_once`, so anything they share, such as `LogSequence`, `Application`, `JitBrowserStep` and `IConsoleOutputter`, must be safe for that. A step's `Children` is a list that never changes, which `AddChildren` replaces, because another item's templates can be reading it.
 
+`SequenceRecipeLoader/RecipeTemplates.cs` finds the settings that are templates, for `RecipeChecker.cs` to check before the recipe runs. All text in a recipe is one, unless it has a `TextIs` attribute in `SequenceRecipe.cs`. So a new setting needs nothing unless it's plain text, or only for show, as a breadcrumb is. `ScribanUtil.FindMistake` does the checking.
+
 To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, such as its breadcrumb and the check for steps with more than one kind, comes from that list. A test checks that nothing is missing from it.
 
 ## Like this on purpose
@@ -113,6 +116,8 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 - The `--live` page turns off `tweenPaths` in d3-graphviz, which took 5 seconds for each redraw of 100 items.
 - The browser part is only ever loaded from its own folder. A recipe can't choose what is loaded, because it has code to run.
 - A `python` step runs the installed Python as a separate program, so that any package works, and a crash can't take PlainSequencer down.
+- A `{{` with no `}}` after it is an error, from `FindMistake`, though Scriban allows it at the end of a template. Everything after the `{{` is then code, so it's only right by luck.
+- A broken template stops the recipe even in a step that would be skipped, or a `fan_out_model` with `is_fan_out: false`. It could never work, so there's no reason to leave it.
 - The code in a `python` step isn't a Scriban template, because Python's own braces would clash. It gets its values as data instead.
 - An `http` step sends its `body` with any `method`, even where that's unusual, as testers may want to see what an API does with it. Only `connect` is a mistake, as .NET can't send it as a request.
 
@@ -149,20 +154,16 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only recipes that use PlainSequencer so far are in this project.
 
-1. Find broken templates before a recipe runs
-   - Observation: a template is only parsed when its step runs, so a missing `}}` or `end` in the last step is found after the rest have run. In the fail hole, it's only found once something else has failed.
-   - Observation: Scriban's `Template.Parse` finds these without running anything, so `RecipeChecker.cs` could list them with its other mistakes, in every run.
-   - Observation: it needs to know which settings are templates. The code in a `python` step isn't one. A mistake in a breadcrumb template never fails the step, so that can't become an error here. It could be a hint in the next proposal.
-   - Observation: a test could check that no template setting is missed, as one does for the kinds of step.
-2. Add `--check-recipe`, which checks a recipe without running it, and gives hints too
-   - Observation: do the one above first, as every run already finds the other mistakes before its first step. This adds not running the recipe, and the hints.
+1. Add `--check-recipe`, which checks a recipe without running it, and gives hints too
+   - Observation: every run already finds the mistakes before its first step, including broken templates. This adds not running the recipe, and the hints.
    - Observation: hints are for things that work but might not be meant. Examples are `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`, and `{{this_model}}` where it's always blank. Two or three good ones are needed to make this worthwhile.
+   - Observation: a broken breadcrumb or title is another good hint, as it never fails a step. `RecipeTemplates.In` already finds them, marked `IsOnlyForShow`, and `FindMistake` says what's wrong. So is `{model.x}}`, with a brace missing at the start, which is only text.
    - Observation: "What goes wrong quietly" in the README is a list of more, so see which of those can be found without running the recipe.
    - Observation: only show hints with this option. Normal runs have no warnings, because stderr is only for errors, and stdout is for the progress and result.
    - Observation: only mistakes should change the exit code, so that a hint never fails a build.
    - Observation: it can't find a typo such as `{{model.nmae}}`, as the model depends on real replies. So it should say that it found no mistakes, not that the recipe works.
    - Observation: it isn't called `--check`, because `check` is a kind of step.
-3. Add `repeat_until` to the `recipe` step, which runs the other recipe again until something is true
+2. Add `repeat_until` to the `recipe` step, which runs the other recipe again until something is true
    - Observation: for a tester it's for waiting, such as until an order is ready. `max_retries` can't do that with an `http` step then a `check`, as it only repeats the `check`, with the same reply.
    - Observation: it's a setting rather than a kind of step, as the `recipe` step already runs several steps as one. Each time round would be another side run, and its result would be the next one's model.
    - Observation: the condition is worked out after each time round, so it would use `this_model`, as in `repeat_until: '{{this_model.status == "ready"}}'`. It always runs at least once.
@@ -172,7 +173,7 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: waiting isn't failing, so a repeat shouldn't look like a retry. A side run that fails should fail the step as usual, not go round again.
    - Observation: 50 times round can't be 50 framed pages, so the pictures could show one step with a count, and keep only the last few side runs.
    - Observation: each time round would save to the same filenames, so decide whether that replaces the file or clashes, and give templates the number of the repeat.
-4. Add an `ask` step, which pauses the run for a person to answer a question
+3. Add an `ask` step, which pauses the run for a person to answer a question
    - Thought: it came from a daydream of making a Pokémon game with PokéAPI, where each game ends as a sequence diagram of your adventure. `ask` is your move, and `repeat_until`, above, is the battle. The game is only the inspiration, so build these for testers.
    - Observation: for a tester it's a manual check in an automated run, such as "Does this page look right?", with the answer recorded in the pictures. The step's result would be the answer, so a `check` or `skip_if` after it can use it.
    - Observation: it could have a `question`, a list of `choices`, and a `picture`, such as an earlier step's screenshot. Without `choices` it would be a text box.
@@ -184,11 +185,11 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: if that leaves nowhere, such as in a build, it should fail before the first step runs rather than hang. A `max_wait_seconds` and a default answer would help too, for when nobody is there.
    - Observation: with `fan_out_max_at_once` several items can be asking at once, so each question has to say which item it's for. The console can only ask one at a time, while the page could show them all.
    - Observation: an answer is shown in the pictures, so it isn't for passwords, unless it can be hidden as `--hide` does.
-5. Render images in HTML Content
+4. Render images in HTML Content
    - What needs to change to enable this?
    - Are there bytes in the file that help identify if it's an image?
    - Is there a better declrative approach to solve this problem? Recommendations welcome
-6. Create Markdown or HTML documentation of the steps, with examples
+5. Create Markdown or HTML documentation of the steps, with examples
    - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a recipe. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
    - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
    - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceRecipe.cs` is mentioned. The comments there explain many of the settings, so start from those, but not most of the `http` ones, which need working out from `SequenceItemHttp.cs`.
@@ -196,26 +197,26 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: start with `http`. It's the main kind of step, but the README has nothing that lists all of its settings together. Its examples of a `header` and a `query` are in the sections on other recipes, skipping and methods.
    - Observation: cover the settings at the top of a recipe and in the `fail_hole` too, not only the steps. The README doesn't mention `client_timeout_seconds`, `is_silent_on_stderr` or `take_only_n` at all, and only mentions `is_output_after_failure` for `recipe` and `fork` steps.
    - Observation: most of the README's YAML examples, over 60 so far, are either whole recipes or steps that only need putting in a `sequence`. Some are only part of a step or recipe, 1 is wrong on purpose, and some use another recipe's file, so the test needs a way to mark those.
-   - Observation: loading an example doesn't check its templates, so `{{modle.x}}` and an unclosed `{{model.x` both pass. The test should also run the examples that need nothing from outside, such as an API.
+   - Observation: loading an example doesn't check its templates, so it should go through `RecipeChecker` too, which finds the broken ones. That still passes `{{modle.x}}`, so the test should also run the examples that need nothing from outside, such as an API.
    - Observation: the test should look for each setting in the section it belongs to, as words such as `name` and `check` are everywhere.
    - Observation: GitHub skips the tests for pushes that only change `.md` files, so `tests.yml` needs an exception for the files that the test reads.
    - Observation: moving the Python and browser sections out of the README takes out about 320 of its lines, which is nearly a fifth of it. Leave a short example and a link for each.
-7. Add to the `--live` page
+6. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. `ShapeMaker.cs` can already make the steps that haven't run. Those buttons would mean that the page is no longer only for looking, so think about who else could press them.
    - Observation: a server that stays running and starts recipes from the page is a different and much bigger idea, as recipes can run any command.
-8. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
+7. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
    - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
    - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
    - Observation: some kinds of step add members of their own, such as `working_uri`, `working_method` and `working_body` for `http`.
    - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.headers` and `response.request_message` are .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
    - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `http_client_provider`.
    - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
-9. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
+8. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
    - Observation: it would join up a fan-out without needing a second file. `SideRecipe` would have a `sequence`, which `SideRecipes.cs` uses in place of loading one. Wait until a real recipe has a second file that is annoyingly small.
-10. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+9. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.

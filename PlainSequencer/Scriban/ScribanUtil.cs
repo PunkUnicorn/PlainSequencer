@@ -98,7 +98,22 @@ namespace PlainSequencer.Scriban
 			return false;
 		}
 
-		private static LogMessageBag ScribanErrors(string template, object model, MemberRenamerDelegate f = null) => Template.Parse(template).Messages;
+		/// <summary>
+		/// Checks a template without running it, so it can't find a wrong name. Scriban lets the last }} be left out, which is an error here,
+		/// because everything after the {{ is then code
+		/// </summary>
+		/// <returns>What is wrong with it and where, or null if it's fine. Only the first mistake, as Scriban often then finds others because of it</returns>
+		public static string FindMistake(string template)
+		{
+			var braces = new Lexer(template).Where(token => token.Type is TokenType.CodeEnter or TokenType.CodeExit).ToArray();
+			if (braces.Length > 0 && braces[^1].Type == TokenType.CodeEnter)
+				return $"{Describe(braces[^1].Start)}: this {{{{ has no }}}} to end it, or has a quote inside it that isn't closed";
 
+			var mistake = Template.Parse(template).Messages.FirstOrDefault(message => message.Type == ParserMessageType.Error);
+			return mistake is null ? null : $"{Describe(mistake.Span.Start)}: {mistake.Message}";
+		}
+
+
+		private static string Describe(TextPosition position) => $"line {position.Line + 1}, column {position.Column + 1}";
 	}
 }

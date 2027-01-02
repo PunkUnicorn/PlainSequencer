@@ -9,7 +9,7 @@ using System.Linq;
 namespace PlainSequencer.SequenceRecipeLoader
 {
     /// <summary>
-    /// Finds settings that can't be used together, steps with nothing to do, and variables with a built-in name, before any of the recipe runs. Otherwise some of the recipe would be ignored
+    /// Finds settings that can't be used together, steps with nothing to do, variables with a built-in name, and broken templates, before any of the recipe runs. Otherwise some of the recipe would be ignored
     /// </summary>
     public static class RecipeChecker
     {
@@ -30,6 +30,9 @@ namespace PlainSequencer.SequenceRecipeLoader
         {
             if (!string.IsNullOrWhiteSpace(recipe.browser_channel) && !string.IsNullOrWhiteSpace(recipe.browser_executable_path))
                 yield return "The recipe has browser_channel and browser_executable_path. They both choose the browser, so only use one";
+
+            foreach (var problem in FindTemplateProblems(recipe))
+                yield return $"The recipe {problem}";
         }
 
         private static IEnumerable<string> FindProblems(List<SequenceItem> sequence, string place)
@@ -73,7 +76,18 @@ namespace PlainSequencer.SequenceRecipeLoader
 
             foreach (var problem in FindVariableNames(item).Select(BuiltInNames.FindProblem).Where(problem => problem is not null).Distinct())
                 yield return $"has {problem}";
+
+            foreach (var problem in FindTemplateProblems(item))
+                yield return problem;
         }
+
+        /// <summary>A mistake in one that is only for show never fails a step, so it doesn't stop the recipe either</summary>
+        private static IEnumerable<string> FindTemplateProblems(object settings)
+            => RecipeTemplates.In(settings)
+                .Where(template => !template.IsOnlyForShow)
+                .Select(template => (template.Setting, Mistake: ScribanUtil.FindMistake(template.Text)))
+                .Where(found => found.Mistake is not null)
+                .Select(found => $"has a broken template in {found.Setting}, at {found.Mistake}");
 
         /// <summary>Whether its file is there, and any good, is for SideRecipes</summary>
         private static IEnumerable<string> FindSideRecipeProblems(SideRecipe side)

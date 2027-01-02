@@ -145,24 +145,28 @@ end{{end}}";
 
 	public class SequenceItem
 	{
+		[TextIs(TextKind.Plain)]
 		public string name { get; set; }
 
 
 		/// <summary>
 		/// An emoji for this step in the sequence diagram, web page and graph. It goes before its name, and is the same for every item of a fan out, so it isn't a template
 		/// </summary>
+		[TextIs(TextKind.Plain)]
 		public string display_icon { get; set; }
 		/// <summary>
 		/// A scriban template for what to call this step in the web page and graph, instead of its name, such as weather in {{model.city}}.
 		/// In the sequence diagram it's the title of the step's notes, as each name there has a line of its own.
 		/// It has the same as a breadcrumb has. It's only filled in once, as the step starts, so there is no this_model. If it's blank or has a mistake, the name is used
 		/// </summary>
+		[TextIs(TextKind.OnlyForShow)]
 		public string display_title { get; set; }
 		/// <summary>
 		/// A scriban template for the text on the arrow into this step, and for what the web page calls each item if this step fans out.
 		/// By default it sums up the model. It has the same as display_title has, and a mistake in it gives the default.
 		/// With --no-expandable, and in the diagrams of fails, the arrow has all of the model instead
 		/// </summary>
+		[TextIs(TextKind.OnlyForShow)]
 		public string display_model_title { get; set; }
 		/// <summary>
 		/// True to leave this step out of the sequence diagram, web page and graph, and join the arrows around it. It still runs, and is still counted.
@@ -175,10 +179,14 @@ end{{end}}";
 		/// Scriban templates for the lines in the progress output when this step starts, and when it fails, succeeds or is skipped.
 		/// In these, breadcrumb is the breadcrumb of the http, run, load etc below, after which item of a fan out this is.
 		/// </summary>
+		[TextIs(TextKind.OnlyForShow)]
 		public string start_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Started";
+		[TextIs(TextKind.OnlyForShow)]
 		public string fail_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Failed";
+		[TextIs(TextKind.OnlyForShow)]
 		public string success_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Success";
 		/// <summary>The only line for a step that is skipped. See <see cref="skip_if"/></summary>
+		[TextIs(TextKind.OnlyForShow)]
 		public string skip_breadcrumb { get; set; } = "{{run_id}} - {{breadcrumb}} - Skipped";
 
 
@@ -203,6 +211,7 @@ end{{end}}";
 		/// fast-backoff (starts at a tenth of a second, up to 2 seconds)
 		/// auto/null (slow backoff if 5 retries or less, else fast backoff)
 		/// </summary>
+		[TextIs(TextKind.Plain)]
 		public string retry_type;
         		
 		/// <summary>
@@ -275,6 +284,7 @@ end{{end}}";
 		public string new_model_template { get; set; }
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
+        [TextIs(TextKind.OnlyForShow)]
         public string breadcrumb { get; set; } = "{{settings.name}}";
     }
 
@@ -284,11 +294,13 @@ end{{end}}";
 		/// <summary>
 		/// The other recipe's yaml or json file, relative to the folder of the recipe that this is in. It isn't a template, so that it can be loaded and checked before anything runs
 		/// </summary>
+		[TextIs(TextKind.Plain)]
 		public string file { get; set; }
 		/// <summary>
 		/// What the other recipe has as its args, such as {{args.city}}. The values are scriban templates, and are always text, the same as --args are.
 		/// It doesn't have this recipe's own args or variables, unless they are given here
 		/// </summary>
+		[TextIs(TextKind.PlainKeys)]
 		public NamedStringList args { get; set; }
 
 		/// <summary>The file, once it has been loaded. Not public, so that it isn't a setting</summary>
@@ -303,6 +315,7 @@ end{{end}}";
 	{
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.recipe.file}}";
 	}
 
@@ -312,6 +325,7 @@ end{{end}}";
 	/// </summary>
 	public class Fork : SideRecipe, IStepSettings
 	{
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.fork.file}}";
 	}
 
@@ -338,6 +352,7 @@ end{{end}}";
 		/// The pieces are in the order of the fan outs' lists, whichever finished first, with nothing between them. A retry replaces its own piece
 		/// </summary>
 		public bool is_append { get; set; }
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.save.filename}}";
 	}
 
@@ -355,6 +370,7 @@ end{{end}}";
 
 		// combined with the step's start_breadcrumb, fail_breadcrumb and success_breadcrumb
 		// TODO: add IsPass and FailMessage to the template model
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}}";
 		/// <summary>
 		/// Extra detail for the error when the check fails
@@ -376,6 +392,7 @@ end{{end}}";
 		/// </summary>
 		public string exec { get; set; }
 		public string args { get; set; }
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.run.exec}}";
 		/// <summary>
 		/// True to not fail when the exit code isn't zero
@@ -403,6 +420,7 @@ end{{end}}";
 		/// <summary>
 		/// Python to run. It isn't a template, because python uses braces itself
 		/// </summary>
+		[TextIs(TextKind.Plain)]
 		public string code { get; set; }
 		/// <summary>
 		/// A python file to run, relative to the recipe's command_directory. A scriban template.
@@ -413,6 +431,7 @@ end{{end}}";
 		/// The Python to use, such as one in a virtual environment. A scriban template. By default it is the recipe's python_exec
 		/// </summary>
 		public string exec { get; set; }
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.python.file}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
@@ -451,6 +470,7 @@ end{{end}}";
 		/// A name to keep this step's cookies and local storage as, for later steps in this run. They are never saved to a file
 		/// </summary>
 		public string save_session { get; set; }
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.browser.url}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
@@ -555,6 +575,7 @@ end{{end}}";
 		/// <summary>
 		/// What to call it in the step's result
 		/// </summary>
+		[TextIs(TextKind.Plain)]
 		public string name { get; set; }
 	}
 
@@ -564,6 +585,7 @@ end{{end}}";
 		/// The variable that later steps can use for what was loaded. By default it is csv, json, text or binary, whichever was loaded.
 		/// The model is passed on as it was. Existing variables with the same name are overwritten by newer ones, but a built-in name such as model or step is an error.
 		/// </summary>
+		[TextIs(TextKind.Plain)]
 		public string variable_name;
 
         /* A load has one of these. More than one is an error, from RecipeChecker.cs */
@@ -585,6 +607,7 @@ end{{end}}";
 		public string binary { get; set; }
 		/* End of the kinds of file */
 
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.load.csv}}{{settings.load.json}}{{settings.load.text}}{{settings.load.binary}}";
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
@@ -606,6 +629,7 @@ end{{end}}";
 
 	public class Http : IStepSettingsWithSaves
 	{
+		[TextIs(TextKind.OnlyForShow)]
 		public string breadcrumb { get; set; } = "{{settings.name}} {{settings.http.url}}";
 		private string methodAsWritten;
 		/// <summary>
