@@ -46,7 +46,8 @@ namespace PlainSequencer.SideRuns
         }
 
         /// <param name="args">What the side recipe has as its args</param>
-        public async Task<SideRunResult> RunAsync(SequenceItemAbstract step, SideRecipe side, IReadOnlyDictionary<string, string> args, object model)
+        /// <param name="go">Which go this is, starting at 1, if the step is repeating it. Otherwise 0</param>
+        public async Task<SideRunResult> RunAsync(SequenceItemAbstract step, SideRecipe side, IReadOnlyDictionary<string, string> args, object model, int go = 0)
         {
             var sideOptions = new CommandLineOptions
             {
@@ -79,10 +80,11 @@ namespace PlainSequencer.SideRuns
             });
 
             var livePath = livePage.AddSideRun(sideLog);
-            log.StartSideRun(step, new SideRunRecord(side.file.Trim(), sideLog.Record, livePath));
+            var dropped = log.StartSideRun(step, new SideRunRecord(side.file.Trim(), sideLog.Record, livePath, go));
+            livePage.DropSideRun(dropped?.LivePath);
             try
             {
-                return await sideScope.Resolve<Application>().RunSideAsync(side, model, new MainRun(session, step));
+                return await sideScope.Resolve<Application>().RunSideAsync(side, model, new MainRun(session, step, go));
             }
             finally
             {
@@ -110,15 +112,15 @@ namespace PlainSequencer.SideRuns
     {
         private readonly ISequenceSession session;
 
-        public MainRun(ISequenceSession session, SequenceItemAbstract step)
+        public MainRun(ISequenceSession session, SequenceItemAbstract step, int go)
         {
             this.session = session;
-            Place = step.Place;
+            Place = go == 0 ? step.Place : step.Place.InGo(go);
             // Says which run it is part of. The number is the step's, which nothing else has. The dash shows that it's a child. A dot would look like the start of a file's type, if it was at the end of a filename
             RunId = $"{session.RunId}-{step.UniqueNo}";
         }
 
-        /// <summary>Where the step that runs it is</summary>
+        /// <summary>Where the step that runs it is, and which go of it this is if it's repeated</summary>
         public PlaceInRun Place { get; }
         /// <summary>For a recipe that doesn't have a run_id of its own</summary>
         public string RunId { get; }

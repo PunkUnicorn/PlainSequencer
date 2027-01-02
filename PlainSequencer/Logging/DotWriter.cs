@@ -99,7 +99,8 @@ namespace PlainSequencer.Logging
                     step.Kind,
                     step.SideRun is null ? null : Shorten(HtmlDetailsWriter.SideRunSummary(step.SideRun)),
                     shape.ForEach is null ? null : Shorten($"for each of {shape.ForEach}"),
-                    shape.SkipIf is null ? null : Shorten($"skipped if {shape.SkipIf}")))}];");
+                    shape.SkipIf is null ? null : Shorten($"skipped if {shape.SkipIf}"),
+                    shape.RepeatUntil is null ? null : Shorten($"repeated until {shape.RepeatUntil}")))}];");
                 return;
             }
 

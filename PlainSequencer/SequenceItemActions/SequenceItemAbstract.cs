@@ -88,6 +88,7 @@ namespace PlainSequencer.SequenceItemActions
                 ["step"] = this,
                 ["peer_index"] = peerIndex,
                 ["fan_out_no"] = Place.FanOutNo,
+                ["repeat_no"] = Place.RepeatNo,
                 ["prev_settings"] = Parent?.SequenceItem,
                 ["prev_step"] = Parent,
                 ["next_settings"] = NextSequenceItems,
@@ -167,18 +168,31 @@ namespace PlainSequencer.SequenceItemActions
 
             try
             {
-                var answer = ScribanUtil.ScribanParse(sequenceItem.skip_if, MakeScribanModel()).Trim();
+                return IsTrue(nameof(sequenceItem.skip_if), sequenceItem.skip_if, MakeScribanModel());
+            }
+            catch (Exception e)
+            {
+                skipException = e;
+                return false;
+            }
+        }
+
+        /// <summary>Works out a setting that is a condition, where blank is false. It throws if the answer is anything else, or there isn't one</summary>
+        protected bool IsTrue(string setting, string template, object scribanModel)
+        {
+            try
+            {
+                var answer = ScribanUtil.ScribanParse(template, scribanModel).Trim();
                 if (answer.Length == 0)
                     return false;
 
-                return bool.TryParse(answer, out var isSkipped)
-                    ? isSkipped
+                return bool.TryParse(answer, out var isTrue)
+                    ? isTrue
                     : throw new InvalidOperationException($"it has to give true, false or blank, but gave '{answer}'");
             }
             catch (Exception e)
             {
-                skipException = new InvalidOperationException($"Couldn't work out the skip_if of '{Name}': {e.Message}\nskip_if: {sequenceItem.skip_if}", e);
-                return false;
+                throw new InvalidOperationException($"Couldn't work out the {setting} of '{Name}': {e.Message}\n{setting}: {template}", e);
             }
         }
 
@@ -209,7 +223,7 @@ namespace PlainSequencer.SequenceItemActions
         }
 
         /// <summary>Adds this_model, for templates that are used once this step has its result</summary>
-        private Dictionary<string, object> WithThisModel(IDictionary<string, object> scribanModel)
+        protected Dictionary<string, object> WithThisModel(IDictionary<string, object> scribanModel)
             => new Dictionary<string, object>(scribanModel) { ["this_model"] = ActionResult };
 
         /// <summary>Does the save and saves inside this step's section. Set the ActionResult first, as it is the templates' this_model</summary>

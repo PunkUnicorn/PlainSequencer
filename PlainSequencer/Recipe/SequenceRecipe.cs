@@ -108,8 +108,8 @@ end{{end}}";
             args = the command line's --args, with any from --args-file, by name, such as args.output
             model = model from the previous step, or from stdin for the first step with --stdin-model. In the fail hole's first step, it is all of this as the failed step had it,
                 such as model.step.fail_message
-            this_model = this step's result, which the next step gets as its model. Only in new_variables, and in the save and saves
-                of an http, run, load, check, transform, python or browser, as the other templates are used before there is a result
+            this_model = this step's result, which the next step gets as its model. Only in new_variables, a repeat_until, and in the save and saves
+                of an http, run, load, check, transform, python, browser or recipe, as the other templates are used before there is a result
             response = the http response. Only in the save and saves of an http, see there
             settings = this step's settings, as they are in the recipe, such as .name or .http.url
             step = what happened in this step, such as
@@ -118,6 +118,8 @@ end{{end}}";
             peer_index = fan out index to separate many instances of the same sequence item. Starts at 1, or is 0 without a fan out
             fan_out_no = which item this is, in every step after a fan out too, such as 3, or 2-1 for the first item inside the second. Blank without a fan out.
                 It's text, and goes by the lists' order, so it's the same every run if they are. In the fail hole, it is the failed step's
+            repeat_no = which go this is, as a number from 1, in every step of a recipe that is run with repeat_until, and in the repeat_until itself. 0 anywhere else.
+                Recipes that are run from there have the same one, unless they are repeated themselves
             prev_settings = the same as settings, for the step behind us
             prev_step = the same as step, for the step behind us
             next_settings = the settings of each step after this one, as a list
@@ -313,6 +315,21 @@ end{{end}}";
 	/// </summary>
 	public class RecipeStep : SideRecipe, IStepSettingsWithSaves
 	{
+		/// <summary>
+		/// A scriban template. The other recipe runs again and again until this gives true, such as {{this_model.status == "ready"}}. False or blank is another go, and anything else is a fail.
+		/// It's worked out after each go, so there is always at least one. In it, this_model is that go's result, repeat_no is which go it was, and model is still what this step was given.
+		/// Each go's model is the result of the one before, and the args are the same every time. The last go's result is this step's.
+		/// A go that fails isn't repeated, and fails this step. A retry then starts again from the first go
+		/// </summary>
+		public string repeat_until { get; set; }
+		/// <summary>
+		/// The most goes that repeat_until can have, including the first. 100 if left out. If it still isn't true after that then this step fails, without a retry
+		/// </summary>
+		public int? max_repeats { get; set; }
+		/// <summary>
+		/// How long to wait before each go after the first, such as to not flood an API. There is no wait if left out
+		/// </summary>
+		public int? repeat_wait_seconds { get; set; }
 		public Save save { get; set; }
 		public List<Save> saves { get; set; }
 		[TextIs(TextKind.OnlyForShow)]

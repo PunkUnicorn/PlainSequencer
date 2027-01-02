@@ -137,8 +137,26 @@ namespace PlainSequencer.Logging
 
         public void DataInProgress(ISequenceItemAction item, string message, SequenceProgressLogLevel level) => Progress(item, message, level);
 
-        public void StartSideRun(ISequenceItemAction item, SideRunRecord sideRun)
-            => Change(item, step => step.SideRun = sideRun);
+        public SideRunRecord StartSideRun(ISequenceItemAction item, SideRunRecord sideRun)
+        {
+            SideRunRecord dropped = null;
+            Change(item, step =>
+            {
+                if (sideRun.Go > 1)
+                    step.EarlierGoes.Add(step.SideRun);
+                else
+                    step.EarlierGoes.Clear();
+
+                if (step.EarlierGoes.Count > StepRecord.MostEarlierGoes)
+                {
+                    dropped = step.EarlierGoes[0];
+                    step.EarlierGoes.RemoveAt(0);
+                }
+
+                step.SideRun = sideRun;
+            });
+            return dropped;
+        }
 
         public void EndSideRun(ISequenceItemAction item)
             => Change(item, step => step.SideRun.IsFinished = true);

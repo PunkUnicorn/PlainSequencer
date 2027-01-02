@@ -183,7 +183,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | Name | What it is |
 |---|---|
 | `model` | What the step was given, which is the previous step's result |
-| `this_model` | The step's own result. Only in its `new_variables` and saves, as there isn't one before that |
+| `this_model` | The step's own result. Only in its `new_variables`, saves and [`repeat_until`](#repeating-one-until-something-is-true), as there isn't one before that |
 | `args` | The command line's `--args`, such as `{{args.city}}`, and any [from a file](#values-from-a-file) or stdin |
 | Any variable | From the `new_variables` and loads of earlier steps, such as `{{csv}}` or `{{place.latitude}}` |
 | `read` | What earlier actions in the same `browser` step read. Only in its actions and saves |
@@ -203,6 +203,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 |---|---|
 | Most text settings in a step, such as `url`, `args`, `new_model_template`, `pass_template` or `skip_if` | The usual |
 | `new_variables`, and a save inside another kind of step | The usual, and `this_model` |
+| A `recipe` step's `repeat_until` | The usual, and `this_model`, which is the result of the go that has just ended. `repeat_no` is which go that was |
 | A save inside an `http` step | The usual, `this_model` and `response` |
 | A `browser` step's actions | The usual, and `read` |
 | A save inside a `browser` step | The usual, `this_model` and `read` |
@@ -229,6 +230,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `command_directory` | The folder that commands run in, as a full path |
 | `fan_out_no` | Which item this is, in every step after a fan out too, such as `2-1`. Blank without a fan out |
 | `peer_index` | Which item this is as a number, only in the step that fans out. 0 in any other |
+| `repeat_no` | Which go this is as a number, in a recipe that is [being repeated](#repeating-one-until-something-is-true). 0 in any other |
 | `unique_no` | This step's own number |
 | `settings` | This step's settings, as they are in the recipe, such as `{{settings.name}}` |
 | `step` | What happened in this step, such as `.model`, `.started`, `.fail_message`, `.is_skipped`, and `.action_result` once it has one. Also its place in the run, such as `.name`, `.peer_index`, `.peer_count` and `.parent` |
@@ -416,7 +418,7 @@ invite people to each->Result:
 There's no data yet, so the pictures say what the recipe does instead:
 
 - A step that fans out is there once, with where its list comes from, such as `for each of {{model.places}}`.
-- A step with a [`skip_if`](#skipping-a-step) has its condition, such as `skipped if {{model.total == 0}}`.
+- A step with a [`skip_if`](#skipping-a-step) has its condition, such as `skipped if {{model.total == 0}}`. So does one with a [`repeat_until`](#repeating-one-until-something-is-true), such as `repeated until {{this_model.is_ready}}`.
 - A step has its `name`, as its `display_title` could need data.
 - Opening a step shows its settings, as they are in the recipe. What a `browser` step types is only shown if it's a template, such as `{{args.password}}`, but any other secrets that are written in the recipe are there to see.
 - The `fail_hole` is in a group of its own.
@@ -449,6 +451,7 @@ There are hints for:
 - A template with a brace missing at the start, such as `{model.name}}`.
 - A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show).
 - `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`.
+- A [`repeat_until`](#repeating-one-until-something-is-true) that only uses `model`, so its answer never changes.
 - An `http` step with a `body` but no `method`.
 - A variable with the same name as something of Scriban's own, such as `date`.
 - Another recipe that uses `{{args.city}}`, when its step [doesn't give it](#what-the-other-recipe-gets) a `city`. There's no hint if it copes without one, as in `{{args.city ?? 'Rome'}}` or `{{if args.city}}`.
@@ -617,6 +620,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
+| A `repeat_until` that is blank, such as from `{{this_model.redy}}` | It counts as not true yet, so the other recipe [runs again](#repeating-one-until-something-is-true) until the limit |
+| A file that is saved by a recipe that's being repeated | Each go replaces the last one's, unless the filename has `{{repeat_no}}` in it, or the save has `is_append` |
 | `{{args.name}}` in another recipe, when its step doesn't [pass that one in](#what-the-other-recipe-gets) | It's blank, even if the main recipe has it |
 | `{{csv}}` in a `transform`, to pass its rows on as the model | Each row is a list of `key` and `value`, so `{{model.name}}` is blank. Use `fan_out_model: '{{csv}}'` instead, or `load` it in the other recipe |
 | A `load` in another recipe, when the main one has a `working_directory` | It looks in the main one's folder, unless the other recipe has its own. Use `{{start_directory}}/in.json` for a file that was there [before the run](#saving-in-the-same-folder) |
@@ -930,6 +935,7 @@ This is what it gets from the main recipe, and what it doesn't:
 | `working_directory` and `command_directory` | [The same](#saving-in-the-same-folder), unless it sets its own |
 | `{{run_id}}` | Its own, such as `3f9a1c07-4`. Pass in the main one's if it needs that |
 | `{{fan_out_no}}` | Carries on, so `2-1` is the first item there, inside the main recipe's second |
+| `{{repeat_no}}` | Carries on, unless the step [repeats it](#repeating-one-until-something-is-true), which starts again from 1 |
 | Names of saved files | Shared, so items [can't replace each other's](#names-that-items-share) |
 | The `fail_hole` | Not shared. It uses its own, and then the main recipe's runs too if the step fails |
 
@@ -1061,6 +1067,81 @@ Each party has a list of its own in the result, as only the fan out inside the o
 ```
 
 The files are `invitation 1-1.txt`, `invitation 1-2.txt` and `invitation 2-1.txt`. To run several parties at once, add [`fan_out_max_at_once`](#several-items-at-the-same-time).
+
+### Repeating one until something is true
+
+A `recipe` step with a `repeat_until` runs the other recipe again and again until that is true. This waits for an order to be ready:
+
+```yaml
+# wait.yml
+sequence:
+  - name: wait for the order
+    recipe:
+      file: get-order.yml
+      args:
+        - key: id
+          value: '{{args.id}}'
+      repeat_until: '{{this_model.status == "ready"}}'
+      repeat_wait_seconds: 5
+      max_repeats: 60
+  - name: save order
+    save:
+      filename: order.json
+```
+
+```yaml
+# get-order.yml
+sequence:
+  - name: get order
+    http:
+      method: get
+      url: 'https://example.com/orders/{{args.id}}'
+```
+
+| Setting | What it does | If left out |
+|---|---|---|
+| `repeat_until` | After each go, `true` stops, and `false` or blank has another go. Anything else fails the step | It runs once |
+| `max_repeats` | The most goes to have, including the first | 100 |
+| `repeat_wait_seconds` | How long to wait before each go after the first | No wait, so set it for an API |
+
+In `repeat_until`, `{{this_model}}` is the result of the go that has just ended. `{{model}}` is still what the step was given, so it never changes.
+
+- **There is always at least one go**, as it's only worked out after each one.
+- **Each go gets the last one's result as its model.** The first has what the step was given. The `args` are the same for every go, so use those for anything that all of them need. The last go's result is the step's.
+- **Running out of goes fails the step**, with the last go's result in the error. There's no retry, even with `max_retries`. With `is_continue_on_failure`, the next step gets that last result.
+- **A go that fails isn't repeated.** The step fails as usual, and any retry starts again from the first go.
+- **Each go replaces the files that the last one saved.** To keep them all, put `{{repeat_no}}` in the filename, which is which go it is, starting at 1. To put them all in one file, in order, use `is_append: true`. In a fan out, use `{{fan_out_no}}` too.
+
+As each go carries on from the last, it can also build something up. This doubles a number until it's big enough, and gives `128`:
+
+```yaml
+# double.yml
+sequence:
+  - name: start
+    transform:
+      new_model_template: '1'
+  - name: keep doubling
+    recipe:
+      file: double-once.yml
+      repeat_until: '{{this_model > 100}}'
+```
+
+```yaml
+# double-once.yml
+sequence:
+  - name: double it
+    transform:
+      new_model_template: '{{model * 2}}'
+      save:
+        filename: doubles.txt
+        is_append: true
+        content_template: |
+          Go {{repeat_no}} made {{this_model}}
+```
+
+The pictures have all of the goes as one step, with how many there were. The web pages only keep the last three.
+
+A `fork` can't be repeated, as it has no result to look at.
 
 ### Choosing between recipes
 
@@ -1249,7 +1330,7 @@ A value that is a single expression, like this one, keeps its type, so lists and
 | True or false | `'{{this_model.age > 17}}'` |
 | Data from text that is JSON | `'{{some_text \| object.from_json}}'` |
 
-`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check`, `transform`, `python` or `browser` step, for the filename, folder and content. The next step gets the same result as its `model`:
+`this_model` also works in the `save` and `saves` of an `http`, `run`, `load`, `check`, `transform`, `python`, `browser` or `recipe` step, for the filename, folder and content. The next step gets the same result as its `model`:
 
 ```yaml
   - name: get cat fact

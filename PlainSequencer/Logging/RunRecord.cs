@@ -134,6 +134,12 @@ namespace PlainSequencer.Logging
         /// <summary>The other recipe's run, if it's a recipe or fork step that has got that far. Otherwise null</summary>
         public SideRunRecord SideRun { get; set; }
 
+        /// <summary>More would make the web pages very big, as each is a whole page in a frame</summary>
+        internal const int MostEarlierGoes = 2;
+
+        /// <summary>If the other recipe is repeated, the last few goes before <see cref="SideRun"/>, in order. All of them have finished</summary>
+        public List<SideRunRecord> EarlierGoes { get; } = new List<SideRunRecord>();
+
         /// <summary>What the recipe says about it, if this is only the recipe's shape. Otherwise null</summary>
         public ShapeRecord Shape { get; init; }
 
@@ -147,7 +153,10 @@ namespace PlainSequencer.Logging
     /// <summary>A run of another recipe, as part of a step</summary>
     public class SideRunRecord
     {
-        public SideRunRecord(string file, RunRecord run, string livePath = null) => (File, Run, LivePath) = (file, run, livePath);
+        public SideRunRecord(string file, RunRecord run, string livePath = null, int go = 0) => (File, Run, LivePath, Go) = (file, run, livePath, go);
+
+        /// <summary>Which go this is, starting at 1, if the step is repeating it. Otherwise 0</summary>
+        public int Go { get; }
 
         /// <summary>Where to watch it while it runs, on the same site as the main run's --live page, or null</summary>
         public string LivePath { get; }

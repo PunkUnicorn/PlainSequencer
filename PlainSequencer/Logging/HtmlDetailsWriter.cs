@@ -98,7 +98,7 @@ namespace PlainSequencer.Logging
                 WriteData($"New variable {variable.Key}", variable.Value);
         }
 
-        /// <summary>Its page, in a frame. It's all in this page, as a frame of another file would need that to be kept too, and the page's policy blocks it</summary>
+        /// <summary>The run that the step is on, or for a repeat that has finished, its last few goes</summary>
         private void WriteSideRun(StepRecord step)
         {
             if (step.SideRun is not { } side)
@@ -112,9 +112,30 @@ namespace PlainSequencer.Logging
                 return;
             }
 
+            if (side.Go == 0)
+            {
+                WriteFrame(side, $"The {(side.Run.IsShape ? "shape" : "run")} of {side.File}");
+                return;
+            }
+
+            // Otherwise they would come and go as each go starts and ends
+            if (step.Finished is null)
+                return;
+
+            // The last one is why it stopped
+            var goes = step.EarlierGoes.Append(side).Reverse().ToArray();
+            if (goes.Length < side.Go)
+                html.Append($"<p>It had {CountGoes(side.Go)}. These are the last {goes.Length}, with the latest first</p>");
+            foreach (var go in goes)
+                WriteFrame(go, $"Go {go.Go} of {go.File}");
+        }
+
+        /// <summary>A side run's page, in a frame. It's all in this page, as a frame of another file would need that to be kept too, and the page's policy blocks it</summary>
+        private void WriteFrame(SideRunRecord side, string title)
+        {
+            title = Encode(Hide(title));
             // Everything in it has been hidden and encoded already. This is only so that it can be in an attribute
             var page = HtmlWriter.Write(side.Run, secrets).Replace("&", "&amp;").Replace("\"", "&quot;");
-            var title = $"The {(side.Run.IsShape ? "shape" : "run")} of {Encode(Hide(side.File))}";
             html.Append($"<h3>{title}</h3><iframe class=\"side-run\" title=\"{title}\" sandbox=\"allow-scripts\" loading=\"lazy\" srcdoc=\"{page}\"></iframe>");
         }
 
@@ -122,11 +143,14 @@ namespace PlainSequencer.Logging
         internal static string SideRunSummary(SideRunRecord side)
         {
             if (!side.IsFinished)
-                return side.File;
+                return side.Go == 0 ? side.File : $"{side.File}, go {side.Go}";
 
             var steps = side.Run.Steps.Where(step => !step.IsInFailHole).ToArray();
-            return $"{side.File}, {Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}";
+            var goes = side.Go switch { 0 => "", 1 => "1 go with ", _ => $"{CountGoes(side.Go)}, the last with " };
+            return $"{side.File}, {goes}{Count(steps.Length, "step")}{DrawnSteps.CountLeftOut(steps)}";
         }
+
+        internal static string CountGoes(int count) => count == 1 ? "1 go" : $"{count} goes";
 
         /// <summary>Without how long it has taken, so that this only changes when something happens</summary>
         internal static string RunningSummary(StepRecord[] steps)
@@ -164,8 +188,10 @@ namespace PlainSequencer.Logging
         /// <summary>The name to find it by in the recipe, if its title is shown instead</summary>
         protected string NameIfTitled(StepRecord step) => step.Title is null || step.Title == step.Name ? "" : $"{Encode(Hide(step.Name))}, ";
 
-        /// <summary>Such as ", skipped if {{model.total == 0}}", or blank</summary>
-        protected string SkipIf(StepRecord step) => step.Shape?.SkipIf is string skipIf ? $", skipped if {Encode(DataSnapshot.Shorten(Hide(skipIf)))}" : "";
+        /// <summary>Such as ", skipped if {{model.total == 0}}", or ", repeated until {{this_model.is_ready}}", or both, or blank</summary>
+        protected string Conditions(StepRecord step) => Condition("skipped if", step.Shape?.SkipIf) + Condition("repeated until", step.Shape?.RepeatUntil);
+
+        private string Condition(string what, string template) => template is null ? "" : $", {what} {Encode(DataSnapshot.Shorten(Hide(template)))}";
 
         protected static string Tries(StepRecord step) => step.Attempts.Count > 1 ? $", {step.Attempts.Count} tries" : "";
 
