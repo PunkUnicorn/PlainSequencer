@@ -2287,7 +2287,7 @@ The next three use [other recipes](#using-other-recipes), whose files start with
 - `PlainSequencer/test4.yaml` is a very small zoo. It finds a picture of a dog, a fox and a duck, and writes a sign for each. On the way, a `fork` step downloads each picture and puts it in an album.
 - `PlainSequencer/test5.yaml` is a comedy night, with three acts, a heckler and a poster. It has both kinds of step, and a `skip_if` to leave out the heckler, who can be quite rude: `--args is_polite=true`.
 
-`PlainSequencer/test6.yaml` plans your long weekends. It finds the next public holidays, and works out which days to book off work to join each one to a weekend. Then it checks whether your boss's country is on holiday too, and writes a leave request for each. It's an example of [working with dates](#working-with-dates), and does other countries too: `--args country=US,zone=America/New_York,boss=GB`.
+`PlainSequencer/test6.yaml` plans your long weekends. It finds the next public holidays, and works out which days to book off work to join each one to a weekend. Then it checks whether your boss's country is on holiday too, and writes a leave request for each. It's an example of [working with dates](#working-with-dates), and does other countries too: `--args country=US zone=America/New_York boss=GB`.
 
 They are a good way to try [`--draw-recipe`](#drawing-a-recipe-without-running-it), `--live` and `--html-file`:
 

@@ -530,7 +530,7 @@ namespace TestsOpen
             result.Error.Should().BeEmpty("the real APIs should all answer. If one is down or has changed, that isn't a PlainSequencer bug");
             SavedFiles().Should().NotBeEmpty();
             foreach (var request in SavedFiles().Values)
-                request.Should().MatchRegex(@"^\S.*, (in \d+ days|right now)\n\d+ days off, from \w+day \d+ \w+ \d{4}\nBack at work on \w+day \d+ \w+ \d{4}\n\S.*\nThe boss is \S");
+                request.Should().MatchRegex(@"^\S.*, (in \d+ days|right now)\n\d+ days off, from \w+day \d+ \w+ \d{4}\nBack at work on \w+day \d+ \w+ \d{4}\n\S.*\nThe boss (is off for|has to work) \S");
         }
 
         #endregion

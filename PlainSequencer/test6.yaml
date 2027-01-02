@@ -13,7 +13,7 @@ name: the long weekend planner
 #   date.to_string   writes a date, such as "%F" for 2027-03-26, or "%A %d %B" for Friday 26 March
 #   { a - b }.days   how many days are between two dates
 #
-# For another country: --args country=US,zone=America/New_York,boss=GB
+# For another country: --args country=US zone=America/New_York boss=GB
 
 working_directory: "{{args.output ?? 'runoutput'}}/{{run_id}}"
 client_timeout_seconds: 30
