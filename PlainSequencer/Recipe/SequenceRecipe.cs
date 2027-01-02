@@ -110,7 +110,7 @@ end{{end}}";
                 such as model.step.fail_message
             this_model = this step's result, which the next step gets as its model. Only in new_variables, repeat_until and repeat_model, and in the save and saves
                 of an http, run, load, check, transform, python, browser, recipe or ask, as the other templates are used before there is a result
-            response = the http response. Only in the save and saves of an http, see there
+            response = the http response. Only in an http step, in the same places as this_model. See Http below
             settings = this step's settings, as they are in the recipe, such as .name or .http.url
             step = what happened in this step, such as
                 .model (what it was given), .action_result, .is_fail, .fail_message, .started, .action_execute_count
@@ -729,12 +729,19 @@ end{{end}}";
 		/// Sent with any method, even get
 		/// </summary>
 		public string body { get; set; }
+		/// <summary>
+		/// The statuses that the reply can have, such as 404 to check that something isn't there. Any other fails the step, even a 200.
+		/// A status, all of a kind such as 4xx, a list of those, or any. If left out or blank, it's any success, which is 200 to 299.
+		/// A single expression can give a list too, and text can have several with commas between them
+		/// </summary>
+		public OneOrMore expect_status { get; set; }
 		// save is processed then also so are saves if any or all are populated.
-		// Their templates also have this_model, and response:
+		// Their templates also have this_model and response, as do new_variables, repeat_until, repeat_model and display_image in the same step:
+		//   response.status, such as 200 or 404
 		//   response.status_code, such as OK or NotFound
 		//   response.reason_phrase
 		//   response.is_success_status_code
-		//   response.headers
+		//   response.headers, by name in lower case, such as response.headers.location or response.headers["retry-after"]
 		//   response.content_length
 		//   response.content, the same as this_model
 		//   response.request_message, a dotnet HttpRequestMessage, such as response.request_message.request_uri

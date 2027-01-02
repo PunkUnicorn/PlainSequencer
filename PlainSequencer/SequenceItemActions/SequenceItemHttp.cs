@@ -8,6 +8,8 @@ using PlainSequencer.SequenceItemSupport;
 using PlainSequencer.Stuff;
 using PlainSequencer.Stuff.Interfaces;
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -22,6 +24,12 @@ namespace PlainSequencer.SequenceItemActions
     {
         /// <summary>For all but the values of headers, so that every retry sends the same request</summary>
         private object requestModel;
+
+        /// <summary>Null for any that is a success</summary>
+        private ExpectedStatus expectedStatus;
+
+        /// <summary>What templates have as response. Null until there is a reply</summary>
+        private HttpReply response;
 
         public string WorkingMethod { get; private set; }
         public string WorkingUri { get; private set; }
@@ -45,6 +53,24 @@ namespace PlainSequencer.SequenceItemActions
             // RecipeChecker finds the others before anything runs, but not a method that comes from a template
             if (FindMethodProblem(WorkingMethod) is string problem)
                 throw new InvalidOperationException($"'{Name}' {problem}");
+
+            expectedStatus = ExpectedStatus.Parse((sequenceItem.http.expect_status ?? new()).SelectMany(ParseExpectStatus));
+        }
+
+        /// <summary>One expression can give a list</summary>
+        private IEnumerable<string> ParseExpectStatus(string template)
+        {
+            var answer = ScribanUtil.ScribanEvaluate(template ?? "", requestModel);
+            return (answer as IEnumerable<object> ?? new[] { answer }).Select(status => Convert.ToString(status, CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>Also adds response, for the same templates as this_model</summary>
+        protected override Dictionary<string, object> WithThisModel(IDictionary<string, object> scribanModel)
+        {
+            var retval = base.WithThisModel(scribanModel);
+            if (response is not null)
+                retval["response"] = response;
+            return retval;
         }
 
         /// <returns>What is wrong with a method, without any template left in it, or null if it's fine</returns>
@@ -66,17 +92,22 @@ namespace PlainSequencer.SequenceItemActions
 
         protected override async Task AttemptAsync(CancellationToken cancelToken)
         {
+            // Otherwise an attempt with no reply would look as if it had the last one's
+            response = null;
+
             // Every attempt needs its own request, a HttpRequestMessage can only be sent once
             var httpResponse = await HttpClientProvider.Client.SendAsync(MakeRequest(), cancelToken);
-            if (!httpResponse.IsSuccessStatusCode)
+            if (FindStatusProblem(httpResponse) is string failMessage)
             {
-                var failMessage = $"Http response status code: {httpResponse.StatusCode}";
                 if (IsRetryLeft)
                     throw new HttpRequestException(failMessage);
 
                 // Doesn't throw, so that the reply is still saved
                 Fail(failMessage);
             }
+            // Otherwise a 404 that is a success could look like a mistake in the pictures
+            else if (expectedStatus is not null)
+                logProgress.DataInProgress(this, $"The status was {Describe(httpResponse)}, as expected", SequenceProgressLogLevel.Brief);
 
             FixCharset(httpResponse.Content.Headers.ContentType);
             var contentLength = httpResponse.Content.Headers.ContentLength ?? 0;
@@ -88,8 +119,22 @@ namespace PlainSequencer.SequenceItemActions
             logProgress.DataInProgress(this, $" received {BytesResponse.Length} bytes...", SequenceProgressLogLevel.Diagnostic);
             ActionResult = GetResponseItems(logProgress, this, TextResponse);
 
-            await SaveResponseAsync(httpResponse, contentLength);
+            response = MakeResponse(httpResponse, contentLength);
+            await DoInlineSavesAsync(sequenceItem.http, TextResponse, BytesResponse, MakeScribanModel());
         }
+
+        /// <returns>Why the reply's status fails the step, or null if it doesn't</returns>
+        private string FindStatusProblem(HttpResponseMessage httpResponse)
+        {
+            if (expectedStatus is null)
+                return httpResponse.IsSuccessStatusCode ? null : $"Http response status code: {httpResponse.StatusCode}";
+
+            return expectedStatus.Has((int)httpResponse.StatusCode) ? null : $"Expected a status of {expectedStatus}, but it was {Describe(httpResponse)}";
+        }
+
+        /// <summary>Such as 404 NotFound, or only the number if dotnet has no name for it</summary>
+        private static string Describe(HttpResponseMessage httpResponse)
+            => Enum.IsDefined(httpResponse.StatusCode) ? $"{(int)httpResponse.StatusCode} {httpResponse.StatusCode}" : $"{(int)httpResponse.StatusCode}";
 
         /// <summary>Otherwise a reply with a charset that dotnet doesn't know fails the step, such as the common mistake of utf8 instead of utf-8</summary>
         private static void FixCharset(MediaTypeHeaderValue contentType)
@@ -185,21 +230,25 @@ namespace PlainSequencer.SequenceItemActions
             return request;
         }
 
-        private async Task SaveResponseAsync(HttpResponseMessage httpResponse, long contentLength)
+        private HttpReply MakeResponse(HttpResponseMessage httpResponse, long contentLength) => new()
         {
-            var saveModel = MakeScribanModel();
-            saveModel.Add("response", new
-            {
-                httpResponse.StatusCode,
-                httpResponse.Headers,
-                httpResponse.ReasonPhrase,
-                httpResponse.IsSuccessStatusCode,
-                httpResponse.RequestMessage,
-                ContentLength = contentLength,
-                Content = ActionResult
-            });
+            Status = (int)httpResponse.StatusCode,
+            StatusCode = httpResponse.StatusCode,
+            Headers = MakeHeaders(httpResponse),
+            ReasonPhrase = httpResponse.ReasonPhrase,
+            IsSuccessStatusCode = httpResponse.IsSuccessStatusCode,
+            RequestMessage = httpResponse.RequestMessage,
+            ContentLength = contentLength,
+            Content = ActionResult
+        };
 
-            await DoInlineSavesAsync(sequenceItem.http, TextResponse, BytesResponse, saveModel);
+        /// <summary>In lower case, as servers differ, and a copy of it in a variable wouldn't ignore the case</summary>
+        private static Dictionary<string, object> MakeHeaders(HttpResponseMessage httpResponse)
+        {
+            var headers = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            foreach (var header in httpResponse.Headers.Concat(httpResponse.Content.Headers))
+                headers[header.Key.ToLowerInvariant()] = string.Join(", ", header.Value);
+            return headers;
         }
     }
 }

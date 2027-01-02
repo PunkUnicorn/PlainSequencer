@@ -2,6 +2,7 @@
 using PlainSequencer.Recipe;
 using PlainSequencer.SequenceItemActions;
 using PlainSequencer.SequenceItemSupport;
+using PlainSequencer.Stuff;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -70,6 +71,10 @@ namespace PlainSequencer.SequenceRecipeLoader
 
             if (FindMethodProblem(item?.http) is string methodProblem)
                 yield return methodProblem;
+
+            // What a template gives is checked when the step runs
+            if (ExpectedStatus.FindProblem((item?.http?.expect_status ?? new()).Where(text => !(text ?? "").Contains("{{"))) is string statusProblem)
+                yield return statusProblem;
 
             if (IsOnlyText(item?.skip_if))
                 yield return $"has a skip_if of {item.skip_if.Trim()}, which is only text. Put it in braces, as in '{{{{model.total == 0}}}}'";

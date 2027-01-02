@@ -242,7 +242,7 @@ namespace PlainSequencer.SequenceItemActions
         }
 
         /// <summary>Adds this_model, for templates that are used once this step has its result</summary>
-        protected Dictionary<string, object> WithThisModel(IDictionary<string, object> scribanModel)
+        protected virtual Dictionary<string, object> WithThisModel(IDictionary<string, object> scribanModel)
             => new Dictionary<string, object>(scribanModel) { ["this_model"] = ActionResult };
 
         /// <summary>Does the save and saves inside this step's section. Set the ActionResult first, as it is the templates' this_model</summary>
