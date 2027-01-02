@@ -552,7 +552,7 @@ Choose emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Ol
       code: |
         import matplotlib.pyplot as plt
         plt.bar(['Mon', 'Tue', 'Wed'], [3, 7, 5])
-        plt.savefig('chart.png')
+        plt.savefig(f'{working_directory}/chart.png')
 ```
 
 It can also be a list:
@@ -563,7 +563,9 @@ It can also be a list:
       - 'after {{model.version}}.png'
 ```
 
-- **The folder:** filenames are relative to the recipe's `working_directory`, the same as for a `load`. But `python` and `run` steps start in the `command_directory`. If the recipe sets either of them, the code above and `display_image` look in different folders. Put `command_directory: '{{working_directory}}'` at the top of the recipe to have them both in one folder, or use `display_image: '{{command_directory}}/chart.png'`.
+- **The folder:** filenames are relative to the recipe's `working_directory`, the same as for a `load`. But `python` and `run` steps start in the `command_directory`, so if the recipe sets either of those, a plain `chart.png` in the code could be in a different folder. There are two ways to have them match:
+  - Give the code the full path. In a `python` step that's `working_directory`, as above. For a `run` step, pass it in the `args`, such as `args: draw.py "{{working_directory}}/chart.png"`. There it's blank if the recipe doesn't set one.
+  - Or run everything in the same folder, with `command_directory: '{{working_directory}}'` at the top of the recipe. Then `chart.png` is enough, but the programs and Python files are looked for there too.
 - **When:** it's worked out once the step has finished, so it can use the result, as in `'{{this_model.charts}}'`, which can be a list. After a [repeat](#repeating-a-step), it's only for the last go.
 - **If the step fails:** the image is still shown, as it can help to explain why.
 - **If there's a problem:** a file that is missing or isn't an image gives a note in the page, and so does a mistake in the template. None of them fail the step. A blank filename shows nothing.
@@ -1728,6 +1730,7 @@ The code must set `result`, which is the step's result. It can be anything that 
 - `model`, the same as in templates
 - `args`, the command line's `--args`, and any [from a file](#values-from-a-file) or stdin, such as `args["min_age"]`. These are always text, so use `int(args["min_age"])` for a number.
 - `variables`, from the `new_variables` and loads of earlier steps, such as `variables["place"]`
+- `working_directory`, the full path of the folder for [saves and loads](#settings-for-longer-sequences), such as `open(f"{working_directory}/notes.txt", "w")`. The code itself runs in the `command_directory`. If the recipe doesn't set a `working_directory`, it's where you started PlainSequencer
 
 Anything it prints goes in the diagram, and in the progress with `--verbose`, but never in the result. An error fails the step, and says which line it was on.
 
@@ -1808,7 +1811,7 @@ You do a few things yourself that a `python` step does for you:
 | | `python` step | `run` step |
 |---|---|---|
 | Getting the model | `model` is already there | Read it from stdin, as JSON. Stdin is empty if there's no model |
-| Getting `--args` and variables | `args` and `variables` are already there | Put them in the step's `args`, such as `"{{args.city}}"`. Without the quotes, `New York` would be two arguments |
+| Getting `--args`, variables and the `working_directory` | `args`, `variables` and `working_directory` are already there | Put them in the step's `args`, such as `"{{args.city}}"`. Without the quotes, `New York` would be two arguments |
 | Giving the result | Set `result` | Print it. If it's JSON, the next step gets it as data |
 | Printing anything else | Kept out of the result | Goes in the result, so print it to stderr instead |
 | Keeping every alphabet | Done for you | Python 3 on Windows needs `-X utf8`, as in `args: -X utf8 old_script.py`. In Python 2, encode any text that you print, such as `print(text.encode("utf-8"))`. What `json.dumps` gives is safe as it is. On Windows, Python 2 also can't read every alphabet from the step's `args`, so give it that text in the model instead |

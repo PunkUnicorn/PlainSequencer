@@ -72,6 +72,10 @@ namespace PlainSequencer.SequenceItemActions
             foreach (var argument in new[] { "-X", "utf8", "-c", wrapper.Value })
                 startInfo.ArgumentList.Add(argument);
 
+            // Unlike in templates it's never blank, as python runs in the command_directory, so a blank one would mean that instead
+            var workingDirectory = Path.GetFullPath(InWorkingDirectory(""), session.StartDirectory);
+            Directory.CreateDirectory(workingDirectory);
+
             var input = JsonConvert.SerializeObject(new
             {
                 name = Name,
@@ -79,7 +83,8 @@ namespace PlainSequencer.SequenceItemActions
                 file,
                 model,
                 args = GetArgs(commandLineOptions) ?? new Dictionary<string, string>(),
-                variables = GetVariablesAsJson()
+                variables = GetVariablesAsJson(),
+                working_directory = workingDirectory
             });
 
             ProcessRunner.Result process;

@@ -442,6 +442,7 @@ end{{end}}";
 	///   model, the same as in templates
 	///   args, the command line's --args, with any from --args-file, by name, such as args["output"]. These are always text
 	///   variables, from the new_variables and loads of earlier steps, by name, such as variables["csv"]
+	///   working_directory, the full path of the folder for saves and loads. They run in the command_directory instead. It's the start_directory if the recipe doesn't have one
 	/// They must set result, which is this step's result. It has to be something that json can hold, such as a list, a dictionary, text or a number.
 	/// Anything printed goes in the step's notes, and an error fails the step
 	/// </summary>
