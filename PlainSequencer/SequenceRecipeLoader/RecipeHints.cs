@@ -127,7 +127,7 @@ namespace PlainSequencer.SequenceRecipeLoader
             foreach (var template in RecipeTemplates.In(settings))
             {
                 if (template.IsOnlyForShow && ScribanUtil.FindMistake(template.Text) is string mistake)
-                    yield return $"has a broken template in {template.Setting}, so its default is used instead. It's at {mistake}";
+                    yield return $"has a broken template in {template.Setting}, so {(IsDisplayImage(template.Setting) ? "there's no image to show" : "its default is used instead")}. It's at {mistake}";
 
                 foreach (var text in ScribanUtil.FindPlainText(template.Text).SelectMany(text => missingBrace.Matches(text)).Select(match => match.Value).Distinct())
                     yield return $"has {text} in {template.Setting}, which is only text. It needs another {{ at the start to be a template";
@@ -154,6 +154,9 @@ namespace PlainSequencer.SequenceRecipeLoader
 
         private IEnumerable<string> Usual => BuiltInNames.All.Except(BuiltInNames.OnlyInSome).Concat(variables);
 
+        /// <summary>Each one in the list is a setting of its own</summary>
+        private static bool IsDisplayImage(string setting) => setting.StartsWith($"{nameof(SequenceItem.display_image)}[");
+
         /// <summary>The names that a step's setting has, such as http.saves[0].filename</summary>
         private IEnumerable<string> InAStep(string setting)
         {
@@ -162,7 +165,7 @@ namespace PlainSequencer.SequenceRecipeLoader
             var isForTheLine = Regex.IsMatch(setting, @"^(\w+_breadcrumb|display_title|display_model_title)$");
 
             return Usual
-                .Concat(isSaveInside || setting.StartsWith("new_variables[") || setting is nameof(SequenceItem.repeat_until) or nameof(SequenceItem.repeat_model) ? new[] { "this_model" } : Array.Empty<string>())
+                .Concat(isSaveInside || setting.StartsWith("new_variables[") || IsDisplayImage(setting) || setting is nameof(SequenceItem.repeat_until) or nameof(SequenceItem.repeat_model) ? new[] { "this_model" } : Array.Empty<string>())
                 .Concat(isSaveInside && setting.StartsWith("http.") ? new[] { "response" } : Array.Empty<string>())
                 .Concat(setting.StartsWith("browser.actions[") || (isSaveInside && setting.StartsWith("browser.")) ? new[] { "read" } : Array.Empty<string>())
                 .Concat(isForTheLine ? new[] { "breadcrumb" } : Array.Empty<string>());

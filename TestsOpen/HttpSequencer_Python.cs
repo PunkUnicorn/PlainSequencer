@@ -289,6 +289,22 @@ sequence:
             File.ReadAllText(InFolder("Ann.json")).Should().Contain("\"name\"");
         }
 
+        [Theory]
+        [InlineData("out")]
+        [InlineData("")]
+        public void WorkingDirectory_IsWhereSavesGo_NotWhereItRuns(string name)
+        {
+            // The folder isn't there yet, and if it's left out then it's where PlainSequencer was started
+            var expected = name.Length > 0 ? InFolder(name) : Directory.GetCurrentDirectory();
+            var setting = name.Length > 0 ? $"working_directory: '{expected}'\n" : "";
+
+            var result = Run($"{setting}command_directory: '{folder}'\n" + Code("import os\nresult = [os.path.samefile(working_directory, args['expected']), os.path.samefile(os.getcwd(), args['folder'])]"),
+                $"expected={expected}", $"folder={folder}");
+
+            result.IsSuccess.Should().BeTrue(result.Error);
+            result.Output.Should().Contain("true").And.NotContain("false");
+        }
+
         [Fact]
         public void NothingToRun_Fails()
         {

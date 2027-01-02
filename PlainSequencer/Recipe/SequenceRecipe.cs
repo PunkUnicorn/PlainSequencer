@@ -170,6 +170,14 @@ end{{end}}";
 		[TextIs(TextKind.OnlyForShow)]
 		public string display_model_title { get; set; }
 		/// <summary>
+		/// A scriban template for the filename of an image to show in the web pages, such as a chart that a python or run step makes. It can be a list of them.
+		/// A single expression can give a list too, such as {{this_model.charts}}. Filenames are relative to the recipe's working_directory.
+		/// It's worked out once the step has finished, even if it failed, and after the last go of a repeat_until. In it, this_model is the step's result.
+		/// A file that is missing, or isn't an image, is a note in the page, and never fails the step. The same goes for a mistake in the template
+		/// </summary>
+		[TextIs(TextKind.OnlyForShow)]
+		public OneOrMore display_image { get; set; }
+		/// <summary>
 		/// True to leave this step out of the sequence diagram, web page and graph, and join the arrows around it. It still runs, and is still counted.
 		/// If it fails then it's drawn anyway. A step with is_fan_out can't be left out, as that is where the picture splits
 		/// </summary>
@@ -434,6 +442,7 @@ end{{end}}";
 	///   model, the same as in templates
 	///   args, the command line's --args, with any from --args-file, by name, such as args["output"]. These are always text
 	///   variables, from the new_variables and loads of earlier steps, by name, such as variables["csv"]
+	///   working_directory, the full path of the folder for saves and loads. They run in the command_directory instead. It's the start_directory if the recipe doesn't have one
 	/// They must set result, which is this step's result. It has to be something that json can hold, such as a list, a dictionary, text or a number.
 	/// Anything printed goes in the step's notes, and an error fails the step
 	/// </summary>

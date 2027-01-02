@@ -18,7 +18,7 @@ def run(given):
     # A real module, because some libraries look up the one that a class or function came from
     module = types.ModuleType("__main__")
     scope = module.__dict__
-    scope.update(model=given["model"], args=given["args"], variables=given["variables"])
+    scope.update(model=given["model"], args=given["args"], variables=given["variables"], working_directory=given["working_directory"])
     sys.modules["__main__"] = module
     sys.argv = [file or given["name"]]
 

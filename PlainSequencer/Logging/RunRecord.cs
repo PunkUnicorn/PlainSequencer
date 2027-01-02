@@ -177,7 +177,9 @@ namespace PlainSequencer.Logging
     public record NoteRecord(SequenceProgressLogLevel Level, string Text, int Go = 0);
 
     /// <param name="Go">Which go it's from, if the step has repeat_until. Otherwise 0</param>
-    public record PictureRecord(string Name, byte[] Png, int Go = 0);
+    /// <param name="Image">Null if there is a problem instead</param>
+    /// <param name="Problem">Why it can't be shown, or null</param>
+    public record PictureRecord(string Name, ImageData Image, string Problem, int Go = 0);
 
     /// <param name="FailMessage">Null if it succeeded</param>
     public record AttemptRecord(DateTime Started, DateTime Finished, string FailMessage);

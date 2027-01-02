@@ -211,6 +211,7 @@ sequence:
     load: { json: x.json, variable_name: loaded }
   - name: c
     display_title: '{{breadcrumb}}'
+    display_image: '{{this_model.x}}{{model}}'
     success_breadcrumb: '{{breadcrumb}} {{step.action_result}}'
     http:
       url: '{{args.url}}'

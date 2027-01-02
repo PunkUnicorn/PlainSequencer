@@ -183,7 +183,7 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | Name | What it is |
 |---|---|
 | `model` | What the step was given, which is the previous step's result |
-| `this_model` | The step's own result. Only in its `new_variables`, saves, and [`repeat_until` and `repeat_model`](#repeating-a-step), as there isn't one before that |
+| `this_model` | The step's own result. Only in its `new_variables`, `display_image`, saves, and [`repeat_until` and `repeat_model`](#repeating-a-step), as there isn't one before that |
 | `args` | The command line's `--args`, such as `{{args.city}}`, and any [from a file](#values-from-a-file) or stdin |
 | Any variable | From the `new_variables` and loads of earlier steps, such as `{{csv}}` or `{{place.latitude}}` |
 | `read` | What earlier actions in the same `browser` step read. Only in its actions and saves |
@@ -203,6 +203,7 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 |---|---|
 | Most text settings in a step, such as `url`, `args`, `new_model_template`, `pass_template` or `skip_if` | The usual |
 | `new_variables`, and a save inside another kind of step | The usual, and `this_model` |
+| `display_image` | The usual, and `this_model`, which is blank if the step failed without a result |
 | `repeat_until` and `repeat_model` | The usual, and `this_model`, which is the result of the go that has just ended |
 | A save inside an `http` step | The usual, `this_model` and `response` |
 | A `browser` step's actions | The usual, and `read` |
@@ -451,7 +452,7 @@ There are hints for:
 - A name that nothing in the recipe has, such as `{{modle}}`.
 - A name that its setting [never has](#what-each-setting-can-use), such as `{{this_model}}` in a `url`.
 - A template with a brace missing at the start, such as `{model.name}}`.
-- A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show).
+- A mistake in a breadcrumb, [title](#choosing-what-the-pictures-show) or `display_image`.
 - `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once`.
 - A [`repeat_until`](#repeating-a-step) that only uses `model`, so its answer never changes, or a `transform` that gives the same result every go.
 - An `http` step with a `body` but no `method`.
@@ -512,6 +513,7 @@ These settings change how a step looks in the sequence diagram, the web page, th
 | `display_icon` | An emoji to go before the step's name |
 | `display_title` | A template for what to call the step, instead of its `name`. Each item of a fan out can have its own |
 | `display_model_title` | A template for the text on the arrow into the step. If the step fans out, the web page also calls each item this |
+| `display_image` | A template for the filename of an [image to show](#showing-an-image-from-a-file) in the step's details, or a list of them. Only for the web pages |
 | `is_display_off` | `true` leaves the step out, and joins up the arrows around it |
 
 ```yaml
@@ -538,6 +540,35 @@ A step with `is_display_off` still runs, and is still counted, such as "after 34
 Choose emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Older symbols, such as 🌦 and 🏛, can come out as empty boxes in a `.png`, or small and in black and white. How an emoji looks depends on the computer that draws it, and one without an emoji font, such as a server, can show boxes for all of them.
 
 `test2.yaml` uses the titles and icons, and `test1.yml` uses `is_display_off`.
+
+### Showing an image from a file
+
+[Images that a step downloads or loads](#the-run-as-a-web-page) are shown without asking. For one that a `python` or `run` step saves to a file, such as a chart, use `display_image`:
+
+```yaml
+  - name: draw a chart
+    display_image: chart.png
+    python:
+      code: |
+        import matplotlib.pyplot as plt
+        plt.bar(['Mon', 'Tue', 'Wed'], [3, 7, 5])
+        plt.savefig(f'{working_directory}/chart.png')
+```
+
+It can also be a list:
+
+```yaml
+    display_image:
+      - before.png
+      - 'after {{model.version}}.png'
+```
+
+- **The folder:** filenames are relative to the recipe's `working_directory`, the same as for a `load`. But `python` and `run` steps start in the `command_directory`, so if the recipe sets either of those, a plain `chart.png` in the code could be in a different folder. There are two ways to have them match:
+  - Give the code the full path. In a `python` step that's `working_directory`, as above. For a `run` step, pass it in the `args`, such as `args: draw.py "{{working_directory}}/chart.png"`. There it's blank if the recipe doesn't set one.
+  - Or run everything in the same folder, with `command_directory: '{{working_directory}}'` at the top of the recipe. Then `chart.png` is enough, but the programs and Python files are looked for there too.
+- **When:** it's worked out once the step has finished, so it can use the result, as in `'{{this_model.charts}}'`, which can be a list. After a [repeat](#repeating-a-step), it's only for the last go.
+- **If the step fails:** the image is still shown, as it can help to explain why.
+- **If there's a problem:** a file that is missing or isn't an image gives a note in the page, and so does a mistake in the template. None of them fail the step. A blank filename shows nothing.
 
 ## Mistakes in recipes
 
@@ -619,6 +650,8 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | An `http` step with a `body` but no `method`, or one that its template leaves blank | It's sent as a [`get`](#http-methods), not a `post` |
 | A template without its `{{`, such as `{model.name}}` | It's only text, so it's used just as it's written |
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
+| A [`display_image`](#showing-an-image-from-a-file) that can't be shown | The web page has a note to say why |
+| A `display_image` whose file is left from an earlier run | The old image is shown, if the step didn't make a new one. Use `{{run_id}}` in the `working_directory` to start with an empty folder |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
 | A fan out with an empty list | The step and everything after it are skipped |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
@@ -1697,6 +1730,7 @@ The code must set `result`, which is the step's result. It can be anything that 
 - `model`, the same as in templates
 - `args`, the command line's `--args`, and any [from a file](#values-from-a-file) or stdin, such as `args["min_age"]`. These are always text, so use `int(args["min_age"])` for a number.
 - `variables`, from the `new_variables` and loads of earlier steps, such as `variables["place"]`
+- `working_directory`, the full path of the folder for [saves and loads](#settings-for-longer-sequences), such as `open(f"{working_directory}/notes.txt", "w")`. The code itself runs in the `command_directory`. If the recipe doesn't set a `working_directory`, it's where you started PlainSequencer
 
 Anything it prints goes in the diagram, and in the progress with `--verbose`, but never in the result. An error fails the step, and says which line it was on.
 
@@ -1777,7 +1811,7 @@ You do a few things yourself that a `python` step does for you:
 | | `python` step | `run` step |
 |---|---|---|
 | Getting the model | `model` is already there | Read it from stdin, as JSON. Stdin is empty if there's no model |
-| Getting `--args` and variables | `args` and `variables` are already there | Put them in the step's `args`, such as `"{{args.city}}"`. Without the quotes, `New York` would be two arguments |
+| Getting `--args`, variables and the `working_directory` | `args`, `variables` and `working_directory` are already there | Put them in the step's `args`, such as `"{{args.city}}"`. Without the quotes, `New York` would be two arguments |
 | Giving the result | Set `result` | Print it. If it's JSON, the next step gets it as data |
 | Printing anything else | Kept out of the result | Goes in the result, so print it to stderr instead |
 | Keeping every alphabet | Done for you | Python 3 on Windows needs `-X utf8`, as in `args: -X utf8 old_script.py`. In Python 2, encode any text that you print, such as `print(text.encode("utf-8"))`. What `json.dumps` gives is safe as it is. On Windows, Python 2 also can't read every alphabet from the step's `args`, so give it that text in the model instead |

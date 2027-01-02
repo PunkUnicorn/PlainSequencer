@@ -278,7 +278,7 @@ namespace PlainSequencer.SequenceItemActions
             var png = await page.ScreenshotAsync();
 
             await SaveFileAsync(fullFilename, png);
-            logProgress.Picture(this, filename, png);
+            logProgress.Picture(this, filename, ImageData.Find(png));
         }
 
         /// <summary>Shows how the page was when it failed. The fail is what matters, so nothing here can replace it</summary>
@@ -291,7 +291,7 @@ namespace PlainSequencer.SequenceItemActions
                 await using (file)
                     await file.WriteAsync(png);
 
-                logProgress.Picture(this, filename, png);
+                logProgress.Picture(this, filename, ImageData.Find(png));
                 Note($"Saved how the page was when it failed as {filename}");
             }
             catch (Exception e)
