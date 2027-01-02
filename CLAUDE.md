@@ -215,7 +215,9 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
     - Observation: for a tester it's for waiting, such as until an order is ready. `max_retries` can't do that with an `http` step then a `check`, as it only repeats the `check`, with the same reply.
     - Observation: it's a setting rather than a kind of step, as the `recipe` step already runs several steps as one. So do that one first. Each time round would be another side run, and its result would be the next one's model.
     - Observation: the condition is worked out after each time round, so it would use `this_model`, as in `repeat_until: '{{this_model.status == "ready"}}'`. It always runs at least once.
-    - Observation: it needs a limit, such as `max_repeats`, so that it can't go on forever, and should fail when it gets there. It needs a wait between repeats too, so that it doesn't flood an API.
+    - Decision: it stops after 100 goes unless the recipe sets its own limit, such as with `max_repeats`. Nothing can tell for certain that a loop will never end, so the limit only decides when to give up. Reaching it fails the step, with a message such as "Still not true after 100 goes" and the last model.
+    - Observation: a time limit too could suit waiting, such as 5 minutes for an order. It needs a wait between goes as well, so that it doesn't flood an API.
+    - Observation: a go that ends with the same model as it started with may be stuck, but waiting for an order looks just like that. So it could be mentioned in the failure, but should never stop the loop.
     - Observation: waiting isn't failing, so a repeat shouldn't look like a retry. A side run that fails should fail the step as usual, not go round again.
     - Observation: 50 times round can't be 50 framed pages, so the pictures could show one step with a count, and keep only the last few side runs.
     - Observation: each time round would save to the same filenames, so decide whether that replaces the file or clashes, and give templates the number of the repeat.
