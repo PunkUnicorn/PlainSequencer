@@ -2,7 +2,7 @@
 
 A boutique sequencer for testers, more a piece of art than a practical tool. It runs a YAML or JSON recipe of steps (http, command line, load, check, transform, save), then explains the run as sequence diagram notation. Keep its character: fix and extend it, but don't redesign or restyle it unless asked.
 
-`README.md` describes it for users. `PlainSequencer/test1.yml` and `test2.yaml` are the best example recipes, `test3.yaml` to `test5.yaml` are for `recipe` and `fork` steps, `test6.yaml` is for dates, and `challenge1.yaml` to `challenge7.yaml` are to find what it can't cope with, using APIs made for testing.
+`README.md` is the guide for users, `docs/steps.md` is the full list of steps and settings, and `README-AI.md` is a short version of both for AI, so read that one first to write a recipe. `PlainSequencer/test1.yml` and `test2.yaml` are the best example recipes, `test3.yaml` to `test5.yaml` are for `recipe` and `fork` steps, `test6.yaml` is for dates, and `challenge1.yaml` to `challenge7.yaml` are to find what it can't cope with, using APIs made for testing.
 
 ## Build and test
 
@@ -13,6 +13,7 @@ dotnet build PlainSequencer.sln
 dotnet test TestsOpen
 dotnet test TestsClosed
 dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
+dotnet run --project DocsToHtml
 ```
 
 - `HttpSequencer_BugHunt.cs` runs whole recipes. Put new regression tests there, one per bug.
@@ -40,6 +41,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 - `HttpSequencer_UnfinishedRun.cs` covers how a run is drawn before it ends, and `HttpSequencer_LivePage.cs` covers `--live`, with `HttpSequencer_BrowserLivePage.cs` for its page in a real browser, including links to side runs and their frames. Give tests their own `LivePage`, as the usual one opens the real browser.
 - `HttpSequencer_Stopping.cs` covers Ctrl+C and being killed, and the process ids in the progress. Signals can only be sent on Linux, so on Windows try Ctrl+C and closing the window by hand if you change `StopSignals.cs`.
 - `HttpSequencer_Ask.cs` covers the `ask` step in the console, and with nobody to ask, and `HttpSequencer_AskInPage.cs` covers it in the `--live` page. `Typist` stands in for someone at the console, and a test without one has no keyboard, however the tests were started. One test on Linux uses a real terminal.
+- `HttpSequencer_Docs.cs` checks the guides. It loads every example in them, runs those that need nothing from outside, and finds missing settings, missing members of `step`, `response` and `command_args`, and broken links. A comment above an example, such as `<!-- example: fails -->`, says if it isn't an ordinary one, and the `Example` record there lists them all.
 - New tests should run recipes with `RecipeRunner.Run`, and shouldn't check the most time something takes. Blocking directly on `RunAsync` lets tests that run together stall each other.
 - To test that items run at the same time, have them wait for each other, as `MeetingApi` does in `HttpSequencer_FanOut.cs`.
 - Don't check the wording of an operating system's error, because Windows and Linux differ. To test a failure, fail a `check` step, whose message is our own.
@@ -48,7 +50,7 @@ dotnet run --project PlainSequencer -- --yaml PlainSequencer/test1.yml
 
 ### On Linux
 
-Command steps start programs differently on Windows and Linux, and their tests have a command for each. GitHub runs every test on Linux after each push, from `.github/workflows/tests.yml`, so check that it passed before merging. Nothing does that for Windows, so ask for a run there if you're on Linux. A push that only changes `.md` files is skipped.
+Command steps start programs differently on Windows and Linux, and their tests have a command for each. GitHub runs every test on Linux after each push, from `.github/workflows/tests.yml`, so check that it passed before merging. Nothing does that for Windows, so ask for a run there if you're on Linux. A push that only changes `.md` files is skipped, unless it's one of the guides, which the tests read.
 
 ### Running them together
 
@@ -102,8 +104,13 @@ Steps can run at the same time, with `fan_out_max_at_once`, so anything they sha
 
 To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`, or `IStepSettingsWithSaves` if it can save its result, write its class, then add both to the list in `StepType.cs`. Everything else, such as its breadcrumb and the check for steps with more than one kind, comes from that list. A test checks that nothing is missing from it.
 
+`DocsToHtml` is a program of its own, which turns `README.md` and `docs/steps.md` into one web page, `docs/PlainSequencer.html`. `DocsPage.cs` does it with Markdig, and the styles are in `DocsPage.html`. GitHub makes the page too, and keeps it with the results of its tests.
+
 ## Like this on purpose
 
+- The web page of the guides isn't committed, as it would go out of date, and its pictures would be in every version of it. It isn't made by every build either, as few builds need it.
+- `README-AI.md` is written by hand from the other two, as choosing what to leave out needs judgement. Its one long recipe has every setting, which a test checks.
+- Things that work the same for every step are explained in `README.md`, such as fan outs, repeats and using other recipes. What belongs to one kind of step is in `docs/steps.md`.
 - The fail hole is passed along from step to step. Steps inside it need a different one, so that their own fails don't go back into it.
 - A `browser` step opens a new page each time, and only shares the browser. A shared page clashes with fan-outs, as each item runs all its later steps before the next item starts, and a failed page gets in the way of a retry.
 - `browser_channel` and `browser_executable_path` are named after Playwright's `channel` and `executablePath`, so that people who know it recognise them. They are only for `browser` steps, as drawing graphs finds its own browser.
@@ -213,34 +220,15 @@ To add a kind of step: add its settings to `SequenceItem` as an `IStepSettings`,
 
 In the order to do them. Breaking changes are fine, as the only recipes that use PlainSequencer so far are in this project.
 
-1. Create Markdown or HTML documentation of the steps, with examples
-   - Observation: Markdown is probably best, as one `docs/steps.md` with a section for each kind of step. GitHub shows it as it is, changes to it are easy to review, and it can be read in an editor next to a recipe. HTML would look nicer and could have a search or runnable examples, but GitHub only shows its source, so it would need hosting. It could be made from the Markdown later.
-   - Observation: each section could have what the step is for, a small example, a table of its settings, what its result is, and what makes it fail. The README has some of this already, so move the detail out of there and link to it, rather than have it twice.
-   - Observation: the main risk is it going out of date. A test could load every example with the strict loader, and check that every setting in `SequenceRecipe.cs` is mentioned. The comments there explain many of the settings, so start from those, but not most of the `http` ones, which need working out from `SequenceItemHttp.cs`.
-   - Observation: some settings work on every kind of step, such as the retries, fan-out, breadcrumbs and `display_` ones. Explain those once, in a section of their own. The README's "Choosing what the pictures show" is already like that.
-   - Observation: start with `http`. It's the main kind of step, but the README has nothing that lists all of its settings together. Its examples of a `header` and a `query` are in the sections on other recipes, skipping and methods.
-   - Observation: cover the settings at the top of a recipe and in the `fail_hole` too, not only the steps. The README doesn't mention `client_timeout_seconds`, `is_silent_on_stderr` or `take_only_n` at all, and only mentions `is_output_after_failure` for `recipe` and `fork` steps.
-   - Observation: most of the README's YAML examples, over 60 so far, are either whole recipes or steps that only need putting in a `sequence`. Some are only part of a step or recipe, 1 is wrong on purpose, and some use another recipe's file, so the test needs a way to mark those.
-   - Observation: loading an example doesn't check its templates, so it should go through `RecipeChecker` too, which finds the broken ones. `RecipeHints` finds `{{modle.x}}`, but not `{{model.nmae}}`, so the test should also run the examples that need nothing from outside, such as an API.
-   - Observation: the test should look for each setting in the section it belongs to, as words such as `name` and `check` are everywhere.
-   - Observation: GitHub skips the tests for pushes that only change `.md` files, so `tests.yml` needs an exception for the files that the test reads.
-   - Observation: moving the Python and browser sections out of the README takes out about 320 of its lines, which is nearly a fifth of it. Leave a short example and a link for each.
-2. Add to the `--live` page
+1. Add to the `--live` page
    - Thought: the live page could have a 'save as'
    - Observation: a 'save as' could give the same file as `--graph-file run.html`, if the page puts together what it has been sent. The program has gone by the end of a run, which is when someone would want it.
    - Observation: a graph of hundreds of items is too wide to read as a whole, so a button to follow the running steps could help.
    - Observation: other ideas are showing the steps that haven't run yet in grey, a live railway line, and buttons to pause or stop. `ShapeMaker.cs` can already make the steps that haven't run. Those buttons would change the run, so they need the same checks as an answer to an `ask`.
    - Observation: a server that stays running and starts recipes from the page is a different and much bigger idea, as recipes can run any command.
-3. Add a REALLY DEEP list to "What templates can use" in the README, with everything inside each variable, as deep as is useful
-   - Without repeating what is clear elsewhere. For example, `settings` is only the step's settings, so it doesn't need expanding, but every member of `step` does.
-   - Observation: `prev_step` has the same members as `step`, about 24 of them, so one list covers both.
-   - Observation: some kinds of step add members of their own, such as `working_uri`, `working_method` and `working_body` for `http`.
-   - Observation: `.parent` and `.children` are steps too, with the same list, so say that once rather than go deeper. `response.request_message` is .NET's own, so show the useful parts and link to Microsoft's documentation for the rest.
-   - Observation: `{{step | object.keys | array.join ", "}}` lists them from a real run. Leave out any that are public but no use in a template, such as `http_client_provider`.
-   - Observation: put it in another `<details>`, so that the section stays short. A test could check that no member is missing, but GitHub skips the tests for pushes that only change `.md` files, so look at that with it.
-4. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
+2. Let `recipe` and `fork` steps have their steps written inside them, instead of a `file`
    - Observation: it would join up a fan-out without needing a second file. `SideRecipe` would have a `sequence`, which `SideRecipes.cs` uses in place of loading one. Wait until a real recipe has a second file that is annoyingly small.
-5. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
+3. Add `is_utf8_console_off` to `run` steps, if a program ever needs it
    - Observation: it would start the program without `Utf8Console.cs`, for one that goes wrong in a UTF-8 console on Windows. Those are rare, and we don't know of one that anyone uses here, so wait until there is one to test with.
    - Observation: its output would still be read as UTF-8, so letters that aren't plain English would be garbled. If that matters, a setting for the encoding to read might be needed instead.
    - Observation: it's worded as 'off' because a missing true or false setting means false, as with `is_display_off`.
@@ -256,5 +244,5 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
 - The sequence diagram, progress and errors don't go through `Hide`, so they can show secrets. The README warns about that.
 - A `browser` step must never show what it typed, or a session's cookies. Playwright's own errors can have what was typed, so `FillAsync` leaves those lines out.
 - Never commit API keys, including in `launchSettings.json`. Pass them with `--args` and use `{{args.name}}` in the recipe.
-- Update `README.md` when options or recipe settings change.
+- Update `README.md` when options change, and `docs/steps.md` when recipe settings do. Whenever either of them changes, update `README-AI.md` from it too, and keep it short.
 - If something can go wrong in a recipe without an error, add it to "What goes wrong quietly" in `README.md`, or make it an error.

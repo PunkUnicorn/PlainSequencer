@@ -364,3 +364,6 @@ FodyWeavers.xsd
 
 # Files saved by the example recipes
 runoutput/
+
+# Made from the Markdown by DocsToHtml
+docs/PlainSequencer.html

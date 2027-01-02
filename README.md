@@ -30,6 +30,8 @@ The same but with error console output turned off. It will still exit with an er
 
 HTTP responses can be saved to file for later post-mortum.
 
+This page is the guide. [Every step and setting](docs/steps.md) is the full list, and [README-AI.md](README-AI.md) is a short version for AI to read. Both guides can be [one web page](#these-guides-as-a-web-page) too.
+
 ## Building it
 
 It needs the .NET 10 SDK or newer. From the project's folder:
@@ -40,7 +42,17 @@ dotnet build PlainSequencer.sln
 
 The program is then in `PlainSequencer/bin/Debug/net10.0`. Building the solution includes the optional part for `browser` steps. To leave that out, build only `PlainSequencer`.
 
-Some kinds of step need something else installed: `python` steps need [Python](#python), and `browser` steps need [Edge or Chrome](#web-browser), or [another browser based on Chromium](#using-another-browser).
+Some kinds of step need something else installed: `python` steps need [Python](docs/steps.md#python), and `browser` steps need [Edge or Chrome](docs/steps.md#browser), or [another browser based on Chromium](docs/steps.md#using-another-browser).
+
+### These guides as a web page
+
+This turns this page and [Every step and setting](docs/steps.md) into one web page, `docs/PlainSequencer.html`, with a list of contents down the side:
+
+```
+dotnet run --project DocsToHtml
+```
+
+It's a single file that works offline. GitHub also makes it each time the guides change, as `PlainSequencer-guide` in the [results of its tests](https://github.com/PunkUnicorn/PlainSequencer/actions/workflows/tests.yml). Nothing keeps a copy of it, so change the Markdown instead.
 
 ## Running a recipe
 
@@ -85,6 +97,7 @@ If that's a list, the first step can use `is_fan_out: true` to run once for each
 
 For example, if `people.json` has `[ { "name": "Ann" }, { "name": "Bob" } ]`, this greets both of them:
 
+<!-- example: needs a model -->
 ```yaml
 sequence:
   - name: greet
@@ -158,21 +171,21 @@ Anything without an `=` in a file or in `--args`, a name that's there twice, or 
 
 ## Kinds of step
 
-Each step has a `name`, and one of these:
+[Every step and setting](docs/steps.md) has the details of these, and every setting that a recipe can have. Each step has a `name`, and one of these:
 
 | Kind | What it does | Its result |
 |---|---|---|
-| `http` | Makes an http request | The reply |
-| `run` | Runs a program, which gets the model through stdin | What the program writes to stdout |
-| `python` | Runs some [Python](#python) | What the Python sets `result` to |
-| `browser` | Does things on a [web page](#web-browser) | What it read from the page, by name |
-| `load` | Loads one `csv`, `json`, `text` or `binary` file into a variable, named after which of those it is or its `variable_name` | What it was given |
-| `check` | Fails unless its `pass_template` is `true` | What it was given |
-| `transform` | Makes something new from a template | What it made |
-| `save` | Saves a file | What it was given |
-| `recipe` | Runs [another recipe](#using-other-recipes), then comes back | The other recipe's result |
-| `fork` | Runs [another recipe](#going-off-on-another-trail) to its end, then carries on | What it was given |
-| `ask` | Waits for a person to [answer a question](#asking-a-question) | The answer, as text |
+| [`http`](docs/steps.md#http) | Makes an http request | The reply |
+| [`run`](docs/steps.md#run) | Runs a program, which gets the model through stdin | What the program writes to stdout |
+| [`python`](docs/steps.md#python) | Runs some [Python](docs/steps.md#python) | What the Python sets `result` to |
+| [`browser`](docs/steps.md#browser) | Does things on a [web page](docs/steps.md#browser) | What it read from the page, by name |
+| [`load`](docs/steps.md#load) | Loads one `csv`, `json`, `text` or `binary` file into a variable, named after which of those it is or its `variable_name` | What it was given |
+| [`check`](docs/steps.md#check) | Fails unless its `pass_template` is `true` | What it was given |
+| [`transform`](docs/steps.md#transform) | Makes something new from a template | What it made |
+| [`save`](docs/steps.md#save) | Saves a file | What it was given |
+| [`recipe`](docs/steps.md#recipe) | Runs [another recipe](#using-other-recipes), then comes back | The other recipe's result |
+| [`fork`](docs/steps.md#fork) | Runs [another recipe](#going-off-on-another-trail) to its end, then carries on | What it was given |
+| [`ask`](docs/steps.md#ask) | Waits for a person to [answer a question](docs/steps.md#ask) | The answer, as text |
 
 If a result is JSON, it becomes data, so later templates can use parts of it, such as `{{model.price}}`.
 
@@ -194,25 +207,28 @@ Most settings are [Scriban](https://github.com/scriban/scriban) templates. These
 | `fan_out_no` | Which item this is, in the step that fans out and every step after it, such as `3`, or `2-1` for the first item inside the second. It's blank without a fan out. See [Telling items apart](#telling-items-apart) |
 | `peer_index` | Which item this is as a number, starting at 1. Only in the step that fans out, and 0 in any other |
 | `unique_no` | This step's own number, which no other step in the run has. Each item of a fan out has its own, and retries keep the same one. The numbers can have gaps |
-| `is_windows` | Whether this computer runs Windows. See [Commands for both Windows and Linux](#commands-for-both-windows-and-linux) |
+| `is_windows` | Whether this computer runs Windows. See [Commands for both Windows and Linux](docs/steps.md#commands-for-both-windows-and-linux) |
 | `start_directory`, `working_directory`, `command_directory` | See [Settings for longer sequences](#settings-for-longer-sequences) |
 
 ### Putting data into JSON
 
 An object or a list is written as JSON, so it can go straight into the `body` of an `http` step, or any other JSON:
 
+<!-- example: part of http -->
 ```yaml
 body: '{ "customer": {{model}}, "tags": {{model.tags}} }'
 ```
 
 Text, numbers, and true or false are written just as they are, so that they can be part of something else, such as a url. So put quotes around text, as in any other JSON:
 
+<!-- example: part of http -->
 ```yaml
 body: '{ "id": {{model.id}}, "name": "{{model.name}}" }'
 ```
 
 If the text could have a `"`, a `\` or a new line in it, such as something that a person typed, use `object.to_json` instead. It adds the quotes, and escapes what's inside them:
 
+<!-- example: part of http -->
 ```yaml
 body: '{ "id": {{model.id}}, "comment": {{model.comment | object.to_json}} }'
 ```
@@ -258,10 +274,10 @@ Most settings can use the same things, called "the usual" here. Expand the lists
 | `repeat_no` | Which go this is as a number, in a step that [repeats](#repeating-a-step), and in any recipe that it runs. 0 in any other |
 | `unique_no` | This step's own number |
 | `settings` | This step's settings, as they are in the recipe, such as `{{settings.name}}` |
-| `step` | What happened in this step, such as `.model`, `.started`, `.fail_message`, `.is_skipped`, and `.action_result` once it has one. Also its place in the run, such as `.name`, `.peer_index`, `.peer_count` and `.parent` |
+| `step` | What happened in this step, such as `{{step.started}}`. What's inside it is below |
 | `prev_settings`, `prev_step` | The same two for the step before |
 | `next_settings` | The settings of the steps after this one, as a list |
-| `command_args` | The command line's options: `.yaml_file`, `.json_file`, `.is_std_in`, `.is_std_in_model`, `.direct`, `.args`, `.hide`, `.is_quiet`, `.is_verbose`, `.progress_file`, `.is_errors_to_std_out`, `.is_no_expandable`, `.html_file`, `.graph_files` and `.is_draw_recipe` |
+| `command_args` | The command line's options, such as `{{command_args.is_quiet}}`. What's inside it is below |
 
 In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is from any earlier fan out, and `unique_no` is the fan out's own, which none of its items has.
 
@@ -273,15 +289,102 @@ In a `fan_out_model` there's no item yet, so `peer_index` is 0, `fan_out_no` is 
 | Name | What it is |
 |---|---|
 | `this_model` | The step's own result, which the next step gets as its `model`. A `save` that is a step of its own doesn't have it, and saves its `model` |
-| `response.status` | A number, such as `200` or `404` |
-| `response.status_code` | The same in words, such as `OK` or `NotFound` |
-| `response.reason_phrase` | The words the server sent with the status |
-| `response.is_success_status_code` | True or false |
-| `response.headers` | The reply's headers, with their names in lower case, such as `{{response.headers.location}}`. One with a `-` needs brackets, as in `{{response.headers["retry-after"]}}` |
-| `response.content_length` | The size of the reply |
-| `response.content` | The same as `this_model` |
-| `response.request_message` | What was sent, such as `{{response.request_message.request_uri}}` |
+| `response` | The http response, such as `{{response.status}}`. What's inside it is below |
 | `read` | What earlier actions in the same `browser` step read, by name, such as `{{read.price}}` |
+
+</details>
+
+<details>
+<summary><b>Inside <code>step</code> and <code>prev_step</code>:</b> what happened in this step, and in the one before</summary>
+
+Both have all of these, such as `{{step.fail_message}}` or `{{prev_step.is_skipped}}`. In the `fail_hole`, the failed step is `{{model.step}}`. The first step has no `prev_step`, so `{{prev_step.name}}` fails it.
+
+| Name | What it is |
+|---|---|
+| `.name` | The step's `name` |
+| `.model` | What the step was given. With a `repeat_until`, it's what this go was given |
+| `.action_result` | The step's result. It's blank until there is one, and after a fail |
+| `.text_response` | The same as text, before any JSON in it became data. For a `check` it's `True` or `False`, and for a `load` it's what was loaded |
+| `.bytes_response` | The same as a list of bytes, such as for `{{prev_step.bytes_response.size}}`. Only steps that have some |
+| `.new_variables` | What the step set with `new_variables` or a `load`, by name, such as `{{prev_step.new_variables.csv.size}}` |
+| `.is_skipped` | Whether its `skip_if` was true |
+| `.is_fail` | Whether it failed, or any step after it has so far |
+| `.is_item_success` | Whether the step itself hasn't failed, whatever the steps after it did |
+| `.fail_message` | Why it failed, or blank |
+| `.exception` | The .NET error that it failed with, with everything that .NET has in those, such as `.exception.message`. Use `.fail_message` unless that isn't enough |
+| `.action_execute_count` | How many tries it has had, so 1 without a retry. With a `repeat_until`, it starts again for each go |
+| `.started`, `.finished` | When, as [dates](#inside-dates). `.finished` only means something once it has, so in the steps after it and in the `fail_hole` |
+| `.peer_index`, `.peer_count` | Which item of a fan out it is, and how many there are. Both are 0 in any step that doesn't fan out |
+| `.parent` | The step before it, with everything in this list. So `{{step.parent.parent.action_result}}` is from two steps back. It's the same as `prev_step`, and blank for the first step |
+| `.children` | The steps that it led to so far, as a list, each with everything in this list. There's one for each item if the next step fans out |
+| `.sequence_item` | The step's settings. It's the same as `settings`, but in a breadcrumb or title it doesn't have its templates filled in |
+| `.next_sequence_items` | The same as `next_settings` |
+| `.sequence_diagram_notation` | The sequence diagram of the steps that led to this one. It's what the usual `stderr_template` writes |
+| `.sequence_diagram_key` | The name as it is in that diagram, which can't have a `-` in it |
+| `.full_ancestry_name` | The names of all the steps that led to it, such as `first (FanOut#0) => get customer`, where the number is the `peer_index` |
+| `.full_ancestry_with_peer_name` | The same, with its own number, such as `first (FanOut#0) => get customer (FanOut#2)` |
+| `.full_ancestry_with_peer_with_retry_name` | The same, with which retry it's on, such as `(Retry#1)` |
+
+An `http` step has three more, which are what it sent once its templates were filled in:
+
+| Name | What it is |
+|---|---|
+| `.working_uri` | The whole address, with its `query` |
+| `.working_method` | The method, such as `get` |
+| `.working_body` | The `body`, or blank if it didn't send one. A `body_file` or `form` isn't in it |
+
+To see what one really has in a run, use `{{step | object.keys | array.join ", "}}`. There's an `http_client_provider` as well, which is only for PlainSequencer itself.
+
+</details>
+
+<details>
+<summary><b>Inside <code>response</code>:</b> the reply to an <code>http</code> step</summary>
+
+It's only in the same places as `this_model`, so to use part of it in a later step, put that in `new_variables`.
+
+| Name | What it is |
+|---|---|
+| `.status` | A number, such as `200` or `404` |
+| `.status_code` | The same in words, such as `OK` or `NotFound` |
+| `.reason_phrase` | The words the server sent with the status |
+| `.is_success_status_code` | Whether the status is from 200 to 299 |
+| `.headers` | The reply's headers, with their names in lower case, such as `{{response.headers.location}}`. One with a `-` needs brackets, as in `{{response.headers["retry-after"]}}`. They're all text, and if there's more than one with a name, they're joined with `, ` |
+| `.content_length` | The size of the reply, in bytes |
+| `.content` | The same as `this_model` |
+| `.request_message` | What was sent, which is the list below |
+
+`request_message` is .NET's own [HttpRequestMessage](https://learn.microsoft.com/dotnet/api/system.net.http.httprequestmessage), with its names in lower case with underscores. After a redirect, it's the last request. These are the useful parts:
+
+| Name | What it is |
+|---|---|
+| `.request_message.request_uri` | The address, which can be used as it is. It's a .NET [Uri](https://learn.microsoft.com/dotnet/api/system.uri), so it has parts such as `.scheme`, `.host`, `.port`, `.absolute_path`, `.query` and `.path_and_query` |
+| `.request_message.method` | Such as `GET` |
+| `.request_message.headers` | What was sent, as a list that each has a `.key`, and a `.value` that is a list. **It can have passwords and keys in it**, such as in `Authorization` |
+
+</details>
+
+<details>
+<summary><b>Inside <code>command_args</code>:</b> the command line's options</summary>
+
+Each is blank or false if the option wasn't given.
+
+| Name | The option |
+|---|---|
+| `.yaml_file`, `.json_file` | `--yaml` and `--json`, as they were given |
+| `.is_std_in`, `.is_std_in_model` | `--stdin` and `--stdin-model` |
+| `.args` | `--args` and everything from `--args-file`, as a list of text such as `city=Rome`. The `args` by itself is easier to use |
+| `.args_files` | `--args-file`, as a list |
+| `.hide` | `--hide`, as a list |
+| `.is_quiet`, `.is_verbose` | `--quiet` and `--verbose` |
+| `.progress_file` | `--progress-file` |
+| `.is_errors_to_std_out` | `--errors-to-stdout` |
+| `.is_no_expandable` | `--no-expandable` |
+| `.html_file`, `.graph_files` | `--html-file`, and `--graph-file` as a list |
+| `.live`, `.is_live_no_open` | `--live` and `--live-no-open` |
+| `.is_draw_recipe`, `.is_check_recipe` | `--draw-recipe` and `--check-recipe`. No step runs with either, so they're always false in one |
+| `.direct` | Only for PlainSequencer's own tests |
+
+In a recipe that [another one](#using-other-recipes) runs, `.args` has what its step gave it.
 
 </details>
 
@@ -309,10 +412,22 @@ They have the usual, with these differences:
 
 - Names: a step's `name`, a load's `variable_name`, and the names of `read` values.
 - `display_icon`.
-- The `code` of a `python` step, and the contents of its `file`. They get their values [as data](#python) instead.
+- The `code` of a `python` step, and the contents of its `file`. They get their values [as data](docs/steps.md#python) instead.
 - Numbers, true or false settings, and `retry_type`.
 
 </details>
+
+### Inside dates
+
+`{{step.started}}`, `{{step.finished}}` and `{{date.now}}` are real dates, which have parts of their own. By itself one is written without its time, such as `02 Jan 2027`, so use `date.to_string` for that:
+
+| To get | Use |
+|---|---|
+| The time | `{{step.started \| date.to_string "%H:%M:%S"}}` |
+| A part of it | `.year`, `.month`, `.day`, `.hour`, `.minute`, `.second` or `.millisecond`, as in `{{step.started.hour}}` |
+| How long the step before took | `{{(prev_step.finished - prev_step.started).total_seconds}}`. There are `.total_milliseconds`, `.total_minutes`, `.total_hours` and `.total_days` too |
+
+`{{now}}` is only text, such as for a note. Dates in data are text as well. See [Working with dates](#working-with-dates).
 
 ## Console output
 
@@ -498,13 +613,13 @@ Use `--live` with a port to watch the graph grow while the recipe runs:
 PlainSequencer --yaml recipe.yml --live 8080
 ```
 
-It opens a page in your browser, and the run starts once the page is ready, or after 10 seconds without it. Steps are amber while they're running, with a dashed border while they wait to retry. If one [asks a question](#asking-a-question), you can answer it at the top of the page. Click one to see what it has done so far. It's the same page as `--graph-file run.html`, so moving around works in the same way.
+It opens a page in your browser, and the run starts once the page is ready, or after 10 seconds without it. Steps are amber while they're running, with a dashed border while they wait to retry. If one [asks a question](docs/steps.md#ask), you can answer it at the top of the page. Click one to see what it has done so far. It's the same page as `--graph-file run.html`, so moving around works in the same way.
 
 A step that runs [another recipe](#using-other-recipes) has a link, which opens a page to watch that recipe's own graph. When it ends, the link is replaced by the finished run.
 
 When the run ends, the page keeps the finished graph for as long as it's open. It came from the run, so refreshing it then won't work. To keep a copy, use `--graph-file run.html` as well.
 
-You can close the page at any time, and the run carries on. Apart from [answering questions](#asking-a-question), nothing in it can change the run. The result and the exit code are the same as without it.
+You can close the page at any time, and the run carries on. Apart from [answering questions](docs/steps.md#ask), nothing in it can change the run. The result and the exit code are the same as without it.
 
 | Option | What it does |
 |---|---|
@@ -613,6 +728,7 @@ Choose emojis that are in colour by default, such as 🌍 📖 🔍 ✅ 🏺. Ol
 
 It can also be a list:
 
+<!-- example: part of a step -->
 ```yaml
     display_image:
       - before.png
@@ -646,10 +762,11 @@ Mistakes in the recipe:
   'get people' has http and load. A step can only be one kind, so make each a step of its own
 ```
 
-An `http` can only send one thing, so more than one of `body`, `body_file` and [`form`](#uploading-files) is a mistake too.
+An `http` can only send one thing, so more than one of `body`, `body_file` and [`form`](docs/steps.md#uploading-files) is a mistake too.
 
 To save a step's result, put the `save` inside its `http`, `run` or other section, not next to it.
 
+<!-- example: wrong -->
 ```yaml
   # Wrong, as the step is both an http and a save
   - name: get people
@@ -722,15 +839,17 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | One line in an `--args-file`, where a value has something like `,b=2` in it | That starts another value, unless it's in quotes |
 | `{{this_model}}`, where there's [no result yet](#what-each-setting-can-use) | It's blank. Something inside it fails the step |
 | A variable with the same name as one of Scriban's own groups of functions, such as `date` or `string` | It replaces them in later steps, so `{{date.now}}` is blank |
-| An `http` step with a `body`, `body_file` or `form`, but no `method`, or one that its template leaves blank | It's sent as a [`get`](#http-methods), not a `post` |
-| A file put in a `body` with a template, such as `body: '{{binary}}'` | It isn't the file's bytes that are sent, as a template is always text. Use [`body_file`](#uploading-files) |
+| An `http` step with a `body`, `body_file` or `form`, but no `method`, or one that its template leaves blank | It's sent as a [`get`](docs/steps.md#methods), not a `post` |
+| A file put in a `body` with a template, such as `body: '{{binary}}'` | It isn't the file's bytes that are sent, as a template is always text. Use [`body_file`](docs/steps.md#uploading-files) |
 | A template without its `{{`, such as `{model.name}}` | It's only text, so it's used just as it's written |
 | A mistake in a breadcrumb or [title](#choosing-what-the-pictures-show) | The default is used instead |
 | A [`display_image`](#showing-an-image-from-a-file) that can't be shown | The web page has a note to say why |
 | A `display_image` whose file is left from an earlier run | The old image is shown, if the step didn't make a new one. Use `{{run_id}}` in the `working_directory` to start with an empty folder |
-| An `ask` with a [`picture`](#asking-a-question) that can't be shown | The question is still asked, with a note to say why |
+| An `ask` with a [`picture`](docs/steps.md#ask) that can't be shown | The question is still asked, with a note to say why |
 | An `ask` with a `default_answer`, when there's nowhere to ask, such as in a build | The default is used straight away. The step's notes say so |
 | `is_fan_out: false` beside `fan_out_model` or `fan_out_max_at_once` | They're ignored, and the step [runs once](#doing-something-for-each-item-of-a-list) |
+| A [`fail_hole`](docs/steps.md#the-fail-hole) with a `sequence`, but no `is_fail_to_sequence: true` | Its steps never run |
+| A `save` with no `filename` | Nothing is saved |
 | A fan out with an empty list | The step and everything after it are skipped |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
 | A `repeat_until` that is blank, such as from `{{this_model.redy}}` | It counts as not true yet, so the step [runs again](#repeating-a-step) until the limit |
@@ -749,7 +868,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A result that is only a number with zeros in front, such as `007` | It's text, as a number would lose them |
 | `new_variables` on a step that is skipped | They aren't set, so later steps have any older value, or blank |
 | A result that isn't quite JSON, such as `{ "a": 1, "b": }` | It's kept as text, so `{{model.a}}` won't find anything |
-| A space in a `run` step's argument, as in `args: report.py {{args.city}}` for `New York` | The program gets two arguments, unless it's [in quotes](#quotes-around-arguments) |
+| A space in a `run` step's argument, as in `args: report.py {{args.city}}` for `New York` | The program gets two arguments, unless it's [in quotes](docs/steps.md#quotes-around-arguments) |
 
 To see what each step was really given, and what it gave, look at the [web page](#the-run-as-a-web-page) of the run.
 
@@ -960,7 +1079,7 @@ With `fan_out_max_at_once`, which item is first can change, so a different one c
         {{model}}
 ```
 
-**Browser sessions.** These can have the same name, as each item has its own. See [Signing in as someone different for each item](#signing-in-as-someone-different-for-each-item).
+**Browser sessions.** These can have the same name, as each item has its own. See [Signing in as someone different for each item](docs/steps.md#signing-in-as-someone-different-for-each-item).
 
 ## Skipping a step
 
@@ -1034,7 +1153,7 @@ sequence:
 | `max_repeats` | The most goes to have, including the first | 100 |
 | `repeat_wait_seconds` | How long to wait before each go after the first | No wait, so set it for an API |
 
-Only `http`, `run`, `python`, `browser`, `transform`, [`recipe`](#using-other-recipes) and [`ask`](#asking-a-question) steps can repeat.
+Only `http`, `run`, `python`, `browser`, `transform`, [`recipe`](#using-other-recipes) and [`ask`](docs/steps.md#ask) steps can repeat.
 
 - **There is always at least one go**, as `repeat_until` is only worked out after each one. In it, `{{this_model}}` is the result of the go that has just ended.
 - **The last go's result is the step's**, which the next step gets as usual.
@@ -1093,7 +1212,7 @@ This waits for another program to write a file:
         result = os.path.exists("report.csv")
 ```
 
-And this looks at a [web page](#web-browser) until it says that the order has been sent. Each go opens the page again:
+And this looks at a [web page](docs/steps.md#browser) until it says that the order has been sent. Each go opens the page again:
 
 ```yaml
   - name: wait for the page to say so
@@ -1307,7 +1426,7 @@ This keeps a log of what it was waiting for:
 
 ## Asking a question
 
-An `ask` step waits for a person, such as for a check that only they can do. Try this one in a console:
+An `ask` step waits for a person, such as for a check that only they can do. Try this one in a console, or add `--live 8080` to be asked in a web page too:
 
 ```yaml
 # look.yml
@@ -1321,109 +1440,7 @@ sequence:
       pass_template: '{{model == "Yes"}}'
 ```
 
-```
-PlainSequencer --yaml look.yml
-PlainSequencer --yaml look.yml --live 8080
-```
-
-With `--live` it's asked in the web page too, at the top. It's one question in both places, and **the first answer is used**. The other place then says what was answered, and where.
-
-| Setting | What it does | If left out |
-|---|---|---|
-| `question` | What to ask | It's needed |
-| `choices` | What the answer can be, as a list. They're buttons in the web page. In the console, type a choice's number or name | The answer can be any text, apart from blank |
-| `text` | More to show with the question, such as a table or an API's reply. See [Asking about some text](#asking-about-some-text) | No text |
-| `picture` | The filename of an image to show with the question, or a list of them. They're relative to the recipe's `working_directory` | No picture |
-| `default_answer` | The answer if nobody gives one. In the console, pressing only Enter gives it too | The step fails if nobody answers |
-| `max_wait_seconds` | How long to wait for an answer, from when it's shown | It waits for as long as it takes |
-
-- **The result is the answer**, which is always text. So `{{model == "Yes"}}` works in the next step's `check` or `skip_if`. To keep it for later, use `new_variables` with `{{this_model}}`.
-- **It doesn't pass on what it was given.** If later steps need that, keep it in the `ask`'s own `new_variables`, where `{{model}}` is still what it was given.
-- **The answer is in the pictures**, along with the question and where it was answered. So don't ask for passwords.
-- **Choices can come from data**, such as `choices: '{{model.names}}'`. They have to be text or numbers. If any are whole numbers then the console doesn't number them, as it wouldn't be clear which was meant.
-
-### Asking about a picture
-
-The web page shows the picture itself, and the console only shows its full path:
-
-```yaml
-working_directory: 'shop-check/{{run_id}}'
-sequence:
-  - name: open the shop
-    browser:
-      url: https://shop.example/
-      actions:
-        - screenshot: shop.png
-  - name: look at it
-    ask:
-      question: Does this look right?
-      choices: [Yes, No]
-      picture: shop.png
-```
-
-A picture that is missing, or isn't an image, has a note in its place. It never fails the step.
-
-### Asking about some text
-
-A `question` can have several lines, but anything long is better in `text`. In the web page it's in a box that scrolls, below the buttons. In the console it's above the choices. Its columns line up in both:
-
-```yaml
-  - name: check the order
-    ask:
-      question: Does this order add up?
-      choices: [Yes, No]
-      text: |
-        Customer: {{model.customer}}
-
-        {{for item in model.items}}{{item.name | string.pad_right 20}}{{item.price | string.pad_left 6}}
-        {{end}}{{"Total" | string.pad_right 20}}{{model.total | string.pad_left 6}}
-```
-
-`text: '{{model}}'` by itself lays out all of the data as JSON. It can be used with a `picture` too, such as to compare an API's reply with a web page.
-
-### Where it can ask
-
-| Place | When it's used |
-|---|---|
-| The `--live` page | Always, if there is one. The page of [another recipe's run](#watching-a-run-as-it-happens) has every question too |
-| The console | Unless it's needed for something else. That's with `--quiet`, `--progress-file`, `--stdin`, `--stdin-model` or `--args-file stdin`, or if its input or output is a file or another program |
-
-If that leaves nowhere, such as in a build, the recipe stops before any of it runs, rather than wait for ever:
-
-```
-'look at the shop' can't ask a question, because there's nowhere to ask it. The console can't be used because its input isn't a keyboard, and there is no --live page. Use --live, or give the step a default_answer
-```
-
-There are two ways to use the same recipe in a build:
-
-- Give the step a `default_answer`. With nowhere to ask, it's used straight away.
-- Skip the step, with `skip_if: '{{args.is_build}}'` and `--args is_build=true`. A step with a `skip_if` is only checked for somewhere to ask when it runs. The next step gets the model that this one was given, instead of an answer, so a `check` of the answer needs the same `skip_if`.
-
-With `--live`, there's always somewhere to ask, even if nobody is looking at the page. So if nobody might be there, set a `max_wait_seconds` as well:
-
-```yaml
-  - name: look at it
-    ask:
-      question: Does this look right?
-      choices: [Yes, No, Nobody looked]
-      default_answer: Nobody looked
-      max_wait_seconds: 300
-```
-
-### Asking about each item
-
-In a fan out, each question says which item it's for, such as `[2 of 3] look at it`. Usually they're asked one after another. With [`fan_out_max_at_once`](#several-items-at-the-same-time), the web page shows several at once, and the console still asks one at a time. The time to answer starts once a question is shown, so waiting for its turn in the console doesn't count.
-
-### Asking again
-
-To ask until the answer will do, use [`repeat_until`](#repeating-a-step):
-
-```yaml
-  - name: how many
-    repeat_until: '{{this_model | string.to_int > 0}}'
-    ask:
-      question: 'How many orders should it make?{{if repeat_no > 1}} It has to be a number above 0{{end}}'
-```
+[`ask`](docs/steps.md#ask) has all of its settings, such as how to show a picture with the question, and what happens in a build, where there's nobody to ask.
 
 ## Using other recipes
 
@@ -1634,6 +1651,7 @@ With `--args environment=live` it uses `live-data.yml`, and otherwise `test-data
 
 A `fail_hole` can use other recipes too, so that several recipes can report their fails in the same way:
 
+<!-- example: fails -->
 ```yaml
 # shop.yml
 sequence:
@@ -1846,7 +1864,7 @@ Templates can use all three, and they are always full paths, except that `{{work
 
 | Setting | Used by | If left out |
 |---|---|---|
-| `working_directory` | Saves, loads, [uploads](#uploading-files), screenshots and pictures of failed pages | Where you started PlainSequencer |
+| `working_directory` | Saves, loads, [uploads](docs/steps.md#uploading-files), screenshots and pictures of failed pages | Where you started PlainSequencer |
 | `command_directory` | The programs of `run` steps, and the code and files of `python` steps | Where you started PlainSequencer |
 
 This uses all three. It loads a file from where you started, saves in a new folder each run, and has its Python files in a folder called `tools`:
@@ -1867,133 +1885,23 @@ sequence:
         filename: scores.json
 ```
 
-## Http methods
+## Http requests
 
-An `http` step's `method` can be `get`, `post`, `put`, `patch`, `delete`, `head`, `options` or any other, in capitals or not. It's `get` if left out or blank. Its `body` is sent with whichever method you choose:
+An `http` step makes a request, and the reply is its result:
 
 ```yaml
   - name: add a person
     http:
       method: post
       url: https://example.com/people
+      header:
+        - key: Authorization
+          value: 'Bearer {{args.api_key}}'
       content_type: application/json
       body: '{ "name": "Ann" }'
 ```
 
-- Some APIs want a `body` with a `get`, such as for a search. Others ignore it or refuse it.
-- Without a `body`, only `post`, `put` and `patch` send a content type. Some APIs refuse a `delete` that says it has JSON, but has nothing in it.
-- A `head` has no reply to read, so its result is blank. Its saves and `new_variables` can use `response`, such as `{{response.headers["content-length"]}}`.
-- `connect` is a [mistake](#mistakes-in-recipes), as it's for asking a proxy for a connection instead of making a request.
-- A reply that's compressed with `gzip`, `deflate` or `br` is expanded, including in its saves. Requests don't ask for one, unless you add an `accept-encoding` to the `header`.
-- To send a file, such as a photo, see [Uploading files](#uploading-files).
-
-All of a request can come from templates: the `url`, `method`, `content_type`, `body`, `body_file` and everything in a `form`, and both the `key` and `value` of each `header` and `query`. So one step can send a whole table of test cases, such as `requests.csv`:
-
-```
-method,path,type,filter,filter_value,body
-get,people,,name,Ann,
-post,people,application/json,dry_run,true,"{ ""name"": ""Ann"" }"
-delete,people/1,,reason,left,
-```
-
-```yaml
-name: 'People API on {{args.host}}'
-sequence:
-  - name: load requests
-    load:
-      csv: requests.csv
-  - name: send request
-    is_fan_out: true
-    fan_out_model: '{{csv}}'
-    display_title: '{{model.method}} {{model.path}}'
-    http:
-      method: '{{model.method}}'
-      url: https://{{args.host}}/{{model.path}}
-      content_type: '{{model.type}}'
-      query:
-        - key: '{{model.filter}}'
-          value: '{{model.filter_value}}'
-      body: '{{model.body}}'
-```
-
-A blank `method` or `content_type` is the same as leaving it out, but a blank `key` fails the step.
-
-### Uploading files
-
-Some APIs want a file by itself, as the whole `body`. Give its filename as the `body_file`:
-
-```yaml
-  - name: change the picture
-    http:
-      method: put
-      url: https://example.com/people/1/picture
-      body_file: ann.jpg
-```
-
-Others want a form, as a web page sends one that has files in it. Each entry of the `form` has a `key`, and either a `value` or a `file`:
-
-```yaml
-  - name: add a photo
-    http:
-      method: post
-      url: https://example.com/photos
-      form:
-        - key: title
-          value: 'Photo of {{model.name}}'
-        - key: photo
-          file: 'photos/{{model.id}}.jpg'
-```
-
-If you don't know which one an API wants, look for `multipart/form-data` in its documentation, which means a `form`. So does `-F` in an example that uses `curl`.
-
-- **The folder:** filenames are relative to the recipe's [`working_directory`](#settings-for-longer-sequences), the same as for a `load`. So a step can upload what an earlier one saved, such as a screenshot, or a picture from an `http` reply that was saved with `is_content_binary`.
-- **The type:** it goes by the file's name, such as `image/jpeg` for a `.jpg`. Kinds that PlainSequencer doesn't know are sent as `application/octet-stream`, which only means a file. To say something else, set the `content_type`, beside `body_file` or inside the form's entry. A `form` itself is always `multipart/form-data`, so it's a [mistake](#mistakes-in-recipes) to set one beside it.
-- **The name:** an entry's `filename` is what to say that the file is called, if it isn't its own name. That's also a way to test what an API does with an odd one.
-- **Several files:** give each an entry of its own. They can have the same `key`, if that's what the API wants.
-- **The reply:** anything is accepted, unless the `header` has an `accept`. Otherwise sending a picture would ask for one back.
-- **Size:** a file is read all at once, and can't be over 2 GB. Sending it has to fit in the recipe's `client_timeout_seconds`, which is 90 if left out.
-
-An `http` can only have one of `body`, `body_file` and `form`. The step fails if a file isn't there. The pictures of the run say which files were sent, and how big they were. To show one in the web pages too, add a [`display_image`](#showing-an-image-from-a-file) with the same filename.
-
-### Expecting an API to refuse
-
-An `http` step usually fails if its reply's status isn't a success, which is 200 to 299. To check that an API refuses something, say which status it should give:
-
-```yaml
-  - name: nobody has this id
-    http:
-      url: https://example.com/people/0
-      expect_status: 404
-```
-
-Then only a 404 is a success, so the step fails if the API finds someone. What the API said is the step's result, so a `check` after it can look at the error.
-
-| `expect_status` | What passes |
-|---|---|
-| Left out or blank | 200 to 299 |
-| `404` | Only that one |
-| `4xx` | 400 to 499, and the same for `2xx`, `3xx` and `5xx` |
-| `[ 200, 404 ]` | Any in the list, which can have `4xx` in it too |
-| `any` | Whatever it is, such as to work out what to do about it later |
-
-- **It can be a template**, so a table of test cases can have a column for it, with `expect_status: '{{model.expect}}'`. Several in one column can have commas or spaces between them.
-- **`max_retries` is for any status that isn't expected.** So with `expect_status: 404`, it tries again after a 200 or a 503.
-- **Redirects are followed first**, so it's for the status of the page they end at.
-- **No reply at all still fails**, such as from a wrong address, even with `any`.
-
-`{{response.status}}` is the status as a number. This waits for something to be deleted, and keeps how long the API said to wait for the next request:
-
-```yaml
-  - name: wait until it has gone
-    repeat_until: '{{response.status == 404}}'
-    repeat_wait_seconds: 2
-    http:
-      url: https://example.com/orders/7
-      expect_status: [ 200, 404 ]
-    new_variables:
-      - key: wait
-        value: '{{response.headers["retry-after"]}}'
-```
+[`http`](docs/steps.md#http) has all of its settings, including how to [upload files](docs/steps.md#uploading-files), and how to check that an API [refuses something](docs/steps.md#expecting-an-api-to-refuse).
 
 ## Python
 
@@ -2004,110 +1912,14 @@ A `python` step runs some Python. It needs Python 3.7 or later installed, and ca
     python:
       code: |
         ages = [person["age"] for person in model]
-        print("looking at", len(ages), "people")
         result = sum(ages) / len(ages)
 ```
 
-The code must set `result`, which is the step's result. It can be anything that fits in JSON, such as a list, a dictionary, text or a number. To pass on what the step was given, use `result = model`. The code can use:
-
-- `model`, the same as in templates
-- `args`, the command line's `--args`, and any [from a file](#values-from-a-file) or stdin, such as `args["min_age"]`. These are always text, so use `int(args["min_age"])` for a number.
-- `variables`, from the `new_variables` and loads of earlier steps, such as `variables["place"]`
-- `working_directory`, the full path of the folder for [saves and loads](#settings-for-longer-sequences), such as `open(f"{working_directory}/notes.txt", "w")`. The code itself runs in the `command_directory`. If the recipe doesn't set a `working_directory`, it's where you started PlainSequencer
-
-Anything it prints goes in the diagram, and in the progress with `--verbose`, but never in the result. An error fails the step, and says which line it was on.
-
-Python can also be in a `file`. With both, the file runs first, then the code, which can use everything in the file:
-
-```yaml
-  - name: score customers
-    is_fan_out: true
-    fan_out_model: '{{csv}}'
-    python:
-      file: scoring.py
-      code: |
-        result = {"name": model["name"], "score": score(model)}
-```
-
-If both set `result`, the code's is used. With `code` as well, an `if __name__ == "__main__":` block in the file doesn't run, as if the file was imported.
-
-- `file` is a template, and is relative to the recipe's `command_directory`. `code` isn't a template, because Python uses braces itself.
-- Python is started as `python` on Windows and `python3` elsewhere. To use another, such as one in a virtual environment, set `python_exec` at the top of the recipe, or `exec` in the step.
-- Every step starts Python again, for each item of a fan out. For a long list, it's much quicker to loop inside one step.
-- A `python` step can have a `save`, `new_variables`, `max_retries` and everything else that other steps can.
-
-This uses everything the code has: the `model`, a number from `--args`, and what an earlier step loaded:
-
-```yaml
-sequence:
-  - name: load people
-    load:
-      csv: people.csv
-  - name: get prices
-    transform:
-      new_model_template: '{ "adult": 12, "child": 5 }'
-  - name: add up the tickets
-    python:
-      code: |
-        adult_age = int(args["adult_age"])
-        ages = [int(person["age"]) for person in variables["csv"]]
-        adults = sum(1 for age in ages if age >= adult_age)
-        result = {"adults": adults, "total": adults * model["adult"] + (len(ages) - adults) * model["child"]}
-    new_variables:
-      - key: total
-        value: '{{this_model.total}}'
-  - name: check the total
-    check:
-      pass_template: '{{total < 100}}'
-      fail_info_template: 'It costs {{total}}, which is too much'
-```
-
-```
-PlainSequencer --yaml tickets.yml --args adult_age=18
-```
-
-A `python` step or a `run` step can both run Python. Use `python` for code that is part of the recipe, or functions in a file. Use `run` for a program that already reads stdin and writes stdout.
-
-### Python in a `run` step
-
-A `run` step can use any version of Python, even Python 2, which a `python` step can't:
-
-```yaml
-  - name: use the old script
-    run:
-      exec: python2
-      args: old_script.py "{{args.city}}"
-```
-
-`exec` can also be a full path, such as `C:\Python27\python.exe`. This could be `old_script.py`, which works in both Python 2 and 3:
-
-```python
-import json, sys
-
-model = json.load(sys.stdin)
-sys.stderr.write("Working on it\n")
-print(json.dumps({"total": len(model), "city": sys.argv[1]}))
-```
-
-You do a few things yourself that a `python` step does for you:
-
-| | `python` step | `run` step |
-|---|---|---|
-| Getting the model | `model` is already there | Read it from stdin, as JSON. Stdin is empty if there's no model |
-| Getting `--args`, variables and the `working_directory` | `args`, `variables` and `working_directory` are already there | Put them in the step's `args`, such as `"{{args.city}}"`. Without the quotes, `New York` would be two arguments |
-| Giving the result | Set `result` | Print it. If it's JSON, the next step gets it as data |
-| Printing anything else | Kept out of the result | Goes in the result, so print it to stderr instead |
-| Keeping every alphabet | Done for you | Python 3 on Windows needs `-X utf8`, as in `args: -X utf8 old_script.py`. In Python 2, encode any text that you print, such as `print(text.encode("utf-8"))`. What `json.dumps` gives is safe as it is. On Windows, Python 2 also can't read every alphabet from the step's `args`, so give it that text in the model instead |
+[`python`](docs/steps.md#python) has everything that the code can use, and how to keep it in a file.
 
 ## Web browser
 
-A `browser` step does things on a web page, in a browser that you already have. It needs an optional part of PlainSequencer, which adds about 110 MB. To make it, run this from the project's folder:
-
-```
-dotnet build PlainSequencer.JitBrowserStep
-```
-
-That puts it in a `jit_browser_step` folder next to PlainSequencer, where it's loaded just in time, when a recipe first needs it. Building the whole solution makes it too. To do without it, delete that folder. Everything but `browser` steps still works.
+A `browser` step does things on a web page, in a browser that you already have:
 
 ```yaml
   - name: search the shop
@@ -2117,276 +1929,30 @@ That puts it in a `jit_browser_step` folder next to PlainSequencer, where it's l
         - fill: { selector: '#search', text: '{{model.product}}' }
         - click: '#go'
         - read: { selector: '.price >> nth=0', name: price }
-        - read_all: { selector: '.item b', name: products }
-        - screenshot: '{{model.product}}.png'
 ```
 
-The actions are done in order, and the step's result is whatever they read, such as `{ "price": "£4.50", "products": [ "small", "large" ] }`. Each one waits for what it needs to be on the page, for up to 30 seconds or the step's `max_wait_seconds`:
+It needs an optional part of PlainSequencer, which building the whole solution makes. [`browser`](docs/steps.md#browser) has that, every action, how to stay signed in, and how to [use another browser](docs/steps.md#using-another-browser).
 
-- `fill` replaces what is typed in something. What was typed isn't shown in the progress or diagram, as it could be a password.
-- `click` clicks something.
-- `select` chooses from a dropdown, by the text or the HTML `value` of each option.
-- `check` ticks a check box or radio button, and `uncheck` unticks a check box. Unlike `click`, it doesn't matter how it was before.
-- `press` presses a key, such as `Enter` or `Control+A`.
-- `hover` moves the mouse over something, such as a menu that then opens.
-- `drag` drags one thing on to another. Some websites have their own way of doing this, so it may not work on all of them.
-- `wait_for` waits until something can be seen.
-- `read` reads one thing's text, or what is typed in it. A check box gives `true` or `false`, and a dropdown gives the text of what is chosen. It fails if the selector matches more than one, so use `>> nth=0` for the first.
-- `read_all` reads a list, which can be used with `is_fan_out` and `fan_out_model`. It waits for the first one, and fails if there are none.
-- `screenshot` saves what can be seen of the page as a png, which is also shown in the `--html-file` page and the `.html` graph.
+## Running a program
 
-Selectors are CSS, or [any other that Playwright has](https://playwright.dev/dotnet/docs/other-locators), such as `text=Sign in`. For example:
+A `run` step runs a program. It gets the model as JSON through stdin, and what it writes to stdout is the step's result:
 
 ```yaml
-      actions:
-        - select: { selector: '#size', options: [ Large ] }
-        - check: '#gift-wrap'
-        - drag: { from: '#green-tea', to: '#basket' }
-        - press: { selector: '#search', key: Enter }
-```
-
-`fill` also works for dates, written like `2026-12-31`. Some websites have dropdowns that aren't real ones, where `select` fails. For those, `click` to open it and then `click` the choice.
-
-Later actions in the same step can use what was read, as `{{read.name}}`. This chooses the first option that contains "Large" and can be chosen, whatever else is in the list:
-
-```yaml
-      actions:
-        - read: { selector: '#size option:enabled:has-text("Large") >> nth=0', name: size }
-        - select: { selector: '#size', options: [ '{{read.size}}' ] }
-```
-
-For anything that a selector can't do, read the whole list and use a template. Leave out any blank first choice, such as "Choose...", or `read_all` could stop waiting before the rest are there:
-
-```yaml
-      actions:
-        - read_all: { selector: '#size option:enabled:not([value=""])', name: sizes }
-        - select: { selector: '#size', options: [ '{{read.sizes | array.last}}' ] }
-```
-
-If the template finds nothing, the option is blank, which fails the step.
-
-A dropdown that fills in after another one is chosen works the same way, as each action waits for what it needs:
-
-```yaml
-sequence:
-  - name: choose a shop
-    browser:
-      url: https://shop.example/
-      actions:
-        - select: { selector: '#country', options: [ Italy ] }
-        - read: { selector: '#city option:enabled:not([value=""]) >> nth=0', name: city }
-        - select: { selector: '#city', options: [ '{{read.city}}' ] }
-```
-
-`options` is always a list, because some dropdowns allow more than one. Choosing two in a dropdown that only allows one fails the step.
-
-`{{read.name}}` isn't only for dropdowns. This looks up an order number that is somewhere else on the same page:
-
-```yaml
-sequence:
-  - name: look up the last order
-    browser:
-      url: https://shop.example/
-      actions:
-        - read: { selector: '.order-number >> nth=0', name: order }
-        - fill: { selector: '#search', text: '{{read.order}}' }
-        - press: { selector: '#search', key: Enter }
-        - read: { selector: '#status', name: status }
-```
-
-These selectors are often useful:
-
-| To find | Selector |
-|---|---|
-| Something by its `id` | `'#basket'` |
-| Something by the words on it | `'text=Sign in'` |
-| A button by the words on it | `'button:has-text("Buy")'` |
-| The button in the row for green tea | `'tr:has-text("Green tea") button'` |
-| The first or third match | `'.price >> nth=0'` or `'.price >> nth=2'` |
-| Every option of a dropdown that can be chosen | `'#size option:enabled'` |
-| A field by its label | `'label:has-text("Email") >> input'`, if the label has the field inside it |
-
-Quote selectors, because `#` starts a comment in YAML.
-
-What a step reads is its result, so other kinds of step can use it. This reads a list from a page, then does the rest for each item in it:
-
-```yaml
-sequence:
-  - name: read the products
-    browser:
-      url: https://shop.example/
-      actions:
-        - read: { selector: h1, name: shop }
-        - read_all: { selector: '.item b', name: products }
-      save:
-        filename: products.json
-    new_variables:
-      - key: shop
-        value: '{{this_model.shop}}'
-  - name: describe
-    is_fan_out: true
-    fan_out_model: '{{model.products}}'
-    transform:
-      is_new_model_plain_text: true
-      new_model_template: '{{shop}} sells {{model}}'
-```
-
-Every step, retry and item of a fan out starts with a new page, which isn't signed in. To stay signed in, save the session by name, then use it in later steps:
-
-```yaml
-  - name: sign in
-    browser:
-      url: https://shop.example/sign-in
-      actions:
-        - fill: { selector: '#user', text: '{{args.user}}' }
-        - fill: { selector: '#password', text: '{{args.password}}' }
-        - click: '#sign-in'
-        - wait_for: '#account'
-      save_session: shop
-  - name: look in the basket
-    browser:
-      session: shop
-      url: https://shop.example/basket
-      actions:
-        - read: { selector: h1, name: heading }
-```
-
-Wait for something that is only there once signed in, as above, or the session could be saved too soon. Sessions are only kept in memory, until the end of the run.
-
-- If the step fails, how the page was is saved in the recipe's `working_directory`, such as `failed 1a2b3c4d search the shop.png`.
-- A page with an http status code of 400 or more, such as not found, fails the step.
-- `is_visible: true` shows the browser while it works.
-- It uses Edge on Windows, and Chrome elsewhere. To change that, see [Using another browser](#using-another-browser).
-- Pop-ups, downloads and embedded frames aren't supported yet.
-
-### Using another browser
-
-These go at the top of the recipe, and work like Playwright's `channel` and `executablePath`. Use one or the other:
-
-| Setting | What it is |
-|---|---|
-| `browser_channel` | The name of an installed Edge or Chrome, such as `msedge`, `chrome` or `chrome-beta` |
-| `browser_executable_path` | The full path of another browser's program. It has to be based on Chromium, so Firefox and Safari won't work |
-
-Playwright only promises to work with the browsers it supports, so others might not do everything. Opera 142 passed the `browser` step's tests on Windows, where it's usually `C:\Users\<your name>\AppData\Local\Programs\Opera\opera.exe`.
-
-A browser can be somewhere different on each computer, so rather than writing the path in the recipe, you could give it with `--args`:
-
-```yaml
-browser_executable_path: '{{args.browser}}'
-sequence:
-  - name: look at the shop
-    browser:
-      url: https://shop.example/
-      actions:
-        - read: { selector: h1, name: heading }
-```
-
-```
-PlainSequencer --yaml shop.yml --args "browser=C:\Users\paul\AppData\Local\Programs\Opera\opera.exe"
-```
-
-Anyone who leaves out `browser=` gets Edge or Chrome as usual, because a blank path is the same as not setting it.
-
-### Signing in as someone different for each item
-
-Items of a fan out each have their own sessions, even with the same name and at the same time. This looks in the basket of each tester in `testers.csv`:
-
-```yaml
-  - name: load testers
-    load:
-      csv: testers.csv
-  - name: sign in
-    is_fan_out: true
-    fan_out_model: '{{csv}}'
-    fan_out_max_at_once: 2
-    browser:
-      url: https://shop.example/sign-in
-      actions:
-        - fill: { selector: '#user', text: '{{model.user}}' }
-        - fill: { selector: '#password', text: '{{model.password}}' }
-        - click: '#sign-in'
-        - wait_for: '#account'
-      save_session: shop
-  - name: look in the basket
-    browser:
-      session: shop
-      url: https://shop.example/basket
-      actions:
-        - read: { selector: h1, name: heading }
-```
-
-`session` finds the nearest one with that name in the steps that led to it. So to share one sign-in between all of the items, save it in a step before the fan out. An item can't use a session that only another item saved. In the `fail_hole`, it can use the sessions of the step that failed, and of those that led to it.
-
-## Text in commands
-
-A `run` step gives the model to its program as UTF-8, and expects UTF-8 back. What `--stdin`, `--stdin-model` and `--args-file` read should be UTF-8 too. On Windows, PlainSequencer sets up commands to work that way, so this keeps every letter of the file names:
-
-```yaml
-sequence:
-  - name: get directory listing
+  - name: make a report
     run:
-      exec: cmd
-      args: /c dir
-      save:
-        filename: directory-listing.txt
+      exec: my-program
+      args: '--city "{{args.city}}"'
 ```
 
-`dir` isn't a program, but a command inside `cmd`, so `cmd` is what to run. The `/c` tells it to do one command, then finish.
-
-### Quotes around arguments
-
-`args` is split at its spaces, after its templates are filled in. So put quotes around anything that could have a space in it, or `New York` would be two arguments, without an error:
-
-```yaml
-      args: report.py "{{args.city}}"
-```
-
-If YAML needs quotes around the whole value as well, use single ones, as in `args: '"{{args.city}}" report.txt'`. In `args: "report.py {{args.city}}"` the quotes are only YAML's, and the program never gets them.
-
-### Why the encoding matters
-
-Programs hand each other bytes, not letters, so both sides have to agree which bytes mean which letters. PlainSequencer always reads a program's output as UTF-8, which covers every alphabet. But on Windows, each command window (a "console") has its own encoding, and it's usually an old one, such as 437, a set of 256 characters from the 1980s. Tools such as `cmd` and PowerShell write in whatever their console is set to. Plain English letters have the same bytes in both, so everything looks fine until a `é` or a `£` comes along and turns into `�`. Letters that the old encoding doesn't have at all, such as some Greek ones, are lost before PlainSequencer sees them, so it can't repair them afterwards.
-
-So on Windows, PlainSequencer switches each `run` step's console to UTF-8 before the program starts. Both sides then agree, and the letters arrive whole. It only affects that step's own hidden console, not your terminal or the rest of Windows, and adds a fraction of a second to the step. Linux and Mac normally use UTF-8 already, so nothing is changed there.
-
-If you still see `�` in a step's output, its program ignores the console and writes an older encoding of its own. Look for an option of the program's to change that. For example, Python 3 needs `-X utf8`, as in `args: -X utf8 script.py`, unless it's 3.15 or later. A `python` step does this for you.
-
-### Commands for both Windows and Linux
-
-The commands themselves are often different. `is_windows` is true on Windows, and false anywhere else, so a template can choose:
-
-```yaml
-sequence:
-  - name: get directory listing
-    run:
-      exec: '{{if is_windows}}cmd{{else}}ls{{end}}'
-      args: '{{if is_windows}}/c dir{{end}}'
-```
-
-This suits a word or two. If the commands are very different, a [`python` step](#python) is easier to read.
+[`run`](docs/steps.md#run) has all of its settings, [quotes around arguments](docs/steps.md#quotes-around-arguments), letters that come out wrong, and [commands for both Windows and Linux](docs/steps.md#commands-for-both-windows-and-linux).
 
 ## When a step fails
 
-An `http` step fails if its reply's status isn't a success, such as a 404. What the API said is in the error, as it often says why. For one that should be refused, see [Expecting an API to refuse](#expecting-an-api-to-refuse).
+An `http` step fails if its reply's status isn't a success, such as a 404. What the API said is in the error, as it often says why. For one that should be refused, see [Expecting an API to refuse](docs/steps.md#expecting-an-api-to-refuse).
 
-A `run` step fails if its program's exit code isn't zero. Whatever the program wrote to stderr is in the error.
+A `run` step fails if its program's exit code isn't zero. Whatever the program wrote to stderr is in the error. [Two settings](docs/steps.md#run) change that.
 
-Many programs write progress or warnings to stderr, so on its own that doesn't fail the step. It's in the diagram, and in the progress with `--verbose`, but never in the result.
-
-These settings go in the step's `run` section, and are both false if left out:
-
-- `is_ignore_exitcode: true` doesn't fail the step for its exit code.
-- `is_fail_on_stderr: true` fails the step if the program writes anything to stderr, whatever its exit code.
-
-```yaml
-  - name: strict step
-    run:
-      exec: my-program
-      is_fail_on_stderr: true
-```
-
-To do something about any step that fails, give the recipe a `fail_hole` with steps of its own. In the first of them, `model` is everything that the failed step's templates could use:
+To do something about any step that fails, give the recipe a `fail_hole` with steps of its own. In the first of them, `model` is everything that the failed step's templates could use. They only run with `is_fail_to_sequence: true`:
 
 ```yaml
 fail_hole:
@@ -2397,6 +1963,8 @@ fail_hole:
         filename: 'failed {{model.step.name}}.txt'
         content_template: '{{model.step.fail_message}}'
 ```
+
+[The fail hole](docs/steps.md#the-fail-hole) has the rest of its settings.
 
 A `browser` step can fail because a page was slow, so it can be worth a retry, with less of a wait for each try:
 
