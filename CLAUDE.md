@@ -199,6 +199,23 @@ In the order to do them. Breaking changes are fine, as the only recipes that use
    - Observation: two steps with opposite `skip_if`s already cover a simple choice, so wait until a real recipe needs more.
    - Observation: both routes would have the same `peer_index`, so the order of steps, file clashes and `is_append` would need another way to tell them apart. Only the main route should lead to the result.
    - Observation: it also needs a step with steps inside it, so the `recipe` step would do some of the work. The commented-out `Fork` in `SequenceRecipe.cs` is an earlier idea of it.
+10. Add an `ask` step, which pauses the run for a person to answer a question
+   - Thought: it came from a daydream of making a Pokémon game with PokéAPI, where each game ends as a sequence diagram of your adventure. `ask` is your move, and `repeat_until`, below, is the battle. The game is only the inspiration, so build these for testers.
+   - Observation: for a tester it's a manual check in an automated run, such as "Does this page look right?", with the answer recorded in the pictures. The step's result would be the answer, so a `check` or `skip_if` after it can use it.
+   - Observation: it could have a `question`, a list of `choices`, and a `picture`, such as an earlier step's screenshot. Without `choices` it would be a text box.
+   - Observation: the `--live` page is the natural place to answer, but it can only be looked at, on purpose. An answer changes the run, so this needs that decision changed, and a check that the answer came from the page and not another website.
+   - Observation: asking in the console is simpler, and could come first. Stdin can be taken already, by `--stdin`, `--stdin-model` or `--args-file stdin`, and stdout has to stay clean for `--quiet`.
+   - Observation: nobody is there to answer in a build. If there's no way to ask, it should fail before the first step runs rather than hang. A `max_wait_seconds` and a default answer would help too.
+   - Observation: with `fan_out_max_at_once` several items can be asking at once, so each question has to say which item it's for.
+   - Observation: an answer is shown in the pictures, so it isn't for passwords, unless it can be hidden as `--hide` does.
+11. Add `repeat_until` to the `recipe` step, which runs the other recipe again until something is true
+   - Observation: for a tester it's for waiting, such as until an order is ready. `max_retries` can't do that with an `http` step then a `check`, as it only repeats the `check`, with the same reply.
+   - Observation: it's a setting rather than a kind of step, as the `recipe` step already runs several steps as one. So do that one first. Each time round would be another side run, and its result would be the next one's model.
+   - Observation: the condition is worked out after each time round, so it would use `this_model`, as in `repeat_until: '{{this_model.status == "ready"}}'`. It always runs at least once.
+   - Observation: it needs a limit, such as `max_repeats`, so that it can't go on forever, and should fail when it gets there. It needs a wait between repeats too, so that it doesn't flood an API.
+   - Observation: waiting isn't failing, so a repeat shouldn't look like a retry. A side run that fails should fail the step as usual, not go round again.
+   - Observation: 50 times round can't be 50 framed pages, so the pictures could show one step with a count, and keep only the last few side runs.
+   - Observation: each time round would save to the same filenames, so decide whether that replaces the file or clashes, and give templates the number of the repeat.
 
 ## Conventions
 
