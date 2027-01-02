@@ -205,13 +205,19 @@ An object or a list is written as JSON, so it can go straight into the `body` of
 body: '{ "customer": {{model}}, "tags": {{model.tags}} }'
 ```
 
-Text, numbers, and true or false are written just as they are, so that they can be part of something else, such as a url. Text inside JSON needs quotes around it, and perhaps some of its letters escaped, which `object.to_json` does:
+Text, numbers, and true or false are written just as they are, so that they can be part of something else, such as a url. So put quotes around text, as in any other JSON:
 
 ```yaml
-body: '{ "id": {{model.id}}, "name": {{model.name | object.to_json}} }'
+body: '{ "id": {{model.id}}, "name": "{{model.name}}" }'
 ```
 
-`object.to_json` works on anything, so use it if you don't know what something will be. A null is blank without it, but `null` with it.
+If the text could have a `"`, a `\` or a new line in it, such as something that a person typed, use `object.to_json` instead. It adds the quotes, and escapes what's inside them:
+
+```yaml
+body: '{ "id": {{model.id}}, "comment": {{model.comment | object.to_json}} }'
+```
+
+`object.to_json` works on anything, so it also suits something that could be null, which is blank without it.
 
 ### What each setting can use
 
@@ -727,7 +733,7 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A `repeat_until` with no `repeat_model` | Every go has the same model, so nothing builds up from one to the next |
 | A file that is saved by a step that [repeats](#repeating-a-step), or by a recipe it runs | Each go replaces the last one's, unless the filename has `{{repeat_no}}` in it, or the save has `is_append` |
 | `{{args.name}}` in another recipe, when its step doesn't [pass that one in](#what-the-other-recipe-gets) | It's blank, even if the main recipe has it |
-| Text put into JSON without its quotes, such as `{ "name": {{model.name}} }` | It isn't JSON, so the result is text. Use [`{{model.name \| object.to_json}}`](#putting-data-into-json) |
+| Text put into JSON without quotes, as in `{ "name": {{model.name}} }`, or with them when it has a `"`, a `\` or a new line in it | It isn't JSON, so the result is text. See [Putting data into JSON](#putting-data-into-json) |
 | A `load` in another recipe, when the main one has a `working_directory` | It looks in the main one's folder, unless the other recipe has its own. Use `{{start_directory}}/in.json` for a file that was there [before the run](#saving-in-the-same-folder) |
 | `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a `run_id` of its own. Leave `working_directory` out there to [save in the same folder](#saving-in-the-same-folder) |
 | A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
