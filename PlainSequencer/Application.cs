@@ -274,10 +274,10 @@ namespace PlainSequencer
             Recipe = this.recipe;
             var directoryModel = MakeRecipeModel();
             directoryModel["run_id"] = RunId;
-            WorkingDirectory = FindDirectory(recipe.working_directory, directoryModel, "");
+            WorkingDirectory = FindDirectory(recipe.working_directory, directoryModel, mainRun?.WorkingDirectory ?? "");
 
             directoryModel["working_directory"] = WorkingDirectory;
-            CommandDirectory = FindDirectory(recipe.command_directory, directoryModel, null);
+            CommandDirectory = FindDirectory(recipe.command_directory, directoryModel, mainRun?.CommandDirectory);
             var runItem = itemActionBuilderFactory.Fetch(null, startModel, firstSequenceItem, nextSequenceItems);
             Top = runItem as ISequenceItemActionHierarchy;
 

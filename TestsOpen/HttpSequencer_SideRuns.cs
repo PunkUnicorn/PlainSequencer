@@ -5,6 +5,7 @@ using PlainSequencer.Browser;
 using PlainSequencer.Options;
 using PlainSequencer.Stuff;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -161,6 +162,40 @@ sequence:
             ((int)output["model"]).Should().Be(7);
         }
 
+        [Theory]
+        [InlineData("", "data", "tools")]
+        [InlineData("working_directory: mine\n", "mine", "tools")]
+        [InlineData("command_directory: mine\n", "data", "mine")]
+        [InlineData("working_directory: '{{args.nothing}}'\n", "data", "tools")]
+        public void Folders_AreTheMainRecipes_UnlessItHasItsOwn(string settings, string working, string command)
+        {
+            // Two levels deep, as the one in the middle has to pass them on
+            Write("inner.yaml", settings + "sequence:\n  - name: look\n    transform: { new_model_template: '[ {{working_directory | string.literal}}, {{command_directory | string.literal}} ]' }\n");
+            Write("side.yaml", "sequence:\n  - name: go in\n    recipe: { file: inner.yaml }\n");
+            var main = $"working_directory: '{Path.Combine(folder, "data")}'\ncommand_directory: '{Path.Combine(folder, "tools")}'\nsequence:\n  - name: aside\n    recipe: {{ file: side.yaml }}\n";
+
+            string Expected(string name) => name == "mine" ? Path.GetFullPath(name) : Path.Combine(folder, name);
+            ((IEnumerable<object>)Output(Run(main))).Select(path => path.ToString()).Should().Equal(Expected(working), Expected(command));
+        }
+
+        [Fact]
+        public void Save_InAnotherRecipe_GoesInTheMainRecipesFolder()
+        {
+            Write("side.yaml", "sequence:\n  - name: note\n    save: { filename: note.txt, content_template: hello }\n");
+            Run("working_directory: '{{args.folder}}/together'\nsequence:\n  - name: aside\n    recipe: { file: side.yaml }\n").Error.Should().BeEmpty();
+
+            File.ReadAllText(Path.Combine(folder, "together", "note.txt")).Trim().Should().Be("hello");
+        }
+
+        [Fact]
+        public void RunId_SaysWhichRunItIsPartOf_WithADash()
+        {
+            Write("side.yaml", "sequence:\n  - name: one\n    transform: { new_model_template: '\"{{run_id}}\"' }\n");
+            var run = Output(Run("run_id: '12345678'\nsequence:\n  - name: aside\n    recipe: { file: side.yaml }\n"));
+
+            ((string)run).Should().MatchRegex("^12345678-[0-9]+$");
+        }
+
         [Fact]
         public void Cookies_AreSharedWithTheMainRecipe_SoThatItCanSignInForIt()
         {
@@ -280,7 +315,7 @@ sequence:
             var output = Output(Run(EachItem("")));
 
             output.SelectMany(item => item).Select(one => (int)one["model"]).Should().Equal(1, 10, 2, 20, 3, 30, 4, 40);
-            output.Select(item => (string)item[0]["id"]).Should().OnlyHaveUniqueItems().And.OnlyContain(id => id.StartsWith("m1."));
+            output.Select(item => (string)item[0]["id"]).Should().OnlyHaveUniqueItems().And.OnlyContain(id => id.StartsWith("m1-"));
             Directory.GetFiles(folder, "item *.txt").Should().HaveCount(8);
             Read("item 3-2.txt").Should().Be("30");
         }

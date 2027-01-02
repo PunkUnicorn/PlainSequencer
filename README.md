@@ -402,6 +402,17 @@ PlainSequencer --yaml recipe.yml --shape --html-file shape.html --graph-file sha
 
 It loads and checks the recipe, including any [others that it uses](#using-other-recipes), then draws it. None of its steps run, so nothing is requested, started or saved, apart from the pictures. The output is a sequence diagram, and `--html-file` and `--graph-file` work as usual.
 
+This is most of the output for [`parties.yml`](#a-recipe-for-each-item), to paste into [SequenceDiagram.org](https://sequencediagram.org):
+
+```
+note over list the parties:transform
+loop for each of {{model}}
+list the parties->invite people to each:
+note over invite people to each:recipe party-guests.yml, 1 step
+end
+invite people to each->Result:
+```
+
 There's no data yet, so the pictures say what the recipe does instead:
 
 - A step that fans out is there once, with where its list comes from, such as `for each of {{model.places}}`.
@@ -533,7 +544,12 @@ A variable can't have the name of something that templates already have, such as
 
 The names inside `step`, `prev_step`, `command_args` and `response` are all lower case with underscores, such as `{{step.fail_message}}`. They used to be like `{{step.FailMessage}}`, which now fails the step, with an error that says the right name. Names in your own data, such as `{{model.Id}}`, stay as they are.
 
-A `recipe` or `fork` step has its other recipe checked too, before anything runs. It's a mistake if the `file` isn't there, or is a template, or if recipes use each other in a circle.
+A `recipe` or `fork` step has its other recipe checked too, before anything runs. It's a mistake if the `file` isn't there, or is a template, or if recipes use each other in a circle:
+
+```
+'b' in b.yml would go round in circles: a.yml -> b.yml -> a.yml
+'c' in a.yml uses gone.yml, which isn't there: /home/ann/recipes/gone.yml
+```
 
 All the mistakes are listed at once, including those in the `fail_hole`. Things that are meant to work together, such as `save` with `saves`, or a `python` step's `file` with `code`, aren't mistakes. Nor is a section with nothing in it.
 
@@ -555,6 +571,9 @@ These don't give an error, so they're worth knowing about if a recipe does somet
 | A fan out with an empty list | The step and everything after it are skipped |
 | A `skip_if` that is blank, such as from `{{modle}}` | The step [runs as usual](#skipping-a-step) |
 | `{{args.name}}` in another recipe, when its step doesn't [pass that one in](#what-the-other-recipe-gets) | It's blank, even if the main recipe has it |
+| `{{csv}}` in a `transform`, to pass its rows on as the model | Each row is a list of `key` and `value`, so `{{model.name}}` is blank. Use `fan_out_model: '{{csv}}'` instead, or `load` it in the other recipe |
+| A `load` in another recipe, when the main one has a `working_directory` | It looks in the main one's folder, unless the other recipe has its own. Use `{{start_directory}}/in.json` for a file that was there [before the run](#saving-in-the-same-folder) |
+| `working_directory: 'runoutput/{{run_id}}'` in another recipe as well | It's a different folder, such as `3f9a1c07-4`, as the other recipe has a `run_id` of its own. Leave `working_directory` out there to [save in the same folder](#saving-in-the-same-folder) |
 | A variable set inside another recipe | The main recipe doesn't have it, only the other recipe's result |
 | `new_variables` on a step that is skipped | They aren't set, so later steps have any older value, or blank |
 | A result that isn't quite JSON, such as `{ "a": 1, "b": }` | It's kept as text, so `{{model.a}}` won't find anything |
@@ -836,20 +855,86 @@ A `recipe` step runs another recipe file as one step, then comes back. Its resul
           value: 'Bearer {{model.token}}'
 ```
 
-If the other recipe fails, so does the step. The step can have retries, a `save`, `new_variables` and `is_fan_out`, like any other, and a retry runs the whole of the other recipe again.
+There are two kinds of step for this, and they differ in what happens afterwards:
+
+| | [`recipe`](#joining-up-after-a-fan-out) | [`fork`](#going-off-on-another-trail) |
+|---|---|---|
+| The next step's `{{model}}` | The other recipe's result | The same as the fork was given |
+| If the other recipe fails | The main recipe stops, unless the step has `is_continue_on_failure` | The main recipe carries on, but the exit code is 1 |
+| A `save` inside it | Saves the other recipe's result | Can't have one |
+| Good for | Sharing steps, and joining up after a fan out | Something extra, such as a log, a download or a message |
+
+If the recipe of a `recipe` step fails, so does the step. The step can have retries, a `save`, `new_variables` and `is_fan_out`, like any other, and a retry runs the whole of the other recipe again.
 
 ### What the other recipe gets
 
 - **The model.** The first step of the other recipe has this step's `{{model}}`, as it would from `--stdin-model`.
 - **Its `args`.** These are only what the step gives it. They are always text, as they are from the command line, so the same file also works by itself with `--args`.
 
-It doesn't have the main recipe's `args` or variables, and its own variables don't come back. It shares cookies with the main recipe, but not a browser's saved sessions.
+This is what it gets from the main recipe, and what it doesn't:
 
-The `file` is relative to the folder of the recipe that uses it. It can't be a template, so that all of the files are checked before anything runs. The other recipe is a complete one, with its own `fail_hole`, `working_directory` and other settings. Its `working_directory` is relative to the folder that PlainSequencer was started in, the same as the main recipe's. Its `run_id` is the main run's with a number on the end, such as `3f9a1c07.4`, unless it sets its own.
+| From the main recipe | In the other recipe |
+|---|---|
+| `{{model}}` | Its first step has it |
+| `{{args.name}}` | Blank, unless the step passes it in |
+| Variables | Blank. Pass them in as `args` |
+| Cookies from `http` steps | Shared, both ways |
+| A browser's saved `session` | Not shared. Sign in again there |
+| `working_directory` and `command_directory` | [The same](#saving-in-the-same-folder), unless it sets its own |
+| `{{run_id}}` | Its own, such as `3f9a1c07-4`. Pass in the main one's if it needs that |
+| `{{fan_out_no}}` | Carries on, so `2-1` is the first item there, inside the main recipe's second |
+| Names of saved files | Shared, so items [can't replace each other's](#names-that-items-share) |
+| The `fail_hole` | Not shared. It uses its own, and then the main recipe's runs too if the step fails |
+
+Nothing else comes back from it, such as its own variables, apart from the result of a `recipe` step.
+
+The `file` is relative to the folder of the recipe that uses it. It can't be a template, so that all of the files are checked before anything runs. The other recipe is a complete one, with its own `fail_hole` and other settings. If it sets a `working_directory` or `command_directory`, those are relative to the folder that PlainSequencer was started in, the same as the main recipe's. If it doesn't, it uses the main recipe's. Its `run_id` is the main run's with a dash and a number on the end, such as `3f9a1c07-4`, unless it sets its own.
+
+### Trying one by itself
+
+As the other recipe is an ordinary one, it can be run without the main one. Its first step needs a model, which `--stdin-model` can give it. This uses `invite.yml` from the next example:
+
+```
+echo '[ "Dee" ]' | PlainSequencer --yaml invite.yml --stdin-model --args event=bingo
+```
+
+The result is `[ "Dee to bingo" ]`.
 
 ### Joining up after a fan out
 
-A fan out inside another recipe ends when that recipe does. So the next step runs once, with a list of all the results:
+A fan out inside another recipe ends when that recipe does. So the next step runs once, with a list of all the results. These two files need nothing else, so they are an easy way to try it:
+
+```yaml
+# party.yml
+sequence:
+  - name: list the guests
+    transform:
+      new_model_template: '[ "Ann", "Bob", "Cy" ]'
+  - name: write to them
+    recipe:
+      file: invite.yml
+      args:
+        - key: event
+          value: Ann's party
+  - name: see who was invited
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: 'Invited {{model.size}}: {{model | array.join ", "}}'
+```
+
+```yaml
+# invite.yml
+sequence:
+  - name: write an invitation
+    is_fan_out: true
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{model}} to {{args.event}}'
+```
+
+The result is `Invited 3: Ann to Ann's party, Bob to Ann's party, Cy to Ann's party`. If the fan out was in `party.yml` instead, its last step would run three times.
+
+This does the same with an API:
 
 ```yaml
 # main.yml
@@ -883,6 +968,147 @@ sequence:
 
 If one item fails, the step does too. To carry on with the others, put `is_output_after_failure: true` at the top of the other recipe, and `is_continue_on_failure: true` on the step that runs it. The list then leaves out the items that failed. The exit code is still 1.
 
+### A recipe for each item
+
+A `recipe` step can fan out itself, so that the other recipe runs once for each item. Here the other recipe also has a fan out of its own:
+
+```yaml
+# parties.yml
+sequence:
+  - name: list the parties
+    transform:
+      new_model_template: |
+        [
+          { "event": "the summer fair", "guests": [ "Ann", "Bob" ] },
+          { "event": "bingo",           "guests": [ "Cy" ] }
+        ]
+  - name: invite people to each
+    is_fan_out: true
+    recipe:
+      file: party-guests.yml
+      args:
+        - key: event
+          value: '{{model.event}}'
+```
+
+```yaml
+# party-guests.yml
+sequence:
+  - name: write an invitation
+    is_fan_out: true
+    fan_out_model: '{{model.guests}}'
+    transform:
+      is_new_model_plain_text: true
+      new_model_template: '{{model}} to {{args.event}}'
+      save:
+        filename: 'invitation {{fan_out_no}}.txt'
+```
+
+Each party has a list of its own in the result, as only the fan out inside the other recipe has joined up:
+
+```json
+[
+  [ "Ann to the summer fair", "Bob to the summer fair" ],
+  [ "Cy to bingo" ]
+]
+```
+
+The files are `invitation 1-1.txt`, `invitation 1-2.txt` and `invitation 2-1.txt`. To run several parties at once, add [`fan_out_max_at_once`](#several-items-at-the-same-time).
+
+### Choosing between recipes
+
+The `file` can't be a template, so to choose one, use two steps with opposite [`skip_if`](#skipping-a-step)s:
+
+```yaml
+# choose.yml
+sequence:
+  - name: use the test data
+    skip_if: '{{args.environment == "live"}}'
+    recipe:
+      file: test-data.yml
+  - name: use the live data
+    skip_if: '{{args.environment != "live"}}'
+    recipe:
+      file: live-data.yml
+  - name: count it
+    transform:
+      new_model_template: '{{model.size}}'
+```
+
+With `--args environment=live` it uses `live-data.yml`, and otherwise `test-data.yml`. Both files are checked before anything runs, even the one that's skipped.
+
+### Sharing what to do about a fail
+
+A `fail_hole` can use other recipes too, so that several recipes can report their fails in the same way:
+
+```yaml
+# shop.yml
+sequence:
+  - name: is the shop open
+    check:
+      pass_template: 'false'
+      fail_info_template: The shop is shut
+fail_hole:
+  is_fail_to_sequence: true
+  sequence:
+    - name: report it
+      recipe:
+        file: report.yml
+        args:
+          - key: step
+            value: '{{model.step.name}}'
+          - key: problem
+            value: '{{model.step.fail_message}}'
+```
+
+```yaml
+# report.yml
+sequence:
+  - name: write the report
+    save:
+      filename: 'failed {{args.step}}.txt'
+      content_template: '{{args.step}} went wrong: {{args.problem}}'
+```
+
+This saves `failed is the shop open.txt`.
+
+### Saving in the same folder
+
+The other recipe uses the main one's `working_directory` and `command_directory`, unless it sets its own. So there's nothing to pass in, and everything from a run is saved together:
+
+```yaml
+# main recipe
+working_directory: 'runoutput/{{run_id}}'
+sequence:
+  - name: write the notes
+    recipe:
+      file: notes.yml
+```
+
+```yaml
+# notes.yml
+sequence:
+  - name: write a note
+    save:
+      filename: note.txt
+      content_template: Hello from {{run_id}}
+```
+
+Run by itself, `notes.yml` saves in the folder that you started PlainSequencer in.
+
+If you'd like it to have a new folder when it's run by itself too, give it a `working_directory` of its own, and pass in the main recipe's with `value: '{{working_directory}}'`:
+
+```yaml
+# notes.yml
+working_directory: "{{args.folder ?? ('runoutput/' + run_id)}}"
+```
+
+Look out for these:
+
+- **Loads use the same folder as saves.** A `load: { json: in.json }` in the other recipe looks in the main one's folder, which is new and empty if it has `{{run_id}}` in it. Use `{{start_directory}}/in.json` for files that were there before the run.
+- **A fan out runs the other recipe once for each item, all in one folder.** Put `{{fan_out_no}}` in its filenames, or use `is_append`. Otherwise the first item keeps the file, and the rest [fail](#names-that-items-share).
+- **The other recipe's `{{run_id}}` isn't the main one's.** It's that with a dash and a number on the end, such as `3f9a1c07-4`. So `working_directory: 'runoutput/{{run_id}}'` in both gives two folders.
+
 ### Going off on another trail
 
 A `fork` step also runs another recipe, with the same settings, but doesn't come back with anything. The next step gets the model from before the fork:
@@ -903,6 +1129,45 @@ A `fork` step also runs another recipe, with the same settings, but doesn't come
 The main recipe waits for the fork to end before it carries on. If the fork fails, the main recipe still finishes, but the exit code is 1. To have its result as well, put `is_output_after_failure: true` at the top of the main recipe. Its `fail_hole` runs for a failed fork too, if there is one.
 
 A fork can't have a `save` inside it, as it has no result. Put it in the other recipe instead.
+
+### A log from every item
+
+Every item can fork to the same recipe, and add to the same file with `is_append`. The log is saved in the main recipe's folder, as the other one doesn't set its own:
+
+```yaml
+# audit.yml
+sequence:
+  - name: list the orders
+    transform:
+      new_model_template: '[ { "id": 7, "total": 20 }, { "id": 8, "total": 35 } ]'
+  - name: note it
+    is_fan_out: true
+    fork:
+      file: audit-line.yml
+  - name: double it
+    transform:
+      new_model_template: '{{model.total * 2}}'
+```
+
+```yaml
+# audit-line.yml
+sequence:
+  - name: add a line
+    save:
+      filename: audit.txt
+      is_append: true
+      content_template: |
+        Order {{model.id}} was {{model.total}}
+```
+
+The result is `[ 40, 70 ]`, as each item carried on from its order. This is `audit.txt`, which is always in the list's order:
+
+```
+Order 7 was 20
+Order 8 was 35
+```
+
+`test4.yaml` does this with pictures, as one of the [sequences to try](#sequences-to-try).
 
 ### How they're drawn
 
@@ -984,7 +1249,7 @@ A new folder starts empty, so to load a file from where you started PlainSequenc
 
 To run commands in the same folder as the saves, use `command_directory: '{{working_directory}}'`.
 
-Templates can use all three, and they are always full paths, except that `{{working_directory}}` is blank if the recipe doesn't have one.
+Templates can use all three, and they are always full paths, except that `{{working_directory}}` is blank if the recipe doesn't have one. A recipe that's run by [another one](#saving-in-the-same-folder) uses the other one's folders for any that it leaves out.
 
 | Setting | Used by | If left out |
 |---|---|---|

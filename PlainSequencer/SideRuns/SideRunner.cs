@@ -19,8 +19,8 @@ namespace PlainSequencer.SideRuns
     public record SideRunResult(object Result, string FailMessage);
 
     /// <summary>
-    /// Runs the recipe of a recipe or fork step. It is a complete run of its own, inside this program, with its own log, folders and fail hole.
-    /// It shares what the whole run needs to keep straight: saved files, unique numbers, secrets, cookies and the browser
+    /// Runs the recipe of a recipe or fork step. It is a complete run of its own, inside this program, with its own log and fail hole.
+    /// It shares what the whole run needs to keep straight: saved files, folders that it does not set itself, unique numbers, secrets, cookies and the browser
     /// </summary>
     public class SideRunner
     {
@@ -114,14 +114,18 @@ namespace PlainSequencer.SideRuns
         {
             this.session = session;
             Place = step.Place;
-            // Says which run it is part of. The number is the step's, which nothing else has
-            RunId = $"{session.RunId}.{step.UniqueNo}";
+            // Says which run it is part of. The number is the step's, which nothing else has. The dash shows that it's a child. A dot would look like the start of a file's type, if it was at the end of a filename
+            RunId = $"{session.RunId}-{step.UniqueNo}";
         }
 
         /// <summary>Where the step that runs it is</summary>
         public PlaceInRun Place { get; }
         /// <summary>For a recipe that doesn't have a run_id of its own</summary>
         public string RunId { get; }
+        /// <summary>For a recipe that doesn't have a working_directory of its own</summary>
+        public string WorkingDirectory => session.WorkingDirectory;
+        /// <summary>For a recipe that doesn't have a command_directory of its own</summary>
+        public string CommandDirectory => session.CommandDirectory;
         public Stuff.SavedFiles SavedFiles => session.SavedFiles;
         public int TakeUniqueNo() => session.TakeUniqueNo();
     }

@@ -9,10 +9,10 @@ namespace PlainSequencer
     {
         string RunId { get; }
 
-        /// <summary>The recipe's working_directory with its template filled in, as a full path, or blank</summary>
+        /// <summary>The recipe's working_directory with its template filled in, as a full path, or blank. A side run without one has the main run's</summary>
         string WorkingDirectory { get; }
 
-        /// <summary>Where commands run, as a full path. The recipe's command_directory with its template filled in, or else the <see cref="StartDirectory"/></summary>
+        /// <summary>Where commands run, as a full path. The recipe's command_directory with its template filled in, or else the <see cref="StartDirectory"/>. A side run without one has the main run's</summary>
         string CommandDirectory { get; }
 
         /// <summary>The folder PlainSequencer was started in</summary>
