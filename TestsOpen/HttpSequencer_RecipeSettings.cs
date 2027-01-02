@@ -849,6 +849,47 @@ sequence:
             Text(RunYaml("run_id: mine\n" + recipe)).Should().Be("mine");
         }
 
+        [Theory]
+        [InlineData("{{args.run}}", "nightly-42")]
+        [InlineData(" {{args.run}} ", "nightly-42")]
+        [InlineData("{{args.run}}-{{if is_windows != null}}known{{end}}", "nightly-42-known")]
+        [InlineData("{{args.not_there ?? 'default'}}", "default")]
+        public void RunId_CanBeATemplate(string runId, string expected)
+        {
+            var result = RunYaml($"run_id: \"{runId}\"\nworking_directory: '{{{{args.folder}}}}/{{{{run_id}}}}'" + Saves, "run=nightly-42");
+
+            result.Error.Should().BeEmpty();
+            result.Progress.Should().StartWith($"{expected} - first - Started");
+            File.Exists(Path.Combine(folder, expected, "step.txt")).Should().BeTrue();
+        }
+
+        [Theory]
+        [InlineData("run=")]
+        [InlineData("other=1")]
+        public void RunId_IsRandom_IfItsTemplateIsBlank(string arg)
+        {
+            RunYaml("run_id: '{{args.run}}'\nworking_directory: '{{args.folder}}'" + Saves, arg)
+                .Progress.Should().MatchRegex("^[0-9a-f]{8} - first - Started");
+        }
+
+        [Theory]
+        [InlineData("{{if args.run}}a")]
+        [InlineData("{{missing.run}}")]
+        public void RunId_ThatIsBroken_StopsTheRecipeBeforeItDoesAnything(string runId)
+        {
+            var page = Path.Combine(folder, "run.html");
+            File.WriteAllText(page, "the last run");
+            var filename = Path.Combine(folder, "recipe.yaml");
+            File.WriteAllText(filename, $"run_id: '{runId}'" + Saves);
+
+            var result = RecipeRunner.Run(new CommandLineOptions { YamlFile = filename, HtmlFile = page, Args = new[] { "run=a" } });
+
+            result.IsSuccess.Should().BeFalse();
+            result.Progress.Should().BeEmpty();
+            result.Error.Should().StartWith("Couldn't fill in the recipe's run_id.").And.Contain(runId);
+            File.ReadAllText(page).Should().Be("the last run");
+        }
+
         #endregion
 
         [Fact]

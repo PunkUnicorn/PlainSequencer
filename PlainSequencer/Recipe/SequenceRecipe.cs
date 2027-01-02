@@ -66,6 +66,11 @@ end{{end}}";
 			public List<SequenceItem> sequence { get; set; }
         }
 		public FailHole fail_hole { get; set; }
+		/// <summary>
+		/// What this run is called, such as in the progress. If left out or blank it is 8 random letters and numbers.
+		/// A scriban template with args, command_args, start_directory, is_windows and now.
+		/// To give it on the command line, use {{args.run}}, which is blank if it isn't given
+		/// </summary>
 		public string run_id { get; set; }
 		public List<SequenceItem> sequence { get; set; }
 	}
